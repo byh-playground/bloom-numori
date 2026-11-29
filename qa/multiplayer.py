@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import contextlib
 import json
+import os
 import re
 import threading
 from functools import partial
@@ -170,6 +171,13 @@ async def pump(host, guest, ticks):
     raise AssertionError(f'fixed tick synchronization stalled: {h}, {g}, goal={target}')
 
 
+async def pump_ms(host, guest, duration_ms):
+    ticks = await host.evaluate("""ms => NumoriGameKit.tickTime({
+      tickRate: NumoriMatch.tickRate,
+    }).ceilTicks(ms)""", duration_ms)
+    await pump(host, guest, ticks)
+
+
 async def unknown_room(context, url, errors, active_code):
     page = await context.new_page()
     try:
@@ -188,8 +196,14 @@ async def unknown_room(context, url, errors, active_code):
 async def run(url, local, archive, disconnect_only=False):
     errors = []
     async with async_playwright() as pw:
-        process = await pw.chromium.launch(channel='chrome',args=['--disable-background-timer-throttling'])
-        second = process if local else await pw.chromium.launch(channel='chrome',args=['--disable-background-timer-throttling'])
+        browser_options = {'args': ['--disable-background-timer-throttling']}
+        executable = os.environ.get('NUMORI_QA_BROWSER')
+        if executable:
+            browser_options['executable_path'] = executable
+        else:
+            browser_options['channel'] = 'chrome'
+        process = await pw.chromium.launch(**browser_options)
+        second = process if local else await pw.chromium.launch(**browser_options)
         try:
             host_context = await process.new_context(viewport={'width':1440,'height':900})
             guest_context = host_context if local else await second.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
@@ -249,31 +263,31 @@ async def run(url, local, archive, disconnect_only=False):
                 print('peer tab closed; host stops safely and can start solo',flush=True)
                 return
             unknown = asyncio.create_task(unknown_room(host_context,url,errors,code)) if local else None
-            await pump(host,guest,60)
+            await pump_ms(host,guest,2000)
             assert await host.evaluate(SNAPSHOT)==await guest.evaluate(SNAPSHOT)
             assert await host.locator('.ne-goal').inner_text()==str(await host.evaluate('Numori.economy.sides[0].targets.summon'))
             assert await guest.locator('.ne-goal').inner_text()==str(await guest.evaluate('Numori.economy.sides[1].targets.summon'))
             # Pay one actual exact formula at each player's desk, then compare ledgers.
             for side,page,use_touch in [(0,host,False),(1,guest,touch)]:
                 await summon(page,side,use_touch)
-                await pump(host,guest,30)
+                await pump_ms(host,guest,1000)
                 assert await host.evaluate('s=>Numori.economy.sides[s].stats.produced',side)==24
                 assert await guest.evaluate('s=>Numori.economy.sides[s].stats.produced',side)==24
             await press(guest,'[data-act="labor"]',touch)
             await press(guest,'[data-mine="mineral"] [data-delta="-1"]',touch)
-            await pump(host,guest,3)
+            await pump_ms(host,guest,100)
             await press(guest,'[data-mine="gas"] [data-delta="1"]',touch)
-            await pump(host,guest,3)
+            await pump_ms(host,guest,100)
             await press(guest,'[data-act="labor"]',touch)
             assert await host.evaluate("Numori.economy.allocation(1).gas")==6
             assert await host.evaluate("Numori.economy.allocation(0).gas")==5
-            await pump(host,guest,30*40)
+            await pump_ms(host,guest,40000)
             state = await host.evaluate(SNAPSHOT)
             assert state==await guest.evaluate(SNAPSHOT)
             assert state['produced']==[24,24],state['produced']
             print('sync',state['tick'], 'no AI/actual paid troops',state['produced'],flush=True)
             await summon(guest,1,touch,'supply')
-            await pump(host,guest,6)
+            await pump_ms(host,guest,200)
             assert await host.evaluate("Numori.economy.sides[1].stats.byRoute.supply")==24
             assert await guest.evaluate(SNAPSHOT)==await host.evaluate(SNAPSHOT)
             # Keep one side sending real UI orders throughout the midfield and siege.
@@ -282,7 +296,7 @@ async def run(url, local, archive, disconnect_only=False):
                 available = await host.evaluate("!!Numori.economy.summonHint(0,{}) && Numori.economy.sides[0].inventory['=']>0")
                 if available:
                     await summon(host,0,False)
-                await pump(host,guest,30*8)
+                await pump_ms(host,guest,8000)
             state=await host.evaluate(SNAPSHOT)
             assert state['winner']==0, (state['winner'],state['caps'],state['tick'])
             assert state['towers'][1][0]==0, state['towers']
@@ -305,12 +319,12 @@ async def run(url, local, archive, disconnect_only=False):
                 assert await page.evaluate("Numori.economy.sides.map(s=>s.stats.produced)") == [0, 0]
                 assert await page.evaluate("Numori.battle.bases.every(b=>b.hp===1400) && Numori.battle.towers.every(t=>t.bridge.hp>0 && t.supply.hp>0)")
                 assert await page.evaluate("Numori.battle.station.recruits.every(n=>n===0) && !!Numori.battle.station.giantKind")
-            await pump(host,guest,30)
+            await pump_ms(host,guest,1000)
             await press(guest, '[data-act="menu"]', touch)
             await press(guest, '[data-act="askSurrender"]', touch)
             await press(guest, '[data-act="surrender"]', touch)
             await asyncio.sleep(.15)
-            await pump(host,guest,3)
+            await pump_ms(host,guest,100)
             await expect(guest.locator('#modalTitle')).to_contain_text('패배')
             await expect(host.locator('#modalTitle')).to_contain_text('승리')
             await press(guest, '[data-act="leave"]', touch)

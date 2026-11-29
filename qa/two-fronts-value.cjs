@@ -7,7 +7,7 @@ require('../battle.js');
 require('../ai-solver.js');
 require('../economy.js');
 
-const rate = 30;
+const rate = Battle.settings.tickRate;
 const seeds = [3, 9, 18, 77, 100, 123];
 const round = (value) => Math.round(value * 100) / 100;
 const seconds = (tick) => round(tick / rate);
@@ -93,7 +93,7 @@ function compare(seed) {
             );
             if (
                 firstAction[i] === null &&
-                group.some((u) => u.hp < u.maxHp || u.windup > 0 || u.attack > 0)
+                group.some((u) => u.hp < u.maxHp || u.timing.windup > 0 || u.attack > 0)
             )
                 firstAction[i] = seconds(tick + 1);
             const tower = game.field.towers[1][game.selected.route];

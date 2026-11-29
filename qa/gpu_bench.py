@@ -75,7 +75,8 @@ SCENE = r"""async ({count,view,frames,warmup,strict}) => {
         }
     }
     const scene={battle,economy};
-    world.render(scene,1/30);
+    world.resetPresentation(scene,0);
+    world.render(scene,0,0);
     if(view==='overview') world.overview(); else world.battle();
     const gl = [...probe.contexts].find(c=>c.canvas.isConnected) ?? null;
     if(strict && !gl) throw new Error('Active battlefield WebGL2 context not found');
@@ -104,13 +105,15 @@ SCENE = r"""async ({count,view,frames,warmup,strict}) => {
     for(let i=0;i<warmup+frames;i++){
         const now=await new Promise(resolve=>probe.nativeRaf(resolve));
         const start=performance.now();
-        economy.tick(1/30);battle.step(1/30);
+        const frameTimeMs = (i + 1) * 1000 / Battle.settings.tickRate;
+        economy.tick(1/Battle.settings.tickRate);battle.step(1/Battle.settings.tickRate);
+        world.capture(scene,frameTimeMs);
         const simMs=performance.now()-start;
         const q=ext && i>=warmup && (i-warmup)%4===0 ? gl.createQuery():null;
         probe.begin();
         if(q) gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
         const drawStart=performance.now();
-        world.render(scene,1/30);
+        world.render(scene,1/Battle.settings.tickRate,frameTimeMs);
         const submitMs=performance.now()-drawStart;
         if(q) {gl.endQuery(ext.TIME_ELAPSED_EXT);queries.push(q);}
         const counts=probe.end();
@@ -193,7 +196,7 @@ def main():
                 if args.natural_tick is None:
                     page.evaluate('''() => {
                         const {battle} = Numori;
-                        while (battle.stats.hits < 1 && battle.winner < 0 && battle.tick < 30*180) Numori.advance(3);
+                        while (battle.stats.hits < 1 && battle.winner < 0 && battle.tick < Battle.settings.tickRate*180) Numori.advance(3);
                         if (battle.stats.hits < 1) throw Error('No actual match engagement');
                         Numori.advance(24);
                     }''')

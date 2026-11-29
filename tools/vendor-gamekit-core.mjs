@@ -5,14 +5,16 @@ import { createRequire } from 'node:module';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const sourceCommit = '9dd41e95f8064dc6c96f057d66f35ca9e9d690b4';
+const sourceCommit = '3a20ff1a7b087df984525a841c66a4837bfdcf3c';
 const checkout = process.argv[2];
 const checkOnly = process.argv[3] === '--check';
 if (!checkout || (process.argv[3] && !checkOnly) || process.argv.length > 4) {
     throw new Error('Usage: node tools/vendor-gamekit-core.mjs <GameKit checkout> [--check]');
 }
 function readPinned(file) {
-    return execFileSync('git', ['-C', checkout, 'show', sourceCommit + ':' + file], { encoding: 'utf8' });
+    return execFileSync('git', ['-C', checkout, 'show', sourceCommit + ':' + file], {
+        encoding: 'utf8',
+    });
 }
 const require = createRequire(pathToFileURL(resolve(checkout, 'package.json')));
 const esbuild = require('esbuild');
@@ -24,35 +26,45 @@ const entry = `
 import { createLoop } from './modules/simloop/index.js';
 import { UniformGrid } from './modules/spatial/index.js';
 import { SeededPRNG, statelessRandom } from './modules/deterministic/utilities.js';
+import { tickTime } from './modules/deterministic/tick-time.js';
+import { PresentationRuntime, RenderObject } from './modules/interpolation/index.js';
 import { CameraViewport, OrthographicProjection } from './modules/camera/index.js';
 import { WebGLDevice, VectorContext, TextureAtlasArray } from './modules/rendering/index.js';
 
 globalThis.NumoriGameKit = Object.freeze({
-    createLoop, UniformGrid, SeededPRNG, statelessRandom, CameraViewport, OrthographicProjection, WebGLDevice, VectorContext, TextureAtlasArray,
+    createLoop, UniformGrid, SeededPRNG, statelessRandom, tickTime, PresentationRuntime, RenderObject,
+    CameraViewport, OrthographicProjection, WebGLDevice, VectorContext, TextureAtlasArray,
 });
 `;
 const result = await esbuild.build({
     stdin: { contents: entry, sourcefile: 'numori-gamekit-core.js', loader: 'js' },
-    plugins: [{
-        name: 'pinned-gamekit',
-        setup(build) {
-            build.onResolve({ filter: /^\.\.?\// }, ({ path, importer }) => ({
-                path: posix.normalize(posix.join(posix.dirname(importer), path)),
-                namespace: 'gamekit',
-            }));
-            build.onLoad({ filter: /.*/, namespace: 'gamekit' }, ({ path }) => ({
-                contents: readPinned(path),
-                loader: 'js',
-            }));
+    plugins: [
+        {
+            name: 'pinned-gamekit',
+            setup(build) {
+                build.onResolve({ filter: /^\.\.?\// }, ({ path, importer }) => ({
+                    path: posix.normalize(posix.join(posix.dirname(importer), path)),
+                    namespace: 'gamekit',
+                }));
+                build.onLoad({ filter: /.*/, namespace: 'gamekit' }, ({ path }) => ({
+                    contents: readPinned(path),
+                    loader: 'js',
+                }));
+            },
         },
-    }],
+    ],
     bundle: true,
     format: 'iife',
     platform: 'browser',
     target: 'es2022',
     treeShaking: true,
     write: false,
-    banner: { js: '// Generated from byh-playground/bloom-gamekit @ ' + sourceCommit + '. See vendor/README.md.' },
+    banner: {
+        js:
+            '// Generated from byh-playground/bloom-gamekit @ ' +
+            sourceCommit +
+            '. See vendor/README.md.',
+    },
 });
 const destination = new URL('../vendor/gamekit-core.js', import.meta.url);
 const generated = result.outputFiles[0].text.replaceAll('\r\n', '\n');
@@ -64,5 +76,12 @@ if (checkOnly) {
     await mkdir(new URL('.', destination), { recursive: true });
     await writeFile(destination, generated);
 }
-console.log('Verified GameKit @ ' + sourceCommit + ', esbuild ' + esbuild.version + ', ' + generated.length + ' characters');
-
+console.log(
+    'Verified GameKit @ ' +
+        sourceCommit +
+        ', esbuild ' +
+        esbuild.version +
+        ', ' +
+        generated.length +
+        ' characters',
+);

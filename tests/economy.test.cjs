@@ -10,7 +10,8 @@ function game(seed = 100, difficulty = 'easy') {
     return new Economy({ seed, difficulty, battle: Battle.create(seed) });
 }
 function step(e, seconds) {
-    for (let i = 0; i < Math.round(seconds * 20); i++) e.tick(0.05);
+    for (let i = 0; i < Math.round(seconds * Battle.settings.tickRate); i++)
+        e.tick(1 / Battle.settings.tickRate);
 }
 function integer(value) {
     if (value === 0) return o('sub', n(3), n(3));
@@ -224,22 +225,27 @@ for (const side of [0, 1]) {
     assert.equal(w.phase, 'out');
     assert.notEqual(w.x, e.bases[0].x + w.offset);
     function until(test, limit = 750) {
-        for (let i = 0; i < limit && !test(); i++) e.tick(0.05);
+        for (let i = 0; i < limit && !test(); i++) e.tick(1 / Battle.settings.tickRate);
         assert.equal(test(), true);
     }
     until(() => w.phase === 'dig');
     assert.equal(p.stats.deliveries, 0);
     const digStart = e.time;
+    const remainingDigMs = w.waitMs;
+    assert.equal(e.config.digMs, 2000);
+    assert.ok(remainingDigMs > 2000 - 1000 / Battle.settings.tickRate && remainingDigMs <= 2000);
+    const digTicks = Math.ceil((remainingDigMs * Battle.settings.tickRate) / 1000);
     const minePosition = [w.x, w.y];
-    for (let tick = 0; tick < 59; tick++) {
-        e.tick(1 / 30);
+    for (let tick = 0; tick < digTicks - 1; tick++) {
+        e.tick(1 / Battle.settings.tickRate);
         assert.equal(w.phase, 'dig');
         assert.equal(w.cargo, null);
         assert.deepEqual([w.x, w.y], minePosition);
     }
-    e.tick(1 / 30);
+    e.tick(1 / Battle.settings.tickRate);
     assert.equal(w.phase, 'back');
-    assert.ok(Math.abs(e.time - digStart - 2) < 1e-9);
+    assert.ok(e.time - digStart + 1e-9 >= remainingDigMs / 1000);
+    assert.ok(e.time - digStart < remainingDigMs / 1000 + 1 / Battle.settings.tickRate);
     assert.equal(p.stats.deliveries, 0);
     const first = w.cargo;
     assert.equal(w.cargoCount, 1);
@@ -275,9 +281,9 @@ for (const side of [0, 1]) {
     const stock = e.sides.map((side) => ({ ...side.inventory }));
     e.battle.spawn(0, 'shield', 1, false, { route: 'supply' });
     Object.assign(e.battle.units[0], { x: station.x, y: station.y, waypoint: 3 });
-    for (let i = 0; i < 45 * 30; i++) {
-        e.tick(1 / 30);
-        e.battle.step(1 / 30);
+    for (let i = 0; i < 45 * Battle.settings.tickRate; i++) {
+        e.tick(1 / Battle.settings.tickRate);
+        e.battle.step(1 / Battle.settings.tickRate);
     }
     assert.deepEqual(station.recruits, [1, 0]);
     assert.deepEqual(
@@ -328,7 +334,7 @@ for (const side of [0, 1]) {
     assert.equal(s.summonWitness, null);
     const neutral = e.preview(0, 'summon', n(3), reserved);
     assert.deepEqual([neutral.ok, neutral.raw, neutral.matched], [false, 0, false]);
-    for (let i = 0; i < 300 && !s.stats.gathered['7']; i++) e.tick(1 / 30);
+    for (let i = 0; i < 300 && !s.stats.gathered['7']; i++) e.tick(1 / Battle.settings.tickRate);
     assert.equal(s.targets.summon, 7);
     verify(e, reserved);
     assert.deepEqual([s.inventory[3], s.inventory.mul], [1, 1]);
@@ -403,7 +409,7 @@ for (const side of [0, 1]) {
     cpu.targets.summon = 25;
     cpu.summonWitness = n(9);
     e.produce(0, 'summon', e.sides[0].summonWitness);
-    e.tick(1 / 30);
+    e.tick(1 / Battle.settings.tickRate);
     assert.equal(e.aiWork.phase, 'solving');
     cpu.inventory['='] = 0; // The draft must be revalidated at the moment of dispatch.
     step(e, 2);
@@ -411,7 +417,7 @@ for (const side of [0, 1]) {
     assert.equal(e.aiWork.phase, 'waiting');
     assert.equal(e.aiWork.reason, 'resources');
     cpu.inventory['='] = 1;
-    e.tick(1 / 30);
+    e.tick(1 / Battle.settings.tickRate);
     assert.equal(e.aiWork.phase, 'solving');
     step(e, 1.5);
     assert.equal(e.aiWork.value, 25);

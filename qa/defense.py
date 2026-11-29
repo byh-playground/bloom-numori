@@ -52,7 +52,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
         page.evaluate("""() => {
             Numori.advance(0);
             const {world,battle,economy,routeCue}=Numori;
-            world.render({battle,economy,routeCue},1/30);
+            world.render({battle,economy,routeCue},0);
         }""")
 
     def shot(label):
@@ -88,6 +88,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
     (start.tap if touch else start.click)(force=True)
     page.wait_for_function("!!window.Numori?.world",polling=40)
     page.evaluate("restoreOpeningRaf()")
+    tick_rate = page.evaluate("NumoriMatch.tickRate")
     page.evaluate(OBSERVE)
     page.evaluate(OBSERVE_DEFENSE)
     hq = page.evaluate('Numori.battle.bases.map(base=>base.maxHp)')
@@ -143,7 +144,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
     press('[data-action="produce"]')
     page.evaluate("() => {while(!window.firstUnitHit && Numori.battle.tick<270) openingFrame()}")
     first = page.evaluate(VISIBILITY)
-    assert first['hit'] and (first['hit']['tick']-120)/30<=5,first
+    assert first['hit'] and (first['hit']['tick']-120)/tick_rate<=5,first
     assert first['hit']['sourceScreen']['visible'] and first['hit']['targetScreen']['visible'],first
     shot('opening')
     press('[data-camera="overview"]')
@@ -151,7 +152,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
 
     inputs=[]
     shot_tags=set()
-    for tick in range(300,30*162,180):
+    for tick in range(300,tick_rate*162,tick_rate*6):
         step(tick)
         show()
         if page.evaluate('Numori.battle.winner>=0'):
@@ -189,7 +190,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
         tower_loss=next((event for event in losses if event['side']==1 and event['kind']==route),None)
         hq_hit=result['state']['structures'].get('1,base')
         assert result['winner']==0 and tower_loss and hq_hit and tower_loss['tick']<hq_hit['tick'],result
-    result.update(view=view, route=route, first=(first['hit']['tick']-120)/30, hq=hq, inputs=inputs)
+    result.update(view=view, route=route, first=(first['hit']['tick']-120)/tick_rate, hq=hq, inputs=inputs)
     print(view,route,'first',round(result['first'],3),'winner',result['winner'],
           'targets',result['state']['structures'],'losses',result['state']['losses'],flush=True)
     ctx.close()

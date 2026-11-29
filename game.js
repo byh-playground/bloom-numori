@@ -68,11 +68,23 @@
                 ? 'WebGL 2 · GPU 드로우 ' + stats.drawCalls + '회 · 쿼드 ' + stats.quads
                 : 'Canvas 2D') +
             ' · 프레임 간격 p95 ' +
-            p95;
+            p95 +
+            ' · 시뮬 ' +
+            NumoriMatch.tickRate +
+            ' TPS · 표시 버퍼 ' +
+            world.presentationStats.delayMs +
+            'ms';
     }
     const formatTime = (t) =>
         [Math.floor(t / 60), Math.floor(t % 60)].map((n) => String(n).padStart(2, '0')).join(':');
     const active = () => !!battle && battle.winner < 0 && !paused && !modal.open;
+    const currentScene = () => ({ battle, economy, routeCue: currentRouteCue() });
+    function setPaused(value) {
+        if (paused === value) return;
+        paused = value;
+        loop?.resetTiming();
+        if (world && lastFrame) world.setPaused(value, lastFrame);
+    }
     const button = (act, label, cls = '') =>
         '<button class="' + cls + '" data-act="' + act + '">' + label + '</button>';
     function openPanel(title, body, page) {
@@ -85,7 +97,7 @@
     }
     function closePanel() {
         if (['result', 'disconnected'].includes(modalPage)) return;
-        if (modalPage === 'pause') paused = false;
+        if (modalPage === 'pause') setPaused(false);
         modal.close();
         modalPage = '';
     }
@@ -417,7 +429,7 @@
         $('#titleScreen').hidden = true;
         $('#gameScreen').hidden = false;
         fieldFocus(false);
-        world = NumoriWorld.mount($('#world'), { localSide });
+        world = NumoriWorld.mount($('#world'), { localSide, role: instance.role });
         editor = NumoriEditor.mount($('#editor'), {
             inventory: () => economy.sides[localSide].inventory,
             selectedRoute: () => selectedRoute,
@@ -497,23 +509,37 @@
         guide(tutorial ? 0 : -1);
         hud();
         const input = new Uint8Array(0);
+        let presentationReady = false;
         loop = NumoriGameKit.createLoop({
             session: {
-                profile: { tickRate: 30, maxCatchupSteps: 8 },
-                pace: 1,
+                profile: { tickRate: NumoriMatch.tickRate, maxCatchupSteps: 4 },
+                get pace() {
+                    return instance.pace;
+                },
                 poll() {},
                 releaseInput() {},
                 advance() {
-                    step();
-                    return { status: 'advanced' };
+                    return step();
                 },
             },
+            frame: { minHz: 60 },
+            backlogPolicy: 'defer',
             getInput: () => input,
             canAdvance: () => !paused && battle.winner < 0,
+            onAdvance(result, submission, tickTimeMs) {
+                if (result.status !== 'advanced') return;
+                world.capture(currentScene(), tickTimeMs);
+                presentationReady = true;
+            },
             render: ({ frameTimeMs: t }) => {
+                if (!presentationReady) {
+                    world.resetPresentation(currentScene(), t);
+                    presentationReady = true;
+                }
                 world.render(
-                    { battle, economy, routeCue: currentRouteCue() },
+                    currentScene(),
                     lastFrame ? Math.min(0.12, (t - lastFrame) / 1000) : 0,
+                    t,
                 );
                 showMeter(t, lastFrame ? t - lastFrame : 0);
                 lastFrame = t;
@@ -528,13 +554,14 @@
         loop.start();
     }
     function step() {
-        if (paused || battle.winner >= 0) return;
-        match.step();
+        if (paused || battle.winner >= 0) return { status: 'held' };
+        const progress = match.step();
         if (receiptUntil && battle.time >= receiptUntil) {
             $('#launchReceipt').hidden = true;
             receiptUntil = 0;
         }
         if (battle.winner >= 0) result();
+        return progress;
     }
     function result() {
         if (endShown) return;
@@ -825,7 +852,7 @@
                 closePanel();
                 break;
             case 'pause':
-                paused = !paused;
+                setPaused(!paused);
                 if (paused) {
                     openPanel(
                         '일시정지',
@@ -848,7 +875,7 @@
         if (['result', 'disconnected'].includes(modalPage)) e.preventDefault();
     });
     modal.addEventListener('close', () => {
-        if (modalPage === 'pause') paused = false;
+        if (modalPage === 'pause') setPaused(false);
     });
     document.addEventListener('input', (e) => {
         const key = e.target.dataset.setting;
@@ -925,9 +952,15 @@
             get routeCue() {
                 return currentRouteCue();
             },
+            get loop() {
+                return loop;
+            },
             advance(n) {
                 for (let i = 0; i < n && battle?.winner === -1; i++) step();
-                if (battle) hud();
+                if (battle) {
+                    world.resetPresentation(currentScene(), lastFrame);
+                    hud();
+                }
             },
         };
 })();

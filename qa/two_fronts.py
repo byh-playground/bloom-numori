@@ -81,6 +81,7 @@ def trial(browser, source, out, view, route, baseline):
         (button.tap if touch else button.click)(timeout=4500)
     def shot(name):
         page.evaluate("""() => {
+            Numori.advance(0);
             const {world,battle,economy,routeCue}=Numori;
             world.render({battle,economy,routeCue},0);
         }""")
@@ -95,6 +96,7 @@ def trial(browser, source, out, view, route, baseline):
     (start.tap if touch else start.click)(force=True)
     page.wait_for_function("!!window.Numori?.world",polling=40)
     page.evaluate("restoreOpeningRaf()")
+    tick_rate = page.evaluate("NumoriMatch.tickRate")
     page.evaluate(OBSERVE)
     page.evaluate("window.roadSample="+SAMPLE)
     frame(120)
@@ -107,7 +109,7 @@ def trial(browser, source, out, view, route, baseline):
     assert page.evaluate("Numori.economy.sides[0].stats.produced") == 24
     page.evaluate("()=>{while(!window.firstUnitHit && Numori.battle.tick<600) openingFrame()}")
     first=page.evaluate(VISIBILITY)
-    assert first['hit'] and (first['hit']['tick']-120)/30<=5, first
+    assert first['hit'] and (first['hit']['tick']-120)/tick_rate<=5, first
     assert first['hit']['sourceScreen']['visible'] and first['hit']['targetScreen']['visible'],first
     frame(262)
     if not baseline:
@@ -172,13 +174,13 @@ def trial(browser, source, out, view, route, baseline):
     # Both trials pay the same schedule and vary only the chosen route.
     follow_up=(17, 23, 29, 35, 41, 47, 53, 59, 65, 71, 77) if not baseline else (23,)
     for seconds in (*follow_up,80):
-        result=page.evaluate(ADVANCE,{'limit':30*seconds,'watch':True})
+        result=page.evaluate(ADVANCE,{'limit':tick_rate*seconds,'watch':True})
         marks.extend(result['marks'])
         recruitment=result['recruitment']
         page.evaluate("""() => {
             Numori.advance(0);
             const {world,battle,economy,routeCue}=Numori;
-            world.render({battle,economy,routeCue},1/30);
+            world.render({battle,economy,routeCue},0);
         }""")
         if seconds==23:
             shot('map')
@@ -212,7 +214,7 @@ def trial(browser, source, out, view, route, baseline):
     result['marks']=marks
     result.update(view=view,route=route,first=first,dispatch=sample,goal=goal,
         formula=witness,boxes=boxes,errors=errors,webgl=end)
-    print(stem, 'first',round((first['hit']['tick']-120)/30,3),
+    print(stem, 'first',round((first['hit']['tick']-120)/tick_rate,3),
           'second',goal, 'giant',recruitment and recruitment['after']['recruitment'],flush=True)
     ctx.close()
     return result

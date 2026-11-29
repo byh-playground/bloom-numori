@@ -2,7 +2,7 @@
 globalThis.NumoriNetwork = (() => {
     'use strict';
     // Compatible product patches use the same room protocol identifier.
-    const VERSION = NumoriVersion.replace(/\.\d+$/, '.0') + '-1';
+    const VERSION = NumoriVersion.replace(/\.\d+$/, '.0') + '-2';
     const namespace = 'bloom-numori';
     const relays = [
         'wss://nos.lol',

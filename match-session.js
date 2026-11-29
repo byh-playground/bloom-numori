@@ -2,10 +2,20 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/1';
-    const dt = 1 / 30;
-    const maxLead = 120;
+    const scope = 'numori-match/2';
+    const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
+    const dt = time.stepMs / 1000;
+    const cadence = Object.freeze({
+        clockMs: 100,
+        ackMs: 400,
+        checkpointMs: 2000,
+        maxLeadMs: 4000,
+    });
+    // The protocol carries tick indices; its real-time lead limit is configured in ms.
+    const maxLead = time.ceilTicks(cadence.maxLeadMs);
     const timeoutMs = 15000;
+    const advanced = Object.freeze({ status: 'advanced' });
+    const held = Object.freeze({ status: 'held' });
     const mines = ['mineral', 'gas'];
     const giantKinds = Object.keys(Battle.giants);
     const blocks = new Set([...MathCore.numbers, ...Object.keys(MathCore.ops)]);
@@ -16,7 +26,8 @@ globalThis.NumoriMatch = (() => {
     function validCommand(command) {
         if (!command || typeof command !== 'object') return false;
         if (command.kind === 'surrender') return true;
-        if (command.kind === 'assign') return mines.includes(command.mine) && [1, -1].includes(command.delta);
+        if (command.kind === 'assign')
+            return mines.includes(command.mine) && [1, -1].includes(command.delta);
         if (
             command.kind !== 'produce' ||
             !['bridge', 'supply'].includes(command.route) ||
@@ -26,7 +37,8 @@ globalThis.NumoriMatch = (() => {
             Array.isArray(command.reserved)
         )
             return false;
-        if (!Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n))) return false;
+        if (!Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n)))
+            return false;
         return MathCore.evaluate(command.ast).ok;
     }
 
@@ -40,9 +52,13 @@ globalThis.NumoriMatch = (() => {
         add(battle.tick);
         add(battle.winner);
         for (const side of [0, 1]) {
-            for (const structure of [battle.bases[side], battle.towers[side].bridge, battle.towers[side].supply]) {
+            for (const structure of [
+                battle.bases[side],
+                battle.towers[side].bridge,
+                battle.towers[side].supply,
+            ]) {
                 add(Math.round(structure.hp * 100));
-                add(Math.round(structure.cooldown * 1000));
+                add(structure.attackCharge);
                 add(structure.shotCount);
             }
         }
@@ -80,6 +96,10 @@ globalThis.NumoriMatch = (() => {
             add(Math.round(unit.x * 100));
             add(Math.round(unit.y * 100));
             add(Math.round(unit.hp * 100));
+            add(unit.timing.attackCharge);
+            add(unit.timing.windup);
+            add(unit.timing.recoil);
+            add(unit.timing.scan);
         }
         return hash;
     }
@@ -95,7 +115,8 @@ globalThis.NumoriMatch = (() => {
         onProduce = () => {},
     } = {}) {
         if (!['solo', 'host', 'guest'].includes(role)) throw new Error('알 수 없는 경기 방식');
-        if (role !== 'solo' && typeof send !== 'function') throw new Error('멀티플레이 전송 함수가 필요합니다.');
+        if (role !== 'solo' && typeof send !== 'function')
+            throw new Error('멀티플레이 전송 함수가 필요합니다.');
         const side = role === 'guest' ? 1 : 0;
         let battle,
             economy,
@@ -115,6 +136,7 @@ globalThis.NumoriMatch = (() => {
             timer;
         const queue = [];
         const paidReservations = [{}, {}];
+        const timers = { clock: 0, ack: 0, checkpoint: 0 };
 
         function initialize(value) {
             seed = value >>> 0;
@@ -148,7 +170,9 @@ globalThis.NumoriMatch = (() => {
             if (tellPeer && role !== 'solo') {
                 try {
                     send({ scope, kind: 'end', matchId });
-                } catch {}
+                } catch {
+                    // The closed transport cannot deliver a terminal notice; local cleanup is complete.
+                }
             }
             onFailure(reason);
         }
@@ -156,7 +180,9 @@ globalThis.NumoriMatch = (() => {
             if (closed) return false;
             try {
                 if (send({ scope, matchId, ...packet })) return true;
-            } catch {}
+            } catch {
+                // A transport failure follows the same disconnect path as a rejected send.
+            }
             stop('상대에게 데이터를 보낼 수 없어 경기를 종료했습니다.', false);
             return false;
         }
@@ -190,7 +216,13 @@ globalThis.NumoriMatch = (() => {
             }
             if (economy.sides[actor].targets.summon !== command.goal)
                 return failed('소환 목표가 바뀌었습니다. 새 목표를 확인하세요.');
-            const result = economy.produce(actor, 'summon', command.ast, command.reserved, command.route);
+            const result = economy.produce(
+                actor,
+                'summon',
+                command.ast,
+                command.reserved,
+                command.route,
+            );
             if (result.ok && role !== 'solo') paidReservations[actor] = { ...command.reserved };
             return result;
         }
@@ -238,7 +270,10 @@ globalThis.NumoriMatch = (() => {
                 pending = {
                     id,
                     resolve,
-                    timer: setTimeout(() => stop('경기 명령에 대한 응답 시간이 지났습니다.'), timeoutMs),
+                    timer: setTimeout(
+                        () => stop('경기 명령에 대한 응답 시간이 지났습니다.'),
+                        timeoutMs,
+                    ),
                 };
                 transmit({ kind: 'request', requestId: id, command });
             });
@@ -251,7 +286,8 @@ globalThis.NumoriMatch = (() => {
             while (!closed && queue[0]?.tick === battle.tick) {
                 const entry = queue.shift();
                 if (entry.kind === 'checkpoint') {
-                    if (entry.hash !== checkpoint(battle, economy)) stop('두 기기의 경기 상태가 달라져 종료했습니다.');
+                    if (entry.hash !== checkpoint(battle, economy))
+                        stop('두 기기의 경기 상태가 달라져 종료했습니다.');
                     continue;
                 }
                 const applied = execute(entry.actor, entry.command);
@@ -268,27 +304,38 @@ globalThis.NumoriMatch = (() => {
                 notifyProduced(entry.actor, entry.command, applied);
             }
         }
+        // GameKit owns catch-up. One advance publishes at most one simulation boundary.
         function step() {
-            if (!ready || closed) return;
+            if (!ready || closed) return held;
             if (role === 'guest') {
                 drain();
-                for (let i = 0; i < 8 && !closed && battle.winner === -1 && battle.tick < watermark; i++) {
-                    tick();
-                    drain();
-                }
-                if (!closed && battle.tick - guestAck >= 12) {
+                if (closed || battle.winner !== -1 || battle.tick >= watermark) return held;
+                tick();
+                drain();
+                const ackDue = time.fires(timers.ack, cadence.ackMs) > 0;
+                timers.ack = time.everyOnce(timers.ack, cadence.ackMs);
+                if (!closed && (ackDue || battle.winner !== -1)) {
                     guestAck = battle.tick;
                     transmit({ kind: 'seen', tick: guestAck });
                 }
-                return;
+                return advanced;
             }
-            if (battle.winner !== -1 || (role === 'host' && battle.tick - guestAck >= maxLead)) return;
+            if (battle.winner !== -1 || (role === 'host' && battle.tick - guestAck >= maxLead))
+                return held;
             tick();
-            if (role === 'host' && (battle.tick % 3 === 0 || battle.winner !== -1)) {
-                const packet = { kind: 'clock', tick: battle.tick, seq };
-                if (battle.tick % 60 === 0 || battle.winner !== -1) packet.hash = checkpoint(battle, economy);
-                transmit(packet);
+            if (role === 'host') {
+                const clockDue = time.fires(timers.clock, cadence.clockMs) > 0;
+                const checkpointDue = time.fires(timers.checkpoint, cadence.checkpointMs) > 0;
+                timers.clock = time.everyOnce(timers.clock, cadence.clockMs);
+                timers.checkpoint = time.everyOnce(timers.checkpoint, cadence.checkpointMs);
+                if (clockDue || checkpointDue || battle.winner !== -1) {
+                    const packet = { kind: 'clock', tick: battle.tick, seq };
+                    if (checkpointDue || battle.winner !== -1)
+                        packet.hash = checkpoint(battle, economy);
+                    transmit(packet);
+                }
             }
+            return advanced;
         }
         function receive(packet) {
             if (closed || role === 'solo' || packet?.scope !== scope) return;
@@ -330,7 +377,8 @@ globalThis.NumoriMatch = (() => {
             const protocolError = () => stop('경기 메시지 순서를 확인할 수 없어 종료했습니다.');
             if (role === 'host') {
                 if (packet.kind === 'seen') {
-                    if (whole(packet.tick) && packet.tick <= battle.tick) guestAck = Math.max(guestAck, packet.tick);
+                    if (whole(packet.tick) && packet.tick <= battle.tick)
+                        guestAck = Math.max(guestAck, packet.tick);
                     return;
                 }
                 if (packet.kind !== 'request') return;
@@ -357,7 +405,8 @@ globalThis.NumoriMatch = (() => {
                     packet.tick > battle.tick + maxLead
                 )
                     return protocolError();
-                if (packet.hash !== undefined) queue.push({ kind: 'checkpoint', tick: packet.tick, hash: packet.hash });
+                if (packet.hash !== undefined)
+                    queue.push({ kind: 'checkpoint', tick: packet.tick, hash: packet.hash });
             } else if (packet.kind === 'commit') {
                 if (!whole(packet.seq) || !whole(packet.tick)) return protocolError();
                 if (packet.seq <= receivedSeq) return;
@@ -387,7 +436,13 @@ globalThis.NumoriMatch = (() => {
             step,
             disconnect: () => stop('연결이 끊겨 경기를 종료했습니다.', false),
             produce: (ast, reserved = {}, route = 'bridge') =>
-                submit({ kind: 'produce', ast, reserved, route, goal: economy?.sides[side].targets.summon }),
+                submit({
+                    kind: 'produce',
+                    ast,
+                    reserved,
+                    route,
+                    goal: economy?.sides[side].targets.summon,
+                }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
             surrender: () => submit({ kind: 'surrender' }),
             get battle() {
@@ -399,10 +454,18 @@ globalThis.NumoriMatch = (() => {
             get ready() {
                 return ready && !closed;
             },
+            get pace() {
+                // A long network wait can outlive the loop's bounded wall-clock debt.
+                // Catch up confirmed ticks through GameKit pacing without skipping a
+                // simulation boundary or combining its presentation captures.
+                if (role !== 'guest' || !battle) return 1;
+                const behindMs = time.tickToMs(Math.max(0, watermark - battle.tick));
+                return behindMs > cadence.clockMs ? Math.max(0.25, cadence.clockMs / behindMs) : 1;
+            },
             get pending() {
                 return !!pending;
             },
         };
     }
-    return Object.freeze({ create, tickRate: 30 });
+    return Object.freeze({ create, tickRate: time.tickRate, stepMs: time.stepMs });
 })();

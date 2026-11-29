@@ -37,7 +37,7 @@ with sync_playwright() as pw:
         if pick:
             click_script(page, f'{pick["a"]} {pick["op"]} {pick["b"]} produce')
             log.append(pick["target"])
-        page.evaluate("Numori.advance(30*12)")
+        page.evaluate("Numori.advance(NumoriMatch.tickRate*12)")
     data=page.evaluate("""()=>({winner:Numori.battle.winner,seconds:Numori.battle.time,combat:Numori.battle.stats,
         production:Numori.economy.sides.map(s=>s.stats.produced),armyLimit:Economy.config.armyLimit})""")
     data["uiActions"]=log

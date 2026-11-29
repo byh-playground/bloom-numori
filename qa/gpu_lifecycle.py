@@ -29,12 +29,12 @@ def run(browser, source, out, deny):
     press=lambda s:page.locator(s).tap(force=True)
     press('[data-act=start]')
     page.wait_for_function('!!window.Numori?.world',polling=50)
-    render="""()=>{const n=Numori;n.world.render({battle:n.battle,economy:n.economy},1/30);
+    render="""()=>{const n=Numori;n.advance(0);n.world.render({battle:n.battle,economy:n.economy},0);
           return n.world.renderStats?.backend ?? document.querySelector('#world').dataset.renderer}"""
     mode=page.evaluate(render)
     assert mode==('canvas2d' if deny else 'webgl2'), mode
     for sel in ('[data-number="8"]','[data-op=mul]','[data-number="4"]','[data-action=produce]'):press(sel)
-    page.evaluate('Numori.advance(30*45)')
+    page.evaluate('Numori.advance(NumoriMatch.tickRate*45)')
     press('[data-camera=battle]')
     page.evaluate(render)
     def capture(name):

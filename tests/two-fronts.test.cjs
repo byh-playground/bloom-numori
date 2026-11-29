@@ -11,10 +11,10 @@ function play(route, side) {
         battle = Battle.create(seed);
     const economy = new Economy({ seed, battle, computerOpponent: false });
     const results = [],
-        dt = 1 / 30;
+        dt = 1 / Battle.settings.tickRate;
     let firstTowerHit, lowerTowerHit;
     const towers = battle.towers[1 - side];
-    for (let tick = 0; tick < 90 * 30 && battle.winner < 0; tick++) {
+    for (let tick = 0; tick < 90 * Battle.settings.tickRate && battle.winner < 0; tick++) {
         if (tick === 0 || tick === 180) {
             const dispatch = economy.produce(
                 side,
@@ -57,14 +57,14 @@ test('the AI can recruit when it wins a contested altar and still reinforces the
     const seed = 123,
         battle = Battle.create(seed);
     const economy = new Economy({ seed, battle, difficulty: 'normal' });
-    for (let tick = 0; tick < 90 * 30; tick++) {
+    for (let tick = 0; tick < 90 * Battle.settings.tickRate; tick++) {
         if (tick === 0 || tick === 180)
             assert.ok(
                 economy.produce(0, 'summon', economy.summonHint(0), {}, tick ? 'supply' : 'bridge')
                     .ok,
             );
-        economy.tick(1 / 30);
-        battle.step(1 / 30);
+        economy.tick(1 / Battle.settings.tickRate);
+        battle.step(1 / Battle.settings.tickRate);
     }
     assert.deepEqual(battle.station.recruits, [0, 1]);
     assert.equal(battle.station.lastRecruit.side, 1);
@@ -84,9 +84,10 @@ test('neutral rotation uses every giant type before shuffling and recruits never
             assert.equal(battle.spawn(side, 'shield', 1, false, { route: 'supply' }), 1);
             const unit = battle.units.at(-1);
             Object.assign(unit, { x: camp.x, y: camp.y, waypoint: 3 });
-            for (let i = 0; i < 30 * 30 - 1; i++) battle.step(1 / 30);
+            for (let i = 0; i < Battle.settings.captureSeconds * Battle.settings.tickRate - 1; i++)
+                battle.step(1 / Battle.settings.tickRate);
             assert.equal(camp.giantKind, type);
-            battle.step(1 / 30);
+            battle.step(1 / Battle.settings.tickRate);
             assert.equal(camp.giantKind, null);
             assert.equal(camp.lastRecruit.side, side);
             assert.equal(camp.lastRecruit.giantKind, type);
@@ -102,12 +103,12 @@ test('neutral rotation uses every giant type before shuffling and recruits never
             // Leave only the recruited giant on the site during the next appearance.
             recruited.spec = { ...recruited.spec, speed: 0 };
             const appearance = camp.nextSpawn;
-            while (battle.time < appearance + 5) battle.step(1 / 30);
+            while (battle.time < appearance + 5) battle.step(1 / Battle.settings.tickRate);
             assert.equal(camp.progress, 0);
             assert.equal(camp.owner, -1);
             assert.ok(camp.giantKind);
             battle.damage(recruited, battle.bases[1 - side], recruited.hp, 0);
-            battle.step(1 / 30);
+            battle.step(1 / Battle.settings.tickRate);
         }
         for (const group of [spawned.slice(0, 3), spawned.slice(3, 6)])
             assert.deepEqual([...group].sort(), Object.keys(Battle.giants).sort());
@@ -130,14 +131,14 @@ test('a full army can advance while the giant waits for a free slot', () => {
     const leader = battle.units.at(-1);
     Object.assign(leader, { x: camp.x, y: camp.y, waypoint: 3 });
     camp.claimant = 0;
-    camp.progress = 1 - 1 / (30 * Battle.settings.captureSeconds);
-    for (let i = 0; i < 7; i++) battle.step(1 / 30);
+    camp.progress = 1 - 1 / (Battle.settings.tickRate * Battle.settings.captureSeconds);
+    for (let i = 0; i < 7; i++) battle.step(1 / Battle.settings.tickRate);
     assert.ok(camp.giantKind);
     assert.equal(camp.progress, 1);
     assert.equal(battle.count(0), limit);
     assert.ok(leader.waypoint > 3 && leader.x > camp.x);
     battle.damage(battle.units[0], battle.bases[1], 1000, 0);
-    battle.step(1 / 30);
+    battle.step(1 / Battle.settings.tickRate);
     assert.equal(camp.giantKind, null);
     assert.equal(battle.count(0), limit);
 });
@@ -145,7 +146,7 @@ test('a full army can advance while the giant waits for a free slot', () => {
 test('a one-unit advantage accrues a full thirty seconds, ties pause and an overtaking side starts over', () => {
     const battle = Battle.create(9),
         camp = battle.station;
-    const step = 1 / 30;
+    const step = 1 / Battle.settings.tickRate;
     const campSeconds = (seconds) => {
         for (let i = 0; i < Math.round(seconds / step); i++) {
             battle.time += step;
@@ -171,7 +172,7 @@ test('a one-unit advantage accrues a full thirty seconds, ties pause and an over
     addTroops(1, 1);
     campSeconds(1);
     assert.equal(camp.claimant, 1);
-    assert.ok(Math.abs(camp.progress - 1 / 30) < 1e-8);
+    assert.ok(Math.abs(camp.progress - 1 / Battle.settings.captureSeconds) < 1e-8);
     campSeconds(29 - step);
     assert.deepEqual(camp.recruits, [0, 0]);
     campSeconds(step);

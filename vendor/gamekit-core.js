@@ -1,4 +1,4 @@
-// Generated from byh-playground/bloom-gamekit @ 9dd41e95f8064dc6c96f057d66f35ca9e9d690b4. See vendor/README.md.
+// Generated from byh-playground/bloom-gamekit @ 3a20ff1a7b087df984525a841c66a4837bfdcf3c. See vendor/README.md.
 (() => {
   // gamekit:modules/simloop/rates.js
   var RATE_NAMES = ["baseHz", "tickRate", "inputHz"];
@@ -1229,8 +1229,8 @@
           }
           const RING_Y0 = INSIDE ? Math.max(Y0, CY - ring) : Y0, RING_Y1 = INSIDE ? Math.min(Y1, CY + ring) : Y1;
           for (let cellY = RING_Y0; cellY <= RING_Y1; cellY++) {
-            const ROW = cellY * COLS, EDGE = !INSIDE || Math.abs(cellY - CY) === ring, RING_X0 = INSIDE ? Math.max(X0, CX - ring) : X0, RING_X1 = INSIDE ? Math.min(X1, CX + ring) : X1, STEP = EDGE || ring === 0 ? 1 : 2 * ring;
-            for (let cellX = EDGE ? RING_X0 : CX - ring; cellX <= RING_X1; cellX += STEP) {
+            const ROW = cellY * COLS, EDGE = !INSIDE || Math.abs(cellY - CY) === ring, RING_X0 = INSIDE ? Math.max(X0, CX - ring) : X0, RING_X1 = INSIDE ? Math.min(X1, CX + ring) : X1, STEP2 = EDGE || ring === 0 ? 1 : 2 * ring;
+            for (let cellX = EDGE ? RING_X0 : CX - ring; cellX <= RING_X1; cellX += STEP2) {
               if (cellX < X0) {
                 continue;
               }
@@ -1556,6 +1556,1882 @@
       return SIGNED(Math.trunc(SIGNED(a) * 1024 / b) || 0);
     }
   });
+
+  // gamekit:modules/deterministic/tick-time.js
+  var STEP = 1e3;
+  function positiveMs(ms, name) {
+    if (!Number.isSafeInteger(ms) || ms <= 0) {
+      throw new RangeError(`${name} must be a positive integer ms`);
+    }
+    return ms;
+  }
+  function nonNegativeMs(ms, name) {
+    if (!Number.isSafeInteger(ms) || ms < 0) {
+      throw new RangeError(`${name} must be a non-negative integer ms`);
+    }
+    return ms;
+  }
+  function counter(value, name) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new RangeError(`${name} must be a non-negative safe integer`);
+    }
+    return value;
+  }
+  function tickTime({ tickRate } = {}) {
+    if (!Number.isSafeInteger(tickRate) || tickRate <= 0) {
+      throw new RangeError("tickRate must be a positive integer");
+    }
+    const UNITS = (ms, name) => {
+      const VALUE = ms * tickRate;
+      if (!Number.isSafeInteger(VALUE)) {
+        throw new RangeError(`${name} \xD7 tickRate exceeds the safe integer range`);
+      }
+      return VALUE;
+    };
+    const PERIOD = (ms) => UNITS(positiveMs(ms, "periodMs"), "periodMs");
+    const EVERY = (acc, periodMs, fn, arg, once) => {
+      const LIMIT = PERIOD(periodMs);
+      const SUM = counter(acc, "accumulator") + STEP;
+      if (SUM < LIMIT) {
+        return SUM;
+      }
+      const COUNT = Math.floor(SUM / LIMIT);
+      const CALLS = fn ? once ? 1 : COUNT : 0;
+      for (let i = 0; i < CALLS; i++) {
+        fn(arg);
+      }
+      return SUM - COUNT * LIMIT;
+    };
+    return Object.freeze({
+      tickRate,
+      /** 한 틱의 ms(1000 / tickRate, 소수 가능). 표시·보간 전용이며 시뮬레이션 판정에 쓰지 않습니다. */
+      stepMs: STEP / tickRate,
+      /**
+       * 주기 누적값을 한 틱 진행하고 새 누적값을 돌려줍니다. 이번 틱에 주기가 n번 들어가면 `fn(arg)`를 n번 부릅니다.
+       * 처음 누적값은 0이고, 0에서 시작하면 첫 실행은 periodMs가 지난 첫 틱입니다.
+       */
+      every: (acc, periodMs, fn, arg) => EVERY(acc, periodMs, fn, arg, false),
+      /** `every`와 같은 누적값을 돌려주되 이번 틱에 여러 번 들어가도 `fn(arg)`는 한 번만 부릅니다(최신 상태만 필요한 갱신). */
+      everyOnce: (acc, periodMs, fn, arg) => EVERY(acc, periodMs, fn, arg, true),
+      /** 이번 틱에 주기가 몇 번 들어가는지. 같은 틱의 `every(acc, periodMs)`보다 먼저 부릅니다. */
+      fires: (acc, periodMs) => Math.floor((counter(acc, "accumulator") + STEP) / PERIOD(periodMs)),
+      /**
+       * 조건이 맞을 때만 쓰는 쿨다운(게이지)을 한 틱 채웁니다. `charged`면 쓸 수 있고, 쓰면 `spend`가 주기만큼 빼며
+       * **넘친 시간은 다음 쿨다운으로 이월**합니다. 틱 경계 때문에 쿨다운이 늘 올림되는 것(650ms가 700ms가 되는 것)을 막아
+       * 평균 주기가 periodMs로 유지됩니다. 오래 기다려도 쌓이는 이월은 한 틱 미만으로 제한됩니다(몰아서 쓰는 일이 없음).
+       * 처음 값은 0이고, 0에서 시작하면 periodMs가 지난 첫 틱에 `charged`가 됩니다.
+       */
+      charge: (acc, periodMs) => Math.min(counter(acc, "accumulator") + STEP, PERIOD(periodMs) + STEP - 1),
+      /** `charge`한 값이 한 주기 이상인지(쓸 수 있는지). */
+      charged: (acc, periodMs) => counter(acc, "accumulator") >= PERIOD(periodMs),
+      /** 한 주기를 쓰고 남은 값(이월)을 돌려줍니다. 아직 `charged`가 아니면 RangeError입니다. */
+      spend: (acc, periodMs) => {
+        const LIMIT = PERIOD(periodMs);
+        if (counter(acc, "accumulator") < LIMIT) {
+          throw new RangeError("accumulator is not charged");
+        }
+        return acc - LIMIT;
+      },
+      /** 지속·지연·쿨다운을 시작한 "남은 시간" 값. 0ms는 이미 끝난 값(0)입니다. */
+      start: (ms) => UNITS(nonNegativeMs(ms, "ms"), "ms"),
+      /**
+       * 남은 시간을 한 틱 줄입니다(0에서 멈춤). 이번 틱에 0이 되면 `fn(arg)`를 한 번 부릅니다.
+       * 끝난 값(0)은 그대로 0이라 매 틱 불러도 됩니다. 넘친 부분은 버립니다(반복 주기는 `every`).
+       */
+      advance: (remaining, fn, arg) => {
+        if (counter(remaining, "remaining") === 0) {
+          return 0;
+        }
+        if (remaining > STEP) {
+          return remaining - STEP;
+        }
+        if (fn) {
+          fn(arg);
+        }
+        return 0;
+      },
+      /** 끝났거나 시작하지 않은 값인지(쿨다운이면 "다시 쓸 수 있음"). */
+      done: (remaining) => counter(remaining, "remaining") === 0,
+      /** 남은 ms(소수 가능). 표시 전용. */
+      remainingMs: (remaining) => counter(remaining, "remaining") / tickRate,
+      /** 시작한 길이 `totalMs` 중 지난 ms(소수 가능, 0~totalMs). 표시 전용. */
+      elapsedMs: (remaining, totalMs) => Math.max(0, nonNegativeMs(totalMs, "totalMs") - counter(remaining, "remaining") / tickRate),
+      /**
+       * ms를 덮는 최소 틱 개수(올림). 틱 개수를 요구하는 외부 API·프로토콜 경계에서 한 번만 씁니다.
+       * 0번 틱(시각 0)부터 세면 ms 시각을 지난 첫 틱 번호와 같습니다.
+       */
+      ceilTicks: (ms) => {
+        const VALUE = UNITS(nonNegativeMs(ms, "ms"), "ms");
+        const REST = VALUE % STEP;
+        return (VALUE - REST) / STEP + (REST === 0 ? 0 : 1);
+      },
+      /** 틱 번호의 경과 ms(소수 가능). 표시 전용. */
+      tickToMs: (tick) => counter(tick, "tick") * STEP / tickRate
+    });
+  }
+
+  // gamekit:modules/interpolation/intervals.js
+  function bufferInterval(track, old, {
+    origin,
+    timeMs,
+    previousTimeMs,
+    stepMs,
+    delayMs,
+    continuous,
+    seeded,
+    initialTimeMs,
+    reset,
+    resetAt,
+    deferHistory
+  }) {
+    const START = continuous ? previousTimeMs : seeded ? initialTimeMs ?? timeMs - stepMs : timeMs;
+    if (!Number.isFinite(START) || START > timeMs) {
+      throw new RangeError("initialTimeMs must be finite and <= timeMs");
+    }
+    track.startedAt = track.at = origin + START;
+    track.durationMs = timeMs - START;
+    track.bornAt = continuous ? old.bornAt : reset ? resetAt : origin + START;
+    track.removedAt = Infinity;
+    track.buffered = true;
+    if (!deferHistory) {
+      commitInterval(track, old, continuous, Math.ceil(delayMs / stepMs) + 2);
+    }
+    return START;
+  }
+  function commitInterval(track, old, continuous, historyLimit) {
+    const HISTORY = continuous ? old.history ?? [] : [];
+    let retired;
+    if (continuous) {
+      old.history = void 0;
+      HISTORY.push(old);
+      const REMOVE = Math.max(0, HISTORY.length - historyLimit);
+      if (REMOVE) {
+        retired = HISTORY[0];
+        HISTORY.copyWithin(0, REMOVE);
+        HISTORY.length -= REMOVE;
+      }
+    }
+    track.history = HISTORY;
+    return retired;
+  }
+  function intervalAt(track, at) {
+    if (!track || at < track.bornAt || at >= track.removedAt) {
+      return null;
+    }
+    if (at >= track.startedAt) {
+      return track;
+    }
+    const HISTORY = track.history;
+    for (let i = 0; i < HISTORY.length; i++) {
+      if (at <= HISTORY[i].startedAt + HISTORY[i].durationMs) {
+        return HISTORY[i];
+      }
+    }
+    return HISTORY[HISTORY.length - 1] ?? track;
+  }
+  function retainRemoved(next, previous, { origin, timeMs, nowMs, delayMs }) {
+    if (!delayMs) {
+      return;
+    }
+    for (const [ID, OLD] of previous) {
+      if (!next.has(ID)) {
+        const REMOVED_AT = Number.isFinite(OLD.removedAt) ? OLD.removedAt : origin + timeMs;
+        if (nowMs - delayMs < REMOVED_AT) {
+          next.set(ID, {
+            ...OLD,
+            removedAt: REMOVED_AT
+          });
+        }
+      }
+    }
+  }
+
+  // gamekit:modules/interpolation/schema.js
+  function finite(value, label) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new TypeError(`${label} must be finite`);
+    }
+    return value;
+  }
+  function displayClock(current, nowMs) {
+    return Math.max(current, finite(nowMs, "nowMs"));
+  }
+  function ordinal(value, label) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new TypeError(`${label} must be a nonnegative safe integer`);
+    }
+    return value;
+  }
+
+  // gamekit:modules/interpolation/tracks.js
+  var TAU = Math.PI * 2;
+  function wrap(angle) {
+    const VALUE = angle % TAU;
+    const POSITIVE2 = VALUE < 0 ? VALUE + TAU : VALUE;
+    return POSITIVE2 >= TAU || POSITIVE2 === 0 ? 0 : POSITIVE2;
+  }
+  function evaluate(kind, from, to, alpha) {
+    if (kind === "discrete") {
+      return to;
+    }
+    if (alpha === 1) {
+      return kind === "angle" ? wrap(to) : to;
+    }
+    if (alpha === 0) {
+      return kind === "angle" ? wrap(from) : from;
+    }
+    if (kind === "angle") {
+      const START = wrap(from);
+      let delta = wrap(to) - START;
+      if (Math.abs(Math.abs(delta) - Math.PI) <= Number.EPSILON * TAU) {
+        delta = -Math.PI;
+      } else if (delta > Math.PI) {
+        delta -= TAU;
+      } else if (delta < -Math.PI) {
+        delta += TAU;
+      }
+      return wrap(START + delta * alpha);
+    }
+    return Math.sign(from) === Math.sign(to) ? from + (to - from) * alpha : from * (1 - alpha) + to * alpha;
+  }
+
+  // gamekit:modules/interpolation/playhead.js
+  var BoundedPlayhead = class {
+    constructor(stepMs, delayMs) {
+      this.stepMs = stepMs;
+      this.delayMs = delayMs;
+      this.latest = -Infinity;
+      this.time = 0;
+      this.wall = 0;
+      this.rate = 1;
+      this.terminalEnd = null;
+    }
+    sample(nowMs) {
+      if (!Number.isFinite(this.latest)) {
+        return null;
+      }
+      if (this.rate === 0) {
+        return this.time;
+      }
+      return Math.min(this.terminalEnd ?? this.latest, this.time + (nowMs - this.wall) * this.rate);
+    }
+    // 표본을 넣을 시각. displayMs는 지금 표시 시계(마지막으로 읽은 프레임 시각), nowMs는 표본이 나온 시각
+    // (틱 예정 시각·수신 시각, displayMs보다 과거가 아닌 값)입니다.
+    //   - 표시가 최신 표본을 향해 흐르는 중: 표시 시계에 넣습니다. 표시 시각·자세·개체 이력이 모두 같은 시각을
+    //     쓰고, 표본이 나온 시각이 다음 프레임 시각보다 뒤여도 표시는 프레임 시각이 늘어난 만큼만 흐릅니다.
+    //   - 표시가 최신 표본에 닿아 멈춰 있거나 첫 표본: 표본이 나온 시각에 넣습니다(표시 시계도 그 시각으로 갑니다).
+    //     이전 프레임 시각에 넣으면 표시가 표본 예정보다 최대 한 프레임 앞서 나중에 한 번 더 멈춥니다.
+    captureAt(displayMs, nowMs) {
+      if (!Number.isFinite(displayMs) || !Number.isFinite(this.latest)) {
+        return nowMs;
+      }
+      return this.sample(displayMs) >= this.latest ? nowMs : displayMs;
+    }
+    prepare(timeMs, nowMs, newEpoch, snap) {
+      if (this.terminalEnd !== null && !newEpoch) {
+        throw new Error("terminal presentation requires a new revision before capture");
+      }
+      let time = newEpoch ? snap ? timeMs : timeMs - this.delayMs : this.sample(nowMs);
+      if (!newEpoch && this.rate > 0) {
+        time = Math.max(time, timeMs - this.delayMs - this.stepMs);
+      }
+      return { latest: timeMs, time: Math.min(timeMs, time), wall: nowMs };
+    }
+    commit(plan) {
+      this.latest = plan.latest;
+      this.time = plan.time;
+      this.wall = plan.wall;
+      this.terminalEnd = null;
+    }
+    finish(tailMs, nowMs) {
+      if (!Number.isFinite(this.latest)) {
+        throw new Error("terminal presentation requires an authoritative snapshot");
+      }
+      if (this.terminalEnd !== null) {
+        return false;
+      }
+      const END = this.latest + tailMs, DISPLAYED = this.sample(nowMs);
+      if (!Number.isFinite(END)) {
+        throw new RangeError("terminal presentation clock overflow");
+      }
+      this.time = DISPLAYED;
+      this.wall = nowMs;
+      this.terminalEnd = END;
+      return true;
+    }
+    setRate(rate, nowMs) {
+      const DISPLAYED = this.sample(nowMs);
+      if (DISPLAYED !== null) {
+        this.time = rate > 0 ? Math.max(DISPLAYED, this.latest - this.delayMs - this.stepMs) : DISPLAYED;
+        this.wall = nowMs;
+      }
+      this.rate = rate;
+    }
+  };
+
+  // gamekit:modules/interpolation/render-object.js
+  var RenderObject = class {
+    static LINEAR = 0;
+    static ANGLE = 1;
+    static STEP = 2;
+    // 타격 flash처럼 값이 증가하면 새 표현으로 즉시 시작합니다.
+    static DECAY = 3;
+    // 0..1 진행률이 1에서 0으로 순환하는 필드. 종료 때 역방향 보간하지 않습니다.
+    static CYCLE = 4;
+    static COUNTDOWN_MS = 5;
+    static COUNTDOWN_SECONDS = 6;
+    // 해당 필드의 부모 객체가 어떤 표시 상태인지 구분하는 scalar 키입니다.
+    static STATE_KEY = 7;
+    static POSITION_X = 8;
+    static POSITION_Y = 9;
+    static POSITION_Z = 10;
+    static ORIGIN_X = 11;
+    static ORIGIN_Y = 12;
+    static ORIGIN_Z = 13;
+    static SPAWN_LINEAR = 14;
+    /** Optional bounded world-space path: {x:'x',y:'y',durationMs:400,maxPoints:64}.
+     * Position fields must be declared. Shape/attachments remain game-owned. */
+    static renderPath = null;
+    static renderSchema = Object.freeze({});
+    /** @param {unknown} context @param {object} model */
+    render(_context, _model) {
+      throw new Error("RenderObject \uD558\uC704 \uD0C0\uC785\uC740 render(context, model)\uC744 \uAD6C\uD604\uD574\uC57C \uD569\uB2C8\uB2E4.");
+    }
+  };
+
+  // gamekit:modules/interpolation/path.js
+  function pathPlan(declaration, indices) {
+    if (!declaration) {
+      return null;
+    }
+    const X = indices.get(declaration.x), Y = indices.get(declaration.y), DURATION_MS = finite(declaration.durationMs, "renderPath.durationMs");
+    const MAX_POINTS = declaration.maxPoints ?? 64;
+    if (X === void 0 || Y === void 0 || DURATION_MS <= 0 || !Number.isSafeInteger(MAX_POINTS) || MAX_POINTS < 2 || MAX_POINTS > 4096) {
+      throw new TypeError("invalid renderPath");
+    }
+    return {
+      x: X,
+      y: Y,
+      durationMs: DURATION_MS,
+      maxPoints: MAX_POINTS
+    };
+  }
+  function capturePath(plan, old, from, target, startMs, timeMs, points, reset, delayMs, stepMs) {
+    if (!plan) {
+      return null;
+    }
+    const PATH = reset ? [] : (old ?? []).slice();
+    const ADD = (timeMs2, x, y) => {
+      finite(timeMs2, "path timeMs");
+      finite(x, "path x");
+      finite(y, "path y");
+      if (PATH.length && timeMs2 < PATH.at(-1).timeMs) {
+        throw new RangeError("path points must be ordered");
+      }
+      if (PATH.length && timeMs2 === PATH.at(-1).timeMs) {
+        PATH[PATH.length - 1] = {
+          timeMs: timeMs2,
+          x,
+          y
+        };
+      } else {
+        PATH.push({
+          timeMs: timeMs2,
+          x,
+          y
+        });
+      }
+    };
+    if (!PATH.length) {
+      ADD(startMs, from[plan.x], from[plan.y]);
+    }
+    if (points !== void 0) {
+      if (!Array.isArray(points)) {
+        throw new TypeError("pathPoints must be an array");
+      }
+      for (const POINT of points) {
+        if (POINT.timeMs < startMs || POINT.timeMs > timeMs) {
+          throw new RangeError("pathPoints must be inside this capture interval");
+        }
+        ADD(POINT.timeMs, POINT.x, POINT.y);
+      }
+    }
+    ADD(timeMs, target[plan.x], target[plan.y]);
+    const FLOOR = timeMs - plan.durationMs - delayMs - stepMs;
+    while (PATH.length > 2 && PATH[1].timeMs < FLOOR) {
+      PATH.shift();
+    }
+    return PATH.slice(-plan.maxPoints);
+  }
+  function pointAt(path, timeMs, out) {
+    if (!path?.length) {
+      return false;
+    }
+    let a = path[0];
+    let b = a;
+    for (let i = 1; i < path.length; i++) {
+      b = path[i];
+      if (timeMs <= b.timeMs) {
+        break;
+      }
+      a = b;
+    }
+    const T = b.timeMs === a.timeMs ? 1 : Math.max(0, Math.min(1, (timeMs - a.timeMs) / (b.timeMs - a.timeMs)));
+    out.timeMs = Math.max(path[0].timeMs, Math.min(timeMs, path.at(-1).timeMs));
+    out.x = a.x + (b.x - a.x) * T;
+    out.y = a.y + (b.y - a.y) * T;
+    return true;
+  }
+  function samplePath(path, timeMs, durationMs, out) {
+    let count = 0;
+    const WRITE = (point2) => {
+      const ITEM = out[count] ?? (out[count] = {});
+      Object.assign(ITEM, point2);
+      count++;
+    };
+    const HEAD = {};
+    if (!pointAt(path, timeMs, HEAD)) {
+      out.length = 0;
+      return out;
+    }
+    const FLOOR = Math.max(path[0].timeMs, HEAD.timeMs - durationMs), TAIL = {};
+    pointAt(path, FLOOR, TAIL);
+    WRITE(TAIL);
+    for (const POINT of path) {
+      if (POINT.timeMs > FLOOR && POINT.timeMs < HEAD.timeMs) {
+        WRITE(POINT);
+      }
+    }
+    if (HEAD.timeMs > FLOOR) {
+      WRITE(HEAD);
+    }
+    out.length = count;
+    return out;
+  }
+
+  // gamekit:modules/interpolation/render-policies.js
+  var KINDS = [
+    "number",
+    "angle",
+    "discrete",
+    "number",
+    "cycle",
+    "number",
+    "number",
+    "discrete",
+    "number",
+    "number",
+    "number",
+    "number",
+    "number",
+    "number",
+    "number"
+  ];
+  function fieldKind(code) {
+    return KINDS[code];
+  }
+  function isLinearField(code) {
+    return code === RenderObject.LINEAR || code >= RenderObject.POSITION_X && code <= RenderObject.SPAWN_LINEAR;
+  }
+  function compileFieldPolicies(root, fields) {
+    function descendants(node) {
+      node.fields = node.field === void 0 ? [] : [node.field];
+      for (const CHILD of node.children.values()) {
+        node.fields.push(...descendants(CHILD));
+      }
+      return node.fields;
+    }
+    descendants(root);
+    const KEYS = [], CLOCKS = [], POSITIONS = new Array(3), ORIGINS = new Array(3), BIRTHS = [], DECAYS = [];
+    for (let index = 0; index < fields.length; index++) {
+      const FIELD = fields[index];
+      if (FIELD.code === RenderObject.DECAY) {
+        DECAYS.push(index);
+      }
+      if (FIELD.code === RenderObject.STATE_KEY) {
+        KEYS.push({
+          index,
+          scope: FIELD.owner.fields
+        });
+      }
+      if (FIELD.code === RenderObject.COUNTDOWN_MS || FIELD.code === RenderObject.COUNTDOWN_SECONDS) {
+        CLOCKS.push({
+          index,
+          scope: FIELD.owner.fields,
+          unitsPerMs: FIELD.code === RenderObject.COUNTDOWN_MS ? 1 : 1e-3
+        });
+      }
+      if (FIELD.code >= RenderObject.POSITION_X && FIELD.code <= RenderObject.POSITION_Z) {
+        const AXIS = FIELD.code - RenderObject.POSITION_X;
+        if (POSITIONS[AXIS] !== void 0) {
+          throw new TypeError("Duplicate render position axis");
+        }
+        POSITIONS[AXIS] = index;
+      }
+      if (FIELD.code >= RenderObject.ORIGIN_X && FIELD.code <= RenderObject.ORIGIN_Z) {
+        const AXIS = FIELD.code - RenderObject.ORIGIN_X;
+        if (ORIGINS[AXIS] !== void 0) {
+          throw new TypeError("Duplicate render origin axis");
+        }
+        ORIGINS[AXIS] = index;
+      }
+      if (FIELD.code === RenderObject.SPAWN_LINEAR) {
+        BIRTHS.push(index);
+      }
+    }
+    return {
+      keys: KEYS,
+      clocks: CLOCKS,
+      positions: POSITIONS,
+      origins: ORIGINS,
+      births: BIRTHS,
+      decays: DECAYS
+    };
+  }
+  function inferStateResets(policies, previous, target, reset) {
+    for (const KEY of policies.keys) {
+      if (!Object.is(previous.values[KEY.index], target.values[KEY.index])) {
+        for (const INDEX of KEY.scope) {
+          reset.add(INDEX);
+        }
+      }
+    }
+  }
+  function inferFieldResets(policies, previous, target, timeMs, reset) {
+    inferStateResets(policies, previous.target, target, reset);
+    const ELAPSED = timeMs - previous.timeMs;
+    for (const CLOCK of policies.clocks) {
+      const FROM = previous.target.values[CLOCK.index], TO = target.values[CLOCK.index];
+      if (typeof FROM !== "number" || typeof TO !== "number") {
+        continue;
+      }
+      const PASSED = Number.isFinite(ELAPSED) ? ELAPSED * CLOCK.unitsPerMs : timeMs * CLOCK.unitsPerMs - previous.timeMs * CLOCK.unitsPerMs;
+      const EXPECTED = Math.max(0, FROM - PASSED);
+      const TOLERANCE = 1e-6 * CLOCK.unitsPerMs + Number.EPSILON * 16 * Math.max(1, FROM, TO) + Number.EPSILON * 16 * Math.max(Math.abs(timeMs), Math.abs(previous.timeMs)) * CLOCK.unitsPerMs;
+      if (Math.abs(TO - EXPECTED) > TOLERANCE) {
+        for (const INDEX of CLOCK.scope) {
+          reset.add(INDEX);
+        }
+      }
+    }
+  }
+  function positionDiscontinuity(policies, previous, target, distance) {
+    if (distance === void 0) {
+      return false;
+    }
+    let count = 0;
+    let a = 0;
+    let b = 0;
+    let c = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const INDEX = policies.positions[axis];
+      if (INDEX === void 0) {
+        continue;
+      }
+      const FROM = previous.target.values[INDEX], TO = target.values[INDEX];
+      if (typeof FROM !== "number" || typeof TO !== "number") {
+        continue;
+      }
+      const DELTA = TO - FROM;
+      if (axis === 0) {
+        a = DELTA;
+      } else if (axis === 1) {
+        b = DELTA;
+      } else {
+        c = DELTA;
+      }
+      count++;
+    }
+    return count > 0 && Math.hypot(a, b, c) > distance;
+  }
+  function seedFieldValues(policies, values) {
+    const FROM = values.slice();
+    for (let axis = 0; axis < 3; axis++) {
+      const POSITION = policies.positions[axis], ORIGIN = policies.origins[axis];
+      if (POSITION !== void 0 && ORIGIN !== void 0 && typeof values[POSITION] === "number" && typeof values[ORIGIN] === "number") {
+        FROM[POSITION] = values[ORIGIN];
+      }
+    }
+    for (const INDEX of policies.births) {
+      if (typeof values[INDEX] === "number") {
+        FROM[INDEX] = 0;
+      }
+    }
+    return FROM;
+  }
+
+  // gamekit:modules/interpolation/render-schema.js
+  var UNSAFE = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
+  var CACHE = /* @__PURE__ */ new WeakMap();
+  var WRITTEN = /* @__PURE__ */ new WeakMap();
+  var ARRAY_KEY = /^(0|[1-9][0-9]*)$/;
+  function copyRenderData(value, seen) {
+    if (value === null || value === void 0 || typeof value === "string" || typeof value === "boolean") {
+      return value;
+    }
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value !== "object" || !Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+      throw new TypeError("Render STEP requires finite scalar or plain data");
+    }
+    if (seen === void 0) {
+      seen = /* @__PURE__ */ new Set();
+    }
+    if (seen.has(value)) {
+      throw new TypeError("Render STEP cannot contain cycles; use an entity ID");
+    }
+    seen.add(value);
+    const RESULT = Array.isArray(value) ? new Array(value.length) : {};
+    for (const KEY of Object.keys(value)) {
+      if (UNSAFE.has(KEY)) {
+        throw new TypeError("Unsafe render data key: " + KEY);
+      }
+      const DESCRIPTOR = Object.getOwnPropertyDescriptor(value, KEY);
+      if (!Object.hasOwn(DESCRIPTOR, "value")) {
+        throw new TypeError("Render data accessors are not supported");
+      }
+      RESULT[KEY] = copyRenderData(DESCRIPTOR.value, seen);
+    }
+    seen.delete(value);
+    return RESULT;
+  }
+  var CHECKED = /* @__PURE__ */ new WeakMap();
+  function checkedFields(object, node) {
+    let entry = CHECKED.get(object);
+    if (entry?.node !== node) {
+      entry = { node, checked: new Uint8Array(node.list.length) };
+      CHECKED.set(object, entry);
+    }
+    return entry.checked;
+  }
+  function fieldAt(object, key, checked, index) {
+    if (!Object.hasOwn(object, key)) {
+      return void 0;
+    }
+    if (!checked[index]) {
+      dataAt(object, key);
+      checked[index] = 1;
+    }
+    return object[key];
+  }
+  function dataAt(source, key) {
+    const DESCRIPTOR = Object.getOwnPropertyDescriptor(source, key);
+    if (!DESCRIPTOR) {
+      return void 0;
+    }
+    if (!Object.hasOwn(DESCRIPTOR, "value")) {
+      throw new TypeError("Render fields must be data properties: " + key);
+    }
+    return DESCRIPTOR.value;
+  }
+  function compileRenderSchema(type) {
+    if (typeof type !== "function" || type !== RenderObject && !(type.prototype instanceof RenderObject)) {
+      throw new TypeError("Render type must extend RenderObject");
+    }
+    if (CACHE.has(type)) {
+      return CACHE.get(type);
+    }
+    const MERGED = {};
+    const CHAIN = [];
+    for (let current = type; current && current !== Function.prototype; current = Object.getPrototypeOf(current)) {
+      CHAIN.unshift(current);
+    }
+    for (const CURRENT of CHAIN) {
+      if (!Object.hasOwn(CURRENT, "renderSchema")) {
+        continue;
+      }
+      const DECLARATION = Object.getOwnPropertyDescriptor(CURRENT, "renderSchema");
+      if (!Object.hasOwn(DECLARATION, "value")) {
+        throw new TypeError("renderSchema cannot be an accessor");
+      }
+      const SCHEMA = DECLARATION.value;
+      if (!SCHEMA || typeof SCHEMA !== "object" || Array.isArray(SCHEMA)) {
+        throw new TypeError("renderSchema must be a field-path map");
+      }
+      for (const NAME of Object.keys(SCHEMA)) {
+        const DESCRIPTOR = Object.getOwnPropertyDescriptor(SCHEMA, NAME);
+        if (!Object.hasOwn(DESCRIPTOR, "value")) {
+          throw new TypeError("renderSchema cannot contain accessors");
+        }
+        Object.defineProperty(MERGED, NAME, {
+          value: DESCRIPTOR.value,
+          enumerable: true,
+          configurable: true
+        });
+      }
+    }
+    const FIELDS2 = [], NODES = [], INDICES = /* @__PURE__ */ new Map(), ROOT = {
+      children: /* @__PURE__ */ new Map()
+    };
+    for (const [NAME, CODE] of Object.entries(MERGED)) {
+      const PATH2 = NAME.split(".");
+      if (PATH2.some((key) => !key || UNSAFE.has(key))) {
+        throw new TypeError("Unsafe or empty render path: " + NAME);
+      }
+      if (!Number.isInteger(CODE) || !fieldKind(CODE)) {
+        throw new TypeError("Unknown render interpolation: " + NAME);
+      }
+      let node = ROOT;
+      for (const KEY of PATH2) {
+        if (node.field !== void 0) {
+          throw new TypeError("Overlapping render paths: " + NAME);
+        }
+        if (!node.children.has(KEY)) {
+          const CHILD = {
+            key: KEY,
+            children: /* @__PURE__ */ new Map(),
+            index: NODES.length,
+            parent: node
+          };
+          node.children.set(KEY, CHILD);
+          NODES.push(CHILD);
+        }
+        node = node.children.get(KEY);
+      }
+      if (node.children.size) {
+        throw new TypeError("Overlapping render paths: " + NAME);
+      }
+      node.field = FIELDS2.length;
+      INDICES.set(NAME, FIELDS2.length);
+      FIELDS2.push(
+        Object.freeze({
+          name: NAME,
+          code: CODE,
+          kind: fieldKind(CODE),
+          path: Object.freeze(PATH2),
+          owner: node.parent
+        })
+      );
+    }
+    if (!FIELDS2.length) {
+      throw new TypeError("renderSchema must declare at least one field");
+    }
+    for (const NODE of [ROOT, ...NODES]) {
+      NODE.list = [...NODE.children.values()];
+      NODE.arrayIndex = ARRAY_KEY.test(NODE.key ?? "") ? Number(NODE.key) : -1;
+      NODE.discrete = NODE.field !== void 0 && FIELDS2[NODE.field].kind === "discrete";
+      if (NODE !== ROOT && NODE.children.size && NODE.list.every((child) => child.field !== void 0)) {
+        NODE.scalarCache = /* @__PURE__ */ new WeakMap();
+      }
+    }
+    const POLICIES = compileFieldPolicies(ROOT, FIELDS2);
+    const PATH = pathPlan(type.renderPath, INDICES);
+    const PLAN = {
+      path: PATH,
+      fields: Object.freeze(FIELDS2),
+      indices: INDICES,
+      root: ROOT,
+      nodes: NODES,
+      policies: POLICIES
+    };
+    CACHE.set(type, PLAN);
+    return PLAN;
+  }
+  function captureRenderData(plan, source, into) {
+    if (!source || typeof source !== "object") {
+      throw new TypeError("Render source must be an object");
+    }
+    const VALUES = into?.values ?? new Array(plan.fields.length), SHAPES = into?.shapes ?? new Array(plan.nodes.length);
+    function visit(node, value) {
+      if (node.field !== void 0) {
+        const FIELD = plan.fields[node.field];
+        if (value == null) {
+          VALUES[node.field] = value;
+        } else if (node.discrete) {
+          if (FIELD.code === RenderObject.STATE_KEY && typeof value !== "number" && typeof value !== "boolean" && typeof value !== "string") {
+            throw new TypeError("STATE_KEY requires a scalar: " + FIELD.name);
+          }
+          VALUES[node.field] = copyRenderData(value);
+        } else {
+          if (typeof value !== "number" || !Number.isFinite(value)) {
+            throw new TypeError("Render field must be finite: " + FIELD.name);
+          }
+          if (FIELD.code === RenderObject.CYCLE && (value < 0 || value > 1)) {
+            throw new RangeError("Render CYCLE requires 0..1: " + FIELD.name);
+          }
+          if ((FIELD.code === RenderObject.COUNTDOWN_MS || FIELD.code === RenderObject.COUNTDOWN_SECONDS) && value < 0) {
+            throw new RangeError("Render countdown must be nonnegative: " + FIELD.name);
+          }
+          VALUES[node.field] = value;
+        }
+        return;
+      }
+      if (value == null) {
+        SHAPES[node.index] = value;
+        return;
+      }
+      if (typeof value !== "object") {
+        throw new TypeError("Render parent must be an object: " + node.key);
+      }
+      const ARRAY = Array.isArray(value), SCALAR_CACHE = node.scalarCache && !ARRAY && Object.isFrozen(value) ? node.scalarCache : null, CACHED = SCALAR_CACHE?.get(value);
+      SHAPES[node.index] = ARRAY ? value.length : -1;
+      const LIST = node.list;
+      if (CACHED) {
+        for (let index = 0; index < LIST.length; index++) {
+          VALUES[LIST[index].field] = CACHED[index];
+        }
+        return;
+      }
+      const CHECKED_FIELDS = checkedFields(value, node);
+      for (let index = 0; index < LIST.length; index++) {
+        const CHILD = LIST[index];
+        if (ARRAY && CHILD.key === "length") {
+          throw new TypeError("Array length belongs to render structure, not a field");
+        }
+        visit(CHILD, fieldAt(value, CHILD.key, CHECKED_FIELDS, index));
+      }
+      if (SCALAR_CACHE) {
+        const SCALARS = LIST.map((child) => VALUES[child.field]);
+        if (SCALARS.every((item) => item === null || typeof item !== "object")) {
+          SCALAR_CACHE.set(value, SCALARS);
+        }
+      }
+    }
+    const ROOT_LIST = plan.root.list, ROOT_CHECKED = checkedFields(source, plan.root);
+    for (let index = 0; index < ROOT_LIST.length; index++) {
+      visit(ROOT_LIST[index], fieldAt(source, ROOT_LIST[index].key, ROOT_CHECKED, index));
+    }
+    return into ?? {
+      values: VALUES,
+      shapes: SHAPES
+    };
+  }
+  function writeRenderModel(plan, model, values, shapes) {
+    const LAST = WRITTEN.get(model);
+    if (LAST?.plan === plan && sameShapes(LAST.shapes, shapes)) {
+      const PRIOR = LAST.values;
+      for (let index = 0; index < values.length; index++) {
+        const VALUE = values[index];
+        if (Object.is(VALUE, PRIOR[index])) {
+          continue;
+        }
+        PRIOR[index] = VALUE;
+        const FIELD = plan.fields[index], PATH = FIELD.path;
+        let parent = model;
+        for (let depth = 0; depth < PATH.length - 1; depth++) {
+          parent = parent[PATH[depth]];
+        }
+        const KEY = PATH[PATH.length - 1];
+        if (VALUE === void 0) {
+          delete parent[KEY];
+        } else {
+          parent[KEY] = FIELD.kind === "discrete" ? reuseData(parent[KEY], VALUE) : VALUE;
+        }
+      }
+      return model;
+    }
+    writeWholeModel(plan, model, values, shapes);
+    WRITTEN.set(model, { plan, values: values.slice(), shapes: shapes.slice() });
+    return model;
+  }
+  function writeRenderFields(plan, model, values, indices) {
+    const LAST = WRITTEN.get(model);
+    if (LAST?.plan !== plan) {
+      return false;
+    }
+    const PRIOR = LAST.values;
+    for (let at = 0; at < indices.length; at++) {
+      const INDEX = indices[at], VALUE = values[INDEX];
+      if (Object.is(VALUE, PRIOR[INDEX])) {
+        continue;
+      }
+      PRIOR[INDEX] = VALUE;
+      const PATH = plan.fields[INDEX].path;
+      let parent = model;
+      for (let depth = 0; depth < PATH.length - 1; depth++) {
+        parent = parent[PATH[depth]];
+      }
+      parent[PATH[PATH.length - 1]] = VALUE;
+    }
+    return true;
+  }
+  function sameShapes(a, b) {
+    if (a.length !== b.length) {
+      return false;
+    }
+    for (let index = 0; index < a.length; index++) {
+      if (!Object.is(a[index], b[index])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  function writeWholeModel(plan, model, values, shapes) {
+    function visit(parent, node) {
+      const { key: KEY } = node;
+      if (node.field !== void 0) {
+        const VALUE = values[node.field];
+        if (VALUE === void 0) {
+          delete parent[KEY];
+        } else {
+          parent[KEY] = node.discrete ? reuseData(parent[KEY], VALUE) : VALUE;
+        }
+        return;
+      }
+      const SHAPE = shapes[node.index];
+      if (SHAPE === void 0) {
+        delete parent[KEY];
+        return;
+      }
+      if (SHAPE === null) {
+        parent[KEY] = null;
+        return;
+      }
+      const ARRAY = SHAPE >= 0;
+      let target = parent[KEY];
+      if (!target || typeof target !== "object" || Array.isArray(target) !== ARRAY) {
+        target = parent[KEY] = ARRAY ? [] : {};
+      }
+      if (ARRAY) {
+        target.length = SHAPE;
+      }
+      const LIST = node.list;
+      for (let index = 0; index < LIST.length; index++) {
+        if (!ARRAY || LIST[index].arrayIndex < SHAPE) {
+          visit(target, LIST[index]);
+        }
+      }
+    }
+    const ROOT_LIST = plan.root.list;
+    for (let index = 0; index < ROOT_LIST.length; index++) {
+      visit(model, ROOT_LIST[index]);
+    }
+  }
+  function reuseData(out, value) {
+    if (value === null || typeof value !== "object") {
+      return value;
+    }
+    const ARRAY = Array.isArray(value);
+    if (!out || typeof out !== "object" || Array.isArray(out) !== ARRAY) {
+      out = ARRAY ? [] : {};
+    }
+    for (const KEY of Object.keys(out)) {
+      if (!Object.hasOwn(value, KEY)) {
+        delete out[KEY];
+      }
+    }
+    if (ARRAY) {
+      out.length = value.length;
+    }
+    for (const KEY of Object.keys(value)) {
+      out[KEY] = reuseData(out[KEY], value[KEY]);
+    }
+    return out;
+  }
+
+  // gamekit:modules/interpolation/presentation.js
+  function fraction2(track, now, stepMs) {
+    return stepMs === 0 ? 1 : Math.min(1, Math.max(0, (now - track.at) / stepMs));
+  }
+  function copyFields(values, out = []) {
+    out.length = values.length;
+    for (let i = 0; i < values.length; i++) {
+      out[i] = values[i];
+    }
+    return out;
+  }
+  function retireInterval(track) {
+    track.source = track.model = track.path = track.pathHead = void 0;
+    track.history = track.spare = track.previous = void 0;
+    track.sampleValues = track.sampledInterval = track.sampledFrom = track.sampledHold = void 0;
+    track.movingFor = track.movingFields = track.movingWrites = void 0;
+    track.target?.values.fill(void 0);
+    track.target?.shapes.fill(void 0);
+    track.from?.fill(void 0);
+    track.initialShapes?.fill(void 0);
+    track.heldFields?.clear();
+  }
+  var PresentationRuntime = class {
+    #stepMs;
+    #tracks = /* @__PURE__ */ new Map();
+    #trackBuffer = /* @__PURE__ */ new Map();
+    #sources = /* @__PURE__ */ new WeakMap();
+    #models = /* @__PURE__ */ new WeakMap();
+    #preview = /* @__PURE__ */ new Map();
+    #previewBuffer = /* @__PURE__ */ new Map();
+    #previewSelection = /* @__PURE__ */ new Map();
+    #previewSources = /* @__PURE__ */ new WeakMap();
+    #now = -Infinity;
+    #revision = -1;
+    #sequence = -1;
+    #timeMs = -Infinity;
+    #previewRevision = -1;
+    #previewSequence = -1;
+    #previewTimeMs = -Infinity;
+    #previewMetrics = {
+      captureMs: 0,
+      captureBytes: 0,
+      captures: 0
+    };
+    #extrapolation;
+    #snapDistance;
+    #delayMs;
+    #origin = 0;
+    #frameSerial = 0;
+    #playhead;
+    #playheadRevision = 0;
+    #pausedView = null;
+    #pausedAuthorityView = null;
+    #pausedAt = null;
+    /** @param {{stepMs:number, delayMs?:number, clock?:'fixed'|'bounded', snapDistance?:number, extrapolation?:{fields:string[],maxMs:number}}} options */
+    constructor({ stepMs, snapDistance, extrapolation, delayMs = 0, clock = "fixed" } = {}) {
+      this.#stepMs = finite(stepMs, "stepMs");
+      this.#delayMs = finite(delayMs, "delayMs");
+      if (!["fixed", "bounded"].includes(clock)) {
+        throw new TypeError("unknown presentation clock policy");
+      }
+      if (clock === "bounded" && !delayMs) {
+        throw new TypeError("bounded clock requires a positive delayMs");
+      }
+      this.#playhead = clock === "bounded" ? new BoundedPlayhead(stepMs, delayMs) : null;
+      if (delayMs < 0 || delayMs > stepMs * 16) {
+        throw new RangeError("delayMs must be between 0 and 16 steps");
+      }
+      if (delayMs && extrapolation) {
+        throw new TypeError("delayed authority cannot also extrapolate");
+      }
+      if (stepMs <= 0) {
+        throw new RangeError("stepMs must be positive");
+      }
+      if (snapDistance !== void 0 && finite(snapDistance, "snapDistance") <= 0) {
+        throw new RangeError("snapDistance must be positive");
+      }
+      this.#snapDistance = snapDistance;
+      if (extrapolation) {
+        if (!Array.isArray(extrapolation.fields) || new Set(extrapolation.fields).size !== extrapolation.fields.length || Array.from(extrapolation.fields).some((x) => typeof x !== "string")) {
+          throw new TypeError("extrapolation.fields must be unique paths");
+        }
+        if (finite(extrapolation.maxMs, "maxMs") <= 0) {
+          throw new RangeError("maxMs must be positive");
+        }
+        if (extrapolation.maxMs < stepMs) {
+          throw new RangeError("maxMs must cover the correction stepMs");
+        }
+        this.#extrapolation = {
+          fields: new Set(extrapolation.fields),
+          maxMs: extrapolation.maxMs
+        };
+      }
+    }
+    get size() {
+      return this.#tracks.size;
+    }
+    #displayTime(nowMs) {
+      return this.#playhead ? this.#playhead.sample(nowMs) : nowMs - this.#delayMs - this.#origin;
+    }
+    /** Finish authority and advance the same display clock through a finite effects tail. */
+    finish({ tailMs } = {}, nowMs) {
+      nowMs = this.#clock(nowMs);
+      if (!this.#playhead) {
+        throw new Error("terminal presentation requires a bounded clock");
+      }
+      if (finite(tailMs, "tailMs") < 0) {
+        throw new RangeError("tailMs must be nonnegative");
+      }
+      const FINISHED = this.#playhead.finish(tailMs, nowMs);
+      if (FINISHED) {
+        this.clearPreview();
+        if (this.#pausedAuthorityView) {
+          this.#pausedView = this.#pausedAuthorityView;
+        }
+        this.#pausedAuthorityView = null;
+        this.#playheadRevision++;
+        this.#frameSerial++;
+        this.#now = nowMs;
+      }
+      return FINISHED;
+    }
+    /** Change the bounded display rate after accounting for the previous rate through nowMs. */
+    setRate(rate, nowMs) {
+      nowMs = this.#clock(nowMs);
+      if (!this.#playhead || finite(rate, "rate") < 0) {
+        throw new RangeError("setRate requires a bounded clock and nonnegative rate");
+      }
+      if (rate === 0 && this.#playhead.rate !== 0) {
+        const AUTHORITY_VIEW = this.#freezeAuthorityView(nowMs), DISPLAY_VIEW = this.#freezeView(nowMs);
+        this.#pausedAuthorityView = AUTHORITY_VIEW;
+        this.#pausedView = DISPLAY_VIEW;
+        this.#pausedAt = nowMs;
+      } else if (rate > 0) {
+        if (this.#pausedView && this.#pausedAt !== null) {
+          for (const PREVIEW of this.#preview.values()) {
+            if (PREVIEW.releaseTimeMs === void 0) {
+              PREVIEW.at += Math.max(0, nowMs - Math.max(this.#pausedAt, PREVIEW.at));
+              PREVIEW.sampledAt = -Infinity;
+            }
+          }
+        }
+        this.#pausedView = null;
+        this.#pausedAuthorityView = null;
+        this.#pausedAt = null;
+      }
+      this.#playhead.setRate(rate, nowMs);
+      this.#playheadRevision++;
+      this.#frameSerial++;
+      this.#now = nowMs;
+    }
+    #freezeAuthorityView(nowMs) {
+      if (!this.#preview.size || !this.#previewSelection.size) {
+        return null;
+      }
+      const PREVIEW = this.#preview, SELECTION = this.#previewSelection, SOURCES = this.#previewSources;
+      this.#preview = /* @__PURE__ */ new Map();
+      this.#previewSelection = /* @__PURE__ */ new Map();
+      this.#previewSources = /* @__PURE__ */ new WeakMap();
+      try {
+        return this.#freezeView(nowMs);
+      } finally {
+        this.#preview = PREVIEW;
+        this.#previewSelection = SELECTION;
+        this.#previewSources = SOURCES;
+      }
+    }
+    #freezeView(nowMs) {
+      const FRAME = this.frame(nowMs), ITEMS = /* @__PURE__ */ new Map(), MODELS = /* @__PURE__ */ new WeakMap();
+      FRAME.forEach((model, id, generation) => {
+        const TRACK = this.#tracks.get(id), PREVIEW = this.#preview.get(id), SELECTED = PREVIEW && PREVIEW.generation === generation && this.#previewSelection.get(id) === generation, MODEL = structuredClone(model), PATH = [];
+        if (TRACK.plan.path && !SELECTED) {
+          FRAME.pathInto(id, generation, PATH);
+        }
+        const ITEM = { generation, model: MODEL, path: PATH, hasPath: !!TRACK.plan.path, selected: !!SELECTED };
+        ITEMS.set(id, ITEM);
+        MODELS.set(MODEL, ITEM);
+      });
+      return { items: ITEMS, models: MODELS };
+    }
+    get previewMetrics() {
+      return {
+        ...this.#previewMetrics
+      };
+    }
+    /** Select game-owned local identities only; remote authoritative tracks remain unchanged. */
+    selectPreview(identities) {
+      if (this.#playhead && this.#playhead.terminalEnd !== null) {
+        throw new Error("terminal presentation cannot start a local preview");
+      }
+      if (!Array.isArray(identities)) {
+        throw new TypeError("preview identities must be an array");
+      }
+      const NEXT = /* @__PURE__ */ new Map();
+      for (const IDENTITY5 of identities) {
+        if (!IDENTITY5 || typeof IDENTITY5.id !== "string" || !IDENTITY5.id || !Number.isSafeInteger(IDENTITY5.generation) || IDENTITY5.generation < 0 || NEXT.has(IDENTITY5.id)) {
+          throw new TypeError("invalid preview identity");
+        }
+        NEXT.set(IDENTITY5.id, IDENTITY5.generation);
+      }
+      this.#frameSerial++;
+      this.#previewSelection = NEXT;
+      for (const ID of this.#preview.keys()) {
+        if (!NEXT.has(ID) || NEXT.get(ID) !== this.#preview.get(ID).generation) {
+          this.#preview.delete(ID);
+        }
+      }
+    }
+    clearPreview() {
+      this.#frameSerial++;
+      this.#preview.clear();
+      this.#previewSelection.clear();
+      this.#previewSources = /* @__PURE__ */ new WeakMap();
+    }
+    releasePreview(nowMs) {
+      nowMs = this.#clock(nowMs);
+      if (this.#delayMs) {
+        for (const [ID, PREVIEW] of this.#preview) {
+          if (PREVIEW.releaseAt !== void 0) {
+            continue;
+          }
+          const TRACK = this.#tracks.get(ID);
+          if (!TRACK || TRACK.generation !== PREVIEW.generation) {
+            continue;
+          }
+          const PAUSED = this.#pausedView?.items.get(ID), FROZEN = PAUSED?.generation === PREVIEW.generation ? captureRenderData(PREVIEW.plan, PAUSED.model) : null, FROM = FROZEN ? FROZEN.values.slice() : PREVIEW.plan.fields.map((_, i) => this.#value(PREVIEW, i, nowMs)), RESET = /* @__PURE__ */ new Set();
+          inferStateResets(PREVIEW.plan.policies, FROZEN ?? PREVIEW.target, TRACK.target, RESET);
+          for (const I of RESET) {
+            FROM[I] = TRACK.target.values[I];
+          }
+          const DISPLAY_TIME = this.#playhead ? this.#displayTime(nowMs) : null, RELEASE_AT = this.#playhead ? Infinity : Math.max(nowMs, this.#origin + TRACK.timeMs + this.#delayMs), START = this.#playhead ? DISPLAY_TIME : nowMs, END = this.#playhead ? Math.max(DISPLAY_TIME, TRACK.timeMs) : RELEASE_AT;
+          this.#preview.set(ID, {
+            ...PREVIEW,
+            from: FROM,
+            target: TRACK.target,
+            at: START,
+            durationMs: END - START,
+            releaseAt: RELEASE_AT,
+            releaseTimeMs: this.#playhead ? TRACK.timeMs : void 0,
+            sampledAt: -Infinity
+          });
+        }
+        this.#frameSerial++;
+        this.#now = nowMs;
+        return;
+      }
+      for (const [ID, PREVIEW] of this.#preview) {
+        const TRACK = this.#tracks.get(ID);
+        if (!TRACK || TRACK.generation !== PREVIEW.generation) {
+          continue;
+        }
+        TRACK.from = TRACK.plan.fields.map((_, i) => this.#value(PREVIEW, i, nowMs));
+        TRACK.at = nowMs;
+        TRACK.sampledAt = -Infinity;
+      }
+      this.clearPreview();
+      this.#now = nowMs;
+    }
+    /** Detached declared-field baselines for the next fork step; no source references retained. */
+    snapshotPreview(entities) {
+      return entities.map((entity) => {
+        const TYPE = entity.type ?? entity.source.constructor, PLAN = compileRenderSchema(TYPE), DATA = captureRenderData(PLAN, entity.source);
+        return {
+          id: entity.id,
+          generation: entity.generation,
+          type: TYPE,
+          source: writeRenderModel(PLAN, {}, DATA.values, DATA.shapes)
+        };
+      });
+    }
+    /** Publish immediate schema-only local fork models. This never replaces authoritative tracks. */
+    capturePreview(packet, nowMs) {
+      const STARTED = performance.now();
+      let bytes = 0;
+      nowMs = this.#clock(nowMs);
+      if (this.#playhead && this.#playhead.terminalEnd !== null) {
+        throw new Error("terminal presentation cannot capture a local preview");
+      }
+      if (!packet || !Array.isArray(packet.entities)) {
+        throw new TypeError("preview packet entities");
+      }
+      const REVISION = ordinal(packet.revision, "preview revision"), SEQUENCE = ordinal(packet.sequence, "preview sequence"), TIME_MS = finite(packet.timeMs, "preview timeMs");
+      if (REVISION !== this.#revision || REVISION < this.#previewRevision || REVISION === this.#previewRevision && SEQUENCE <= this.#previewSequence || TIME_MS < this.#previewTimeMs) {
+        return false;
+      }
+      if (TIME_MS < this.#now) {
+        return false;
+      }
+      const NEXT = /* @__PURE__ */ new Map(), SOURCES = /* @__PURE__ */ new WeakMap();
+      for (const ENTITY of packet.entities) {
+        if (!ENTITY || typeof ENTITY.id !== "string" || !ENTITY.id || !Number.isSafeInteger(ENTITY.generation) || ENTITY.generation < 0 || NEXT.has(ENTITY.id)) {
+          throw new TypeError("invalid preview entity");
+        }
+        if (this.#previewSelection.get(ENTITY.id) !== ENTITY.generation) {
+          continue;
+        }
+        if (!ENTITY.source || typeof ENTITY.source !== "object") {
+          throw new TypeError("preview source required");
+        }
+        const PLAN = compileRenderSchema(ENTITY.type ?? ENTITY.source.constructor), AUTHORITY = this.#tracks.get(ENTITY.id);
+        if (!AUTHORITY || AUTHORITY.generation !== ENTITY.generation || AUTHORITY.plan !== PLAN) {
+          throw new TypeError("preview must match a live authoritative render identity and schema");
+        }
+        const DATA = captureRenderData(PLAN, ENTITY.source), OLD = this.#preview.get(ENTITY.id);
+        const INITIAL = ENTITY.initialSource ? captureRenderData(PLAN, ENTITY.initialSource) : AUTHORITY.target;
+        const SAME = OLD && OLD.generation === ENTITY.generation && OLD.plan === PLAN;
+        const PAUSED = this.#pausedView?.items.get(ENTITY.id), FROZEN = PAUSED?.generation === ENTITY.generation ? captureRenderData(PLAN, PAUSED.model) : null, FROM = FROZEN ? FROZEN.values.slice() : SAME ? PLAN.fields.map(
+          (_, i) => this.#value(OLD, i, OLD.releaseTimeMs === void 0 ? nowMs : this.#displayTime(nowMs))
+        ) : PLAN.fields.map((_, i) => this.#value(AUTHORITY, i, nowMs));
+        const RESET = /* @__PURE__ */ new Set();
+        inferStateResets(PLAN.policies, FROZEN ?? (SAME ? OLD.target : INITIAL), DATA, RESET);
+        for (const INDEX of RESET) {
+          FROM[INDEX] = DATA.values[INDEX];
+        }
+        const PHASE_START = finite(packet.phaseStartMs ?? nowMs, "phaseStartMs"), AT = this.#pausedView ? nowMs : SAME ? nowMs : Math.min(nowMs, PHASE_START), END = this.#pausedView ? nowMs + Math.max(1, packet.stepMs ?? this.#stepMs) : Math.max(nowMs + 1, PHASE_START + (packet.stepMs ?? this.#stepMs));
+        const MODEL = SAME ? OLD.model : {};
+        bytes += DATA.values.length * 8 + DATA.shapes.length * 4;
+        writeRenderModel(PLAN, MODEL, DATA.values, DATA.shapes);
+        const ENTRY = {
+          id: ENTITY.id,
+          generation: ENTITY.generation,
+          plan: PLAN,
+          data: DATA,
+          target: DATA,
+          from: FROM,
+          at: AT,
+          durationMs: END - AT,
+          preview: true,
+          model: MODEL,
+          source: ENTITY.source,
+          sequence: SEQUENCE,
+          sampledAt: -Infinity,
+          sampleValues: SAME ? OLD.sampleValues : void 0
+        };
+        NEXT.set(ENTITY.id, ENTRY);
+        SOURCES.set(ENTITY.source, ENTRY);
+      }
+      this.#frameSerial++;
+      this.#preview = NEXT;
+      this.#previewSources = SOURCES;
+      this.#previewRevision = REVISION;
+      this.#previewSequence = SEQUENCE;
+      this.#previewTimeMs = TIME_MS;
+      this.#now = nowMs;
+      this.#previewMetrics.captureMs += performance.now() - STARTED;
+      this.#previewMetrics.captureBytes += bytes;
+      this.#previewMetrics.captures++;
+      return true;
+    }
+    isModel(value) {
+      if (this.#pausedView) {
+        const ITEM = value && typeof value === "object" ? this.#pausedView.models.get(value) : null;
+        return !!ITEM && ITEM.model === value;
+      }
+      const OWNER = value && this.#models.get(value);
+      const PREVIEW = OWNER && this.#preview.get(OWNER.id);
+      if (PREVIEW?.model === value && this.#previewSelection.get(OWNER.id) === OWNER.generation) {
+        return true;
+      }
+      const CURRENT = OWNER && this.#tracks.get(OWNER.id);
+      return !!CURRENT && CURRENT.generation === OWNER.generation && CURRENT.model === value;
+    }
+    // 표시 시계는 이 객체가 소유하고 되돌아가지 않습니다. 과거 시각(직전 호출보다 오래된 RAF timestamp 등)은
+    // 지금 표시 시계로 읽습니다.
+    #clock(nowMs) {
+      return displayClock(this.#now, nowMs);
+    }
+    /**
+     * Full authoritative snapshot. timeMs/initialTimeMs/pathPoints use simulation milliseconds.
+     * delayMs buffers intervals and removal; a continuous new identity may seed its first interval
+     * with initialSource at initialTimeMs (default timeMs-stepMs). Reset/rollback/teleport discard history.
+     * renderPath captures endpoints automatically. Supply within-tick bends as ordered pathPoints;
+     * the module cannot infer a collision/orbit curve between simulation endpoints.
+     * An entity born and removed between captures is unobservable here: the game must emit
+     * its timed visual event/anchors through presentation-events, not expect snapshot inference.
+     * @param {{revision:number,sequence:number,timeMs:number,mode?:string,entities:Array<{id:string,generation:number,source:object,type?:typeof RenderObject,teleport?:boolean,resetFields?:string[],initialSource?:object,initialTimeMs?:number,pathPoints?:Array<{timeMs:number,x:number,y:number}>}>}} packet
+     * @param {number} nowMs
+     */
+    capture(packet, nowMs) {
+      nowMs = this.#playhead ? this.#playhead.captureAt(this.#now, this.#clock(nowMs)) : this.#clock(nowMs);
+      if (!packet || typeof packet !== "object") {
+        throw new TypeError("packet must be an object");
+      }
+      const REVISION = ordinal(packet.revision, "revision"), SEQUENCE = ordinal(packet.sequence, "sequence"), TIME_MS = finite(packet.timeMs, "timeMs");
+      const MODE = packet.mode ?? "continuous";
+      if (!["continuous", "reset", "load", "rollback"].includes(MODE)) {
+        throw new TypeError("unknown capture mode");
+      }
+      if (REVISION < this.#revision || REVISION === this.#revision && SEQUENCE <= this.#sequence) {
+        return false;
+      }
+      const CHANGED = REVISION !== this.#revision;
+      if (this.#revision >= 0 && CHANGED && MODE === "continuous") {
+        throw new RangeError("new revision requires reset, load or rollback");
+      }
+      if (!CHANGED && MODE !== "continuous") {
+        throw new RangeError("reset, load and rollback require a newer revision");
+      }
+      if (!CHANGED && TIME_MS < this.#timeMs) {
+        return false;
+      }
+      if (!Array.isArray(packet.entities)) {
+        throw new TypeError("entities must be an array");
+      }
+      const ORIGIN = CHANGED ? nowMs - TIME_MS : this.#origin;
+      const PLAYHEAD_PLAN = this.#playhead?.prepare(TIME_MS, nowMs, CHANGED, MODE !== "continuous");
+      if (PLAYHEAD_PLAN && (!Number.isFinite(ORIGIN) || !Number.isFinite(PLAYHEAD_PLAN.time))) {
+        throw new RangeError("bounded presentation clock overflow");
+      }
+      const NEXT = this.#trackBuffer, SOURCES = /* @__PURE__ */ new WeakMap(), PREVIEWS = this.#previewBuffer, PREVIEW_SOURCES = /* @__PURE__ */ new WeakMap(), RESET_FIELDS = /* @__PURE__ */ new Set();
+      NEXT.clear();
+      PREVIEWS.clear();
+      let preparing;
+      try {
+        for (const ENTITY of packet.entities) {
+          if (!ENTITY || typeof ENTITY.id !== "string" || !ENTITY.id || NEXT.has(ENTITY.id)) {
+            throw new TypeError("entity IDs must be nonempty and unique");
+          }
+          const GENERATION = ordinal(ENTITY.generation, "generation"), SOURCE = ENTITY.source;
+          if (!SOURCE || typeof SOURCE !== "object" || SOURCES.has(SOURCE)) {
+            throw new TypeError("entity sources must be unique objects");
+          }
+          if (ENTITY.teleport !== void 0 && typeof ENTITY.teleport !== "boolean") {
+            throw new TypeError("teleport must be boolean");
+          }
+          const PLAN = compileRenderSchema(ENTITY.type ?? SOURCE.constructor);
+          const OLD = this.#tracks.get(ENTITY.id), PREVIEW = this.#preview.get(ENTITY.id), SAME = MODE === "continuous" && OLD && OLD.generation === GENERATION && OLD.plan === PLAN && !Number.isFinite(OLD.removedAt), REUSABLE = this.#delayMs && SAME ? OLD.spare : void 0;
+          preparing = REUSABLE;
+          if (this.#extrapolation) {
+            for (const FIELD of PLAN.fields) {
+              if (this.#extrapolation.fields.has(FIELD.name) && !isLinearField(FIELD.code)) {
+                throw new TypeError("extrapolation requires LINEAR: " + FIELD.name);
+              }
+            }
+          }
+          const TARGET = captureRenderData(PLAN, SOURCE, REUSABLE?.target);
+          const INITIAL = ENTITY.initialSource === void 0 ? null : captureRenderData(PLAN, ENTITY.initialSource);
+          const RESET = this.#delayMs ? REUSABLE?.heldFields ?? /* @__PURE__ */ new Set() : RESET_FIELDS;
+          if (!this.#delayMs) {
+            RESET.clear();
+          }
+          if (ENTITY.resetFields !== void 0) {
+            if (!Array.isArray(ENTITY.resetFields)) {
+              throw new TypeError("resetFields must be an array");
+            }
+            for (const NAME of ENTITY.resetFields) {
+              const INDEX = PLAN.indices.get(NAME);
+              if (INDEX === void 0 || RESET.has(INDEX)) {
+                throw new TypeError("resetFields must contain unique declared paths");
+              }
+              RESET.add(INDEX);
+            }
+          }
+          const SNAP = MODE !== "continuous" || ENTITY.teleport === true || !!SAME && positionDiscontinuity(PLAN.policies, OLD, TARGET, this.#snapDistance);
+          if (this.#delayMs && SAME && !SNAP && PREVIEW?.generation === GENERATION && PREVIEW.plan === PLAN) {
+            PREVIEWS.set(ENTITY.id, PREVIEW);
+            PREVIEW_SOURCES.set(PREVIEW.source, PREVIEW);
+          }
+          if (SAME && !SNAP) {
+            inferFieldResets(PLAN.policies, OLD, TARGET, TIME_MS, RESET);
+          }
+          const PREVIEW_SELECTED = SAME && !SNAP && PREVIEW?.generation === GENERATION && this.#previewSelection.get(ENTITY.id) === GENERATION;
+          const REUSE_FROM = SAME && !SNAP && !this.#delayMs && !PREVIEW_SELECTED;
+          const FROM = this.#delayMs && SAME && !SNAP ? copyFields(OLD.target.values, REUSABLE?.from) : PREVIEW_SELECTED ? this.#previewFrom(PLAN, PREVIEW, nowMs) : REUSE_FROM ? OLD.from : !SAME && !SNAP ? INITIAL ? INITIAL.values.slice() : seedFieldValues(PLAN.policies, TARGET.values) : this.#delayMs ? copyFields(TARGET.values, REUSABLE?.from) : TARGET.values.slice();
+          const VELOCITY = this.#extrapolation ? new Array(PLAN.fields.length).fill(0) : null;
+          if (this.#delayMs) {
+            if (SAME && !SNAP) {
+              for (const I of PLAN.policies.decays) {
+                const VALUE = TARGET.values[I], PRIOR = OLD.target.values[I];
+                if (!RESET.has(I) && typeof VALUE === "number" && typeof PRIOR === "number" && VALUE > PRIOR) {
+                  FROM[I] = VALUE;
+                }
+              }
+            }
+          }
+          for (let i = 0; !this.#delayMs && i < PLAN.fields.length; i++) {
+            const FIELD = PLAN.fields[i], VALUE = TARGET.values[i], USE_PREVIOUS_VALUE = REUSE_FROM && !RESET.has(i) && typeof VALUE === "number" && typeof OLD.target.values[i] === "number" && (!PREVIEW || PREVIEW.generation !== GENERATION), PREVIOUS_VALUE = USE_PREVIOUS_VALUE ? this.#value(OLD, i, nowMs) : void 0;
+            if (REUSE_FROM && !USE_PREVIOUS_VALUE) {
+              FROM[i] = VALUE;
+            }
+            if (RESET.has(i) && !this.#delayMs && !REUSE_FROM) {
+              FROM[i] = VALUE;
+            }
+            if (!SAME && !SNAP && INITIAL && this.#extrapolation?.fields.has(FIELD.name) && typeof FROM[i] === "number" && typeof VALUE === "number") {
+              if (!Number.isFinite(FROM[i] - VALUE)) {
+                throw new RangeError("extrapolation correction overflow: " + FIELD.name);
+              }
+            }
+            if (SAME && !SNAP && !RESET.has(i) && typeof VALUE === "number" && typeof OLD.target.values[i] === "number") {
+              if (this.#delayMs) {
+                FROM[i] = OLD.target.values[i];
+              } else if (!PREVIEW || PREVIEW.generation !== GENERATION) {
+                FROM[i] = REUSE_FROM ? PREVIOUS_VALUE : this.#value(OLD, i, nowMs);
+              }
+              if (FIELD.code === RenderObject.DECAY && VALUE > OLD.target.values[i]) {
+                FROM[i] = VALUE;
+              }
+              if (this.#extrapolation?.fields.has(FIELD.name)) {
+                if (!isLinearField(FIELD.code)) {
+                  throw new TypeError("extrapolation requires LINEAR: " + FIELD.name);
+                }
+                const DELTA = TIME_MS - OLD.timeMs;
+                if (DELTA > 0) {
+                  const DISTANCE = VALUE - OLD.target.values[i];
+                  VELOCITY[i] = !Number.isFinite(DELTA) ? (VALUE / 2 - OLD.target.values[i] / 2) / (TIME_MS / 2 - OLD.timeMs / 2) : !Number.isFinite(DISTANCE) ? (VALUE / 2 - OLD.target.values[i] / 2) / DELTA * 2 : DISTANCE / DELTA;
+                } else {
+                  VELOCITY[i] = OLD.velocity[i];
+                }
+                if (!Number.isFinite(VELOCITY[i])) {
+                  throw new RangeError("extrapolation velocity overflow: " + FIELD.name);
+                }
+                if (!Number.isFinite(FROM[i] - VALUE)) {
+                  throw new RangeError("extrapolation correction overflow: " + FIELD.name);
+                }
+              }
+            }
+          }
+          const TRACK = REUSE_FROM ? OLD : REUSABLE ?? {}, OLD_PATH = OLD?.path, OLD_TIME_MS = OLD?.timeMs, MODEL = SAME ? OLD.model : {}, SAMPLE_VALUES = SAME ? OLD.sampleValues : void 0;
+          TRACK.id = ENTITY.id;
+          TRACK.generation = GENERATION;
+          TRACK.plan = PLAN;
+          TRACK.target = TARGET;
+          TRACK.from = FROM;
+          TRACK.velocity = VELOCITY;
+          TRACK.at = nowMs;
+          TRACK.timeMs = TIME_MS;
+          TRACK.model = MODEL;
+          TRACK.sampleValues = SAMPLE_VALUES;
+          TRACK.sampledAt = -Infinity;
+          let intervalStart;
+          if (this.#delayMs) {
+            intervalStart = bufferInterval(TRACK, OLD, {
+              origin: ORIGIN,
+              timeMs: TIME_MS,
+              previousTimeMs: this.#timeMs,
+              stepMs: this.#stepMs,
+              delayMs: this.#delayMs,
+              continuous: SAME && !SNAP,
+              reset: SNAP,
+              resetAt: PLAYHEAD_PLAN ? ORIGIN + PLAYHEAD_PLAN.time : nowMs - this.#delayMs,
+              seeded: !SNAP && (!!INITIAL || PLAN.policies.origins.some((i) => i !== void 0)),
+              initialTimeMs: ENTITY.initialTimeMs,
+              deferHistory: true
+            });
+            TRACK.previous = OLD;
+            TRACK.continuous = SAME && !SNAP;
+            TRACK.initialShapes = copyFields(
+              SAME && !SNAP ? OLD.target.shapes : !SNAP && INITIAL ? INITIAL.shapes : TARGET.shapes,
+              TRACK.initialShapes
+            );
+            TRACK.heldFields = RESET;
+            for (const NODE of PLAN.nodes) {
+              if (NODE.field === void 0 && !Object.is(TRACK.initialShapes[NODE.index], TARGET.shapes[NODE.index])) {
+                for (const INDEX of NODE.fields) {
+                  TRACK.heldFields.add(INDEX);
+                }
+              }
+            }
+            const PRIOR = SAME && !SNAP ? OLD.target.values : !SNAP && INITIAL ? INITIAL.values : TARGET.values;
+            for (const INDEX of TRACK.heldFields) {
+              FROM[INDEX] = PRIOR[INDEX];
+            }
+          }
+          const PATH_START = this.#delayMs ? intervalStart : SAME && !SNAP ? OLD_TIME_MS : !SNAP && INITIAL ? ENTITY.initialTimeMs ?? TIME_MS - this.#stepMs : TIME_MS;
+          TRACK.path = capturePath(
+            PLAN.path,
+            OLD_PATH,
+            FROM,
+            TARGET.values,
+            PATH_START,
+            TIME_MS,
+            ENTITY.pathPoints,
+            !SAME || SNAP,
+            this.#delayMs,
+            this.#stepMs
+          );
+          TRACK.source = SOURCE;
+          NEXT.set(ENTITY.id, TRACK);
+          SOURCES.set(SOURCE, TRACK);
+          preparing = void 0;
+        }
+      } catch (error) {
+        if (this.#delayMs) {
+          if (preparing) {
+            retireInterval(preparing);
+          }
+          for (const TRACK of NEXT.values()) {
+            retireInterval(TRACK);
+          }
+        }
+        NEXT.clear();
+        PREVIEWS.clear();
+        throw error;
+      }
+      if (this.#delayMs) {
+        const HISTORY_LIMIT = Math.ceil(this.#delayMs / this.#stepMs) + 2;
+        for (const TRACK of NEXT.values()) {
+          const OLD = TRACK.previous;
+          if (OLD) {
+            OLD.spare = void 0;
+          }
+          const RETIRED = commitInterval(TRACK, OLD, TRACK.continuous, HISTORY_LIMIT);
+          if (RETIRED) {
+            retireInterval(RETIRED);
+          }
+          TRACK.spare = RETIRED;
+          TRACK.previous = void 0;
+        }
+      }
+      if (!CHANGED && MODE === "continuous") {
+        retainRemoved(NEXT, this.#tracks, {
+          origin: ORIGIN,
+          timeMs: TIME_MS,
+          // Paused frames are held separately; prune live history against the
+          // latest bounded window instead of retaining an unbounded pause backlog.
+          nowMs: PLAYHEAD_PLAN ? ORIGIN + (this.#playhead.rate === 0 ? TIME_MS - this.#delayMs - this.#stepMs : PLAYHEAD_PLAN.time) + this.#delayMs : nowMs,
+          delayMs: this.#delayMs
+        });
+      }
+      this.#origin = ORIGIN;
+      if (PLAYHEAD_PLAN) {
+        this.#playhead.commit(PLAYHEAD_PLAN);
+        this.#playheadRevision++;
+      }
+      this.#frameSerial++;
+      this.#trackBuffer = this.#tracks;
+      this.#tracks = NEXT;
+      this.#sources = SOURCES;
+      this.#previewBuffer = this.#preview;
+      this.#preview = PREVIEWS;
+      this.#previewSources = PREVIEW_SOURCES;
+      this.#revision = REVISION;
+      this.#sequence = SEQUENCE;
+      this.#timeMs = TIME_MS;
+      this.#now = nowMs;
+      if (this.#pausedView && CHANGED) {
+        this.#pausedView = null;
+        this.#pausedAuthorityView = this.#freezeAuthorityView(nowMs);
+        this.#pausedView = this.#freezeView(nowMs);
+      }
+      return true;
+    }
+    #previewFrom(plan, preview, nowMs) {
+      const VALUES = new Array(plan.fields.length);
+      for (let i = 0; i < VALUES.length; i++) {
+        VALUES[i] = this.#value(preview, i, nowMs);
+      }
+      return VALUES;
+    }
+    // The fields #valuesInto interpolates for this interval (both ends numeric, not discrete, not held), and those
+    // plus the path axes for writing. Fixed for the interval's from/target, so computed once per interval, and only
+    // when an interval is sampled a second time (a display slower than the tick rate never reuses one).
+    #prepareMoving(track) {
+      if (track.movingFor === track.from) {
+        return;
+      }
+      const FIELDS2 = track.plan.fields, MOVING = [];
+      for (let i = 0; i < FIELDS2.length; i++) {
+        if (track.from[i] != null && track.target.values[i] != null && FIELDS2[i].kind !== "discrete" && !track.heldFields?.has(i)) {
+          MOVING.push(i);
+        }
+      }
+      const PATH = track.plan.path, WRITES = MOVING.slice();
+      if (PATH) {
+        for (const AXIS of [PATH.x, PATH.y]) {
+          if (!WRITES.includes(AXIS)) {
+            WRITES.push(AXIS);
+          }
+        }
+      }
+      track.movingFields = MOVING;
+      track.movingWrites = WRITES;
+      track.movingFor = track.from;
+    }
+    // #value for every field (or only `indices`), with the per-track parts (clock fraction, buffered hold) read once.
+    #valuesInto(track, now, out, indices = null) {
+      if (this.#extrapolation) {
+        for (let i = 0; i < out.length; i++) {
+          out[i] = this.#value(track, i, now);
+        }
+        return;
+      }
+      const FIELDS2 = track.plan.fields, FROM_VALUES = track.from, TO_VALUES = track.target.values, HELD = track.heldFields, HOLD = track.buffered && now < track.at + track.durationMs, ALPHA = fraction2(track, now, track.durationMs ?? this.#stepMs), COUNT = indices ? indices.length : out.length;
+      for (let at = 0; at < COUNT; at++) {
+        const INDEX = indices ? indices[at] : at, FIELD = FIELDS2[INDEX], FROM = FROM_VALUES[INDEX], TO = TO_VALUES[INDEX];
+        if (FROM == null || TO == null || FIELD.kind === "discrete" || HELD?.has(INDEX)) {
+          out[INDEX] = HOLD ? FROM : TO;
+        } else if (FIELD.code === RenderObject.CYCLE) {
+          if (ALPHA === 1) {
+            out[INDEX] = TO;
+          } else {
+            const VALUE = evaluate("number", FROM, TO < FROM ? TO + 1 : TO, ALPHA);
+            out[INDEX] = VALUE > 1 ? VALUE - 1 : VALUE;
+          }
+        } else {
+          out[INDEX] = evaluate(FIELD.kind, FROM, TO, ALPHA);
+        }
+      }
+    }
+    #value(track, index, now) {
+      const FIELD = track.plan.fields[index], FROM = track.from[index], TO = track.target.values[index];
+      if (FROM == null || TO == null || FIELD.kind === "discrete" || track.heldFields?.has(index)) {
+        return track.buffered && now < track.at + track.durationMs ? FROM : TO;
+      }
+      const ALPHA = fraction2(track, now, track.durationMs ?? this.#stepMs);
+      if (!track.preview && this.#extrapolation?.fields.has(FIELD.name)) {
+        const AGE = Math.min(this.#extrapolation.maxMs, Math.max(0, now - track.at));
+        const VALUE = evaluate("number", FROM, TO, ALPHA) + track.velocity[index] * AGE;
+        if (!Number.isFinite(VALUE)) {
+          throw new RangeError("extrapolated render value overflow: " + FIELD.name);
+        }
+        return VALUE;
+      }
+      if (FIELD.code === RenderObject.CYCLE) {
+        if (ALPHA === 1) {
+          return TO;
+        }
+        const VALUE = evaluate("number", FROM, TO < FROM ? TO + 1 : TO, ALPHA);
+        return VALUE > 1 ? VALUE - 1 : VALUE;
+      }
+      return evaluate(FIELD.kind, FROM, TO, ALPHA);
+    }
+    /** 유효 identity가 아니면 null. 원본 fallback은 없습니다. 모델은 프레임 간 재사용됩니다. */
+    sample(id, generation, nowMs) {
+      nowMs = this.#clock(nowMs);
+      if (this.#pausedView) {
+        const ITEM = this.#pausedView.items.get(id);
+        this.#now = nowMs;
+        return ITEM?.generation === generation ? ITEM.model : null;
+      }
+      let preview = this.#preview.get(id);
+      if (preview?.releaseAt !== void 0 && (preview.releaseTimeMs === void 0 ? nowMs >= preview.releaseAt : this.#displayTime(nowMs) >= preview.releaseTimeMs)) {
+        this.#preview.delete(id);
+        this.#previewSources.delete(preview.source);
+        preview = null;
+      }
+      if (preview && preview.generation === generation && this.#previewSelection.get(id) === generation) {
+        if (preview.sampledAt !== nowMs || preview.releaseTimeMs !== void 0 && preview.sampledPlayheadRevision !== this.#playheadRevision) {
+          const VALUES = preview.sampleValues ??= new Array(preview.plan.fields.length);
+          for (let i = 0; i < VALUES.length; i++) {
+            VALUES[i] = this.#value(
+              preview,
+              i,
+              preview.releaseTimeMs === void 0 ? nowMs : this.#displayTime(nowMs)
+            );
+          }
+          writeRenderModel(preview.plan, preview.model, VALUES, preview.target.shapes);
+          preview.sampledAt = nowMs;
+          preview.sampledPlayheadRevision = this.#playheadRevision;
+          this.#models.set(preview.model, preview);
+        }
+        this.#now = nowMs;
+        return preview.model;
+      }
+      const TRACK = this.#tracks.get(id);
+      const AT = this.#playhead ? this.#origin + this.#displayTime(nowMs) : nowMs - this.#delayMs;
+      const INTERVAL = this.#delayMs ? intervalAt(TRACK, AT) : TRACK;
+      if (!INTERVAL || !TRACK || TRACK.generation !== generation) {
+        this.#now = nowMs;
+        return null;
+      }
+      if (TRACK.sampledAt !== nowMs || this.#playhead && TRACK.sampledPlayheadRevision !== this.#playheadRevision) {
+        const VALUES = TRACK.sampleValues ??= new Array(TRACK.plan.fields.length), HOLD = INTERVAL.buffered && AT < INTERVAL.at + INTERVAL.durationMs, PATH = TRACK.plan.path;
+        const MOVING_ONLY = !this.#extrapolation && TRACK.sampledInterval === INTERVAL && TRACK.sampledFrom === INTERVAL.from && TRACK.sampledHold === HOLD;
+        if (MOVING_ONLY) {
+          this.#prepareMoving(INTERVAL);
+          this.#valuesInto(INTERVAL, AT, VALUES, INTERVAL.movingFields);
+        } else {
+          this.#valuesInto(INTERVAL, AT, VALUES);
+        }
+        if (PATH) {
+          const POINT = TRACK.pathHead ?? (TRACK.pathHead = {});
+          pointAt(TRACK.path, AT - this.#origin, POINT);
+          VALUES[PATH.x] = POINT.x;
+          VALUES[PATH.y] = POINT.y;
+        }
+        if (!MOVING_ONLY || !writeRenderFields(TRACK.plan, TRACK.model, VALUES, INTERVAL.movingWrites)) {
+          writeRenderModel(
+            TRACK.plan,
+            TRACK.model,
+            VALUES,
+            HOLD ? INTERVAL.initialShapes : INTERVAL.target.shapes
+          );
+          TRACK.sampledInterval = INTERVAL;
+          TRACK.sampledFrom = INTERVAL.from;
+          TRACK.sampledHold = HOLD;
+        }
+        TRACK.sampledAt = nowMs;
+        TRACK.sampledPlayheadRevision = this.#playheadRevision;
+        this.#models.set(TRACK.model, TRACK);
+      }
+      this.#now = nowMs;
+      return TRACK.model;
+    }
+    /** 등록된 원본 객체나 유효한 모델만 받습니다. 삭제·세대 변경된 모델은 다시 그리지 않습니다. */
+    modelFor(source, nowMs) {
+      nowMs = this.#clock(nowMs);
+      if (this.#pausedView) {
+        const MODEL = source && typeof source === "object" ? this.#pausedView.models.get(source) : null;
+        const PREVIEW2 = source && typeof source === "object" ? this.#previewSources.get(source) : null, OWNER = PREVIEW2 && this.#previewSelection.get(PREVIEW2.id) === PREVIEW2.generation ? PREVIEW2 : source && typeof source === "object" ? this.#sources.get(source) : null;
+        const ITEM = MODEL || OWNER && this.#pausedView.items.get(OWNER.id);
+        this.#now = nowMs;
+        return ITEM && (!OWNER || ITEM.generation === OWNER.generation) ? ITEM.model : null;
+      }
+      if (this.isModel(source)) {
+        const OWNER = this.#models.get(source);
+        return this.sample(OWNER.id, OWNER.generation, nowMs);
+      }
+      const PREVIEW = source && typeof source === "object" ? this.#previewSources.get(source) : null;
+      if (PREVIEW && this.#previewSelection.get(PREVIEW.id) === PREVIEW.generation) {
+        return this.sample(PREVIEW.id, PREVIEW.generation, nowMs);
+      }
+      const TRACK = this.#sources.get(source);
+      if (TRACK) {
+        return this.sample(TRACK.id, TRACK.generation, nowMs);
+      }
+      this.#now = nowMs;
+      return null;
+    }
+    /**
+     * One synchronous display frame. All reads share one nowMs and preview selection.
+     * Enumerate this frame, not the current simulation collection: delayed removals stay visible.
+     * Models are reused, declared data only; do not retain/mutate them or read raw simulation in draw code.
+     * A new frame/capture invalidates this handle. No per-field proxy or deep copy on RAF.
+     */
+    frame(nowMs) {
+      nowMs = this.#clock(nowMs);
+      this.#now = nowMs;
+      const SERIAL = ++this.#frameSerial, DISPLAY_TIME = this.#displayTime(nowMs), CHECK = () => {
+        if (SERIAL !== this.#frameSerial) {
+          throw new Error("Presentation frame expired");
+        }
+      };
+      return Object.freeze({
+        nowMs,
+        revision: this.#revision,
+        timeMs: DISPLAY_TIME,
+        terminalComplete: !!(this.#playhead && this.#playhead.terminalEnd !== null && DISPLAY_TIME >= this.#playhead.terminalEnd),
+        sample: (id, generation) => {
+          CHECK();
+          return this.sample(id, generation, nowMs);
+        },
+        modelFor: (source) => {
+          CHECK();
+          return this.modelFor(source, nowMs);
+        },
+        forEach: (visit) => {
+          CHECK();
+          if (this.#pausedView) {
+            for (const [ID, ITEM] of this.#pausedView.items) {
+              visit(ITEM.model, ID, ITEM.generation);
+            }
+            return;
+          }
+          this.#tracks.forEach((track, id) => {
+            const MODEL = this.sample(id, track.generation, nowMs);
+            if (MODEL) {
+              visit(MODEL, id, track.generation);
+            }
+          });
+        },
+        pathInto: (id, generation, out) => {
+          CHECK();
+          if (!Array.isArray(out)) {
+            throw new TypeError("path output must be an array");
+          }
+          if (this.#pausedView) {
+            const ITEM = this.#pausedView.items.get(id);
+            if (!ITEM || ITEM.generation !== generation) {
+              out.length = 0;
+              return out;
+            }
+            if (!ITEM.hasPath) {
+              throw new Error("Declare renderPath before reading a path");
+            }
+            if (ITEM.selected) {
+              throw new Error("Preview path is not supported; attach visuals to the selected model");
+            }
+            for (let i = 0; i < ITEM.path.length; i++) {
+              Object.assign(out[i] ?? (out[i] = {}), ITEM.path[i]);
+            }
+            out.length = ITEM.path.length;
+            return out;
+          }
+          const TRACK = this.#tracks.get(id);
+          if (!TRACK || TRACK.generation !== generation || !this.sample(id, generation, nowMs)) {
+            out.length = 0;
+            return out;
+          }
+          if (!TRACK.plan.path) {
+            throw new Error("Declare renderPath before reading a path");
+          }
+          if (this.#preview.has(id) && this.#previewSelection.get(id) === generation) {
+            throw new Error("Preview path is not supported; attach visuals to the selected model");
+          }
+          return samplePath(TRACK.path, this.#displayTime(nowMs), TRACK.plan.path.durationMs, out);
+        }
+      });
+    }
+    /** 정상적인 객체 메서드 호출입니다. this/프로토타입을 바꾸지 않습니다. */
+    render(source, context, nowMs) {
+      if (!(source instanceof RenderObject)) {
+        throw new TypeError("render() requires a RenderObject");
+      }
+      const MODEL = this.modelFor(source, nowMs);
+      if (!MODEL) {
+        throw new Error("Render object has not been captured");
+      }
+      source.render(context, MODEL);
+      return MODEL;
+    }
+  };
 
   // gamekit:modules/camera/index.js
   var FINITE = (n, name) => {
@@ -9887,7 +11763,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   };
 
   // gamekit:modules/rendering/vector-context.js
-  var TAU = Math.PI * 2;
+  var TAU2 = Math.PI * 2;
   var MAX_LINEAR_GRADIENT_STOPS = 32;
   var LINEAR_GRADIENT_SIZE = 1024;
   var MAX_GRADIENT_TEXTURES = 64;
@@ -9896,7 +11772,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       {
         length: 8
       },
-      (_, i) => Object.freeze([Math.cos(i * TAU / 8), Math.sin(i * TAU / 8)])
+      (_, i) => Object.freeze([Math.cos(i * TAU2 / 8), Math.sin(i * TAU2 / 8)])
     )
   );
   var IDENTITY4 = Object.freeze([1, 0, 0, 1, 0, 0]);
@@ -9919,21 +11795,21 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   function isFullArc(start, end, ccw) {
     let sweep = end - start;
     if (!ccw) {
-      if (sweep >= TAU) {
+      if (sweep >= TAU2) {
         return true;
       }
       while (sweep < 0) {
-        sweep += TAU;
+        sweep += TAU2;
       }
     } else {
-      if (sweep <= -TAU) {
+      if (sweep <= -TAU2) {
         return true;
       }
       while (sweep > 0) {
-        sweep -= TAU;
+        sweep -= TAU2;
       }
     }
-    return Math.abs(sweep) >= TAU;
+    return Math.abs(sweep) >= TAU2;
   }
   var NAMED = Object.freeze({
     black: "#000000",
@@ -9963,7 +11839,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   function clamp(value, min = 0, max = 1) {
     return Math.max(min, Math.min(max, value));
   }
-  function finite(value, name) {
+  function finite2(value, name) {
     if (!Number.isFinite(value)) {
       throw new TypeError(`${name} must be finite`);
     }
@@ -10114,7 +11990,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         y1,
         r1
       })) {
-        finite(V, N);
+        finite2(V, N);
       }
       if (r0 < 0 || r1 < 0) {
         throw new RangeError("Gradient radii must be non-negative");
@@ -10181,7 +12057,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         x1,
         y1
       })) {
-        finite(VALUE, NAME);
+        finite2(VALUE, NAME);
       }
       this.matrix = matrix.slice();
       this.x0 = x0;
@@ -10382,7 +12258,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       return this._globalAlpha;
     }
     set globalAlpha(v) {
-      finite(v, "globalAlpha");
+      finite2(v, "globalAlpha");
       this._globalAlpha = clamp(v);
     }
     get fillStyle() {
@@ -10407,7 +12283,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       return this._lineWidth;
     }
     set lineWidth(v) {
-      finite(v, "lineWidth");
+      finite2(v, "lineWidth");
       if (v >= 0) {
         this._lineWidth = v;
       }
@@ -10432,7 +12308,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       return this._miterLimit;
     }
     set miterLimit(v) {
-      finite(v, "miterLimit");
+      finite2(v, "miterLimit");
       if (v > 0) {
         this._miterLimit = v;
       }
@@ -10441,7 +12317,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       return this._lineDashOffset;
     }
     set lineDashOffset(v) {
-      finite(v, "lineDashOffset");
+      finite2(v, "lineDashOffset");
       this._lineDashOffset = v;
     }
     get font() {
@@ -10846,21 +12722,21 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       }
       let sweep = end - start;
       if (!ccw) {
-        if (sweep >= TAU) {
-          sweep = TAU;
+        if (sweep >= TAU2) {
+          sweep = TAU2;
         } else {
           while (sweep < 0) {
-            sweep += TAU;
+            sweep += TAU2;
           }
         }
-      } else if (sweep <= -TAU) {
-        sweep = -TAU;
+      } else if (sweep <= -TAU2) {
+        sweep = -TAU2;
       } else {
         while (sweep > 0) {
-          sweep -= TAU;
+          sweep -= TAU2;
         }
       }
-      const M = this.vector.matrix, R = Math.max(rx, ry) * Math.max(Math.hypot(M[0], M[1]), Math.hypot(M[2], M[3])), STEP = R > 0.2 ? 2 * Math.acos(clamp(1 - 0.2 / R, -1, 1)) : Math.PI / 2, N = Math.max(1, Math.min(256, Math.ceil(Math.abs(sweep) / Math.max(0.01, STEP)))), C = Math.cos(rotation), S = Math.sin(rotation), OUT = [];
+      const M = this.vector.matrix, R = Math.max(rx, ry) * Math.max(Math.hypot(M[0], M[1]), Math.hypot(M[2], M[3])), STEP2 = R > 0.2 ? 2 * Math.acos(clamp(1 - 0.2 / R, -1, 1)) : Math.PI / 2, N = Math.max(1, Math.min(256, Math.ceil(Math.abs(sweep) / Math.max(0.01, STEP2)))), C = Math.cos(rotation), S = Math.sin(rotation), OUT = [];
       for (let i = 0; i <= N; i++) {
         const A = start + sweep * i / N;
         OUT.push([
@@ -10873,7 +12749,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     arc(x, y, r, start, end, ccw = false) {
       this.ellipse(x, y, r, r, 0, start, end, ccw);
     }
-    ellipse(x, y, rx, ry, rotation = 0, start = 0, end = TAU, ccw = false) {
+    ellipse(x, y, rx, ry, rotation = 0, start = 0, end = TAU2, ccw = false) {
       if (rx < 0 || ry < 0) {
         throw new RangeError("ellipse radii must be non-negative");
       }
@@ -11256,7 +13132,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           this.withColor(color, () => {
             for (let i = 0; i < 8; i++) {
               this.save();
-              const A = i * TAU / 8;
+              const A = i * TAU2 / 8;
               this.translate(Math.cos(A) * width, Math.sin(A) * width);
               try {
                 paint();
@@ -11435,14 +13311,14 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         throw new TypeError("A live region of the device texture atlas is required");
       }
       const SX = source ? source[0] : 0, SY = source ? source[1] : 0, SW = source ? source[2] : region.width, SH = source ? source[3] : region.height;
-      finite(x, "drawRegion value");
-      finite(y, "drawRegion value");
-      finite(width, "drawRegion value");
-      finite(height, "drawRegion value");
-      finite(SX, "drawRegion value");
-      finite(SY, "drawRegion value");
-      finite(SW, "drawRegion value");
-      finite(SH, "drawRegion value");
+      finite2(x, "drawRegion value");
+      finite2(y, "drawRegion value");
+      finite2(width, "drawRegion value");
+      finite2(height, "drawRegion value");
+      finite2(SX, "drawRegion value");
+      finite2(SY, "drawRegion value");
+      finite2(SW, "drawRegion value");
+      finite2(SH, "drawRegion value");
       if (SX < 0 || SY < 0 || SW <= 0 || SH <= 0 || SX + SW > region.width || SY + SH > region.height) {
         throw new RangeError("source must lie inside the region");
       }
@@ -11558,13 +13434,13 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     }
     /** Silhouette instance transforms for the current context transform; `submit` appends them as one draw. */
     _silhouette({ transform, color, width, radius, outlineScale }, submit) {
-      finite(width, "silhouette width");
-      finite(radius, "silhouette radius");
+      finite2(width, "silhouette width");
+      finite2(radius, "silhouette radius");
       if (width < 0 || radius < 0) {
         throw new RangeError("silhouette dimensions must be non-negative");
       }
       if (outlineScale !== null) {
-        finite(outlineScale, "silhouette outlineScale");
+        finite2(outlineScale, "silhouette outlineScale");
         if (outlineScale < 1) {
           throw new RangeError("silhouette outlineScale must be at least one");
         }
@@ -11821,6 +13697,9 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     UniformGrid,
     SeededPRNG,
     statelessRandom,
+    tickTime,
+    PresentationRuntime,
+    RenderObject,
     CameraViewport,
     OrthographicProjection,
     WebGLDevice,

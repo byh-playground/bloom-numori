@@ -16,7 +16,7 @@ def main():
             page.set_content("""<style>*{box-sizing:border-box}body{margin:0;display:flex}
                  #world{width:1000px;height:850px}#editor{width:440px;height:850px}</style>
                  <div id="world"></div><div id="editor"></div>""")
-            for js in ["vendor/gamekit-core","math","battle","economy","world","editor"]:
+            for js in ["vendor/gamekit-core","math","battle","economy","match-session","presentation","world","editor"]:
                 page.add_script_tag(path=ROOT/(js+".js"))
             for css in ["world","editor"]:
                 page.add_style_tag(path=ROOT/(css+".css"))
@@ -34,7 +34,8 @@ def main():
                   u.x=1500+(side?1:-1)*(4+(i%columns)*9);u.y=900+(Math.floor(i/columns)-columns/2)*9;i++;
                 }
               }
-              w.render({battle:b,economy:ec});w.battle();
+              const scene={battle:b,economy:ec};
+              w.resetPresentation(scene,performance.now());w.render(scene);w.battle();
               const r=window.record={frame:[],sim:[],draw:[],candidates:[],search:[]};
               let last=0, acc=0;
               window.frames=0;window.recording=false;
@@ -42,12 +43,13 @@ def main():
                 const delta=last?now-last:16.7;last=now;
                 acc+=Math.min(delta,100);
                 const t=performance.now();
-                while(acc>=1000/30){
-                  const s=performance.now();ec.tick(1/30);b.step(1/30);
+                while(acc>=1000/Battle.settings.tickRate){
+                  const s=performance.now();ec.tick(1/Battle.settings.tickRate);b.step(1/Battle.settings.tickRate);
                   if(recording){r.sim.push(performance.now()-s);r.candidates.push(b.metrics.collisionCandidates);r.search.push(b.metrics.targetCandidates)}
-                  acc-=1000/30;
+                  acc-=1000/Battle.settings.tickRate;
+                  w.capture(scene,now);
                 }
-                const drawStart=performance.now();w.render({battle:b,economy:ec}, delta/1000);
+                const drawStart=performance.now();w.render(scene, delta/1000, now);
                 if(recording){r.frame.push(delta);r.draw.push(performance.now()-drawStart)}
                 frames++;requestAnimationFrame(update)
               }requestAnimationFrame(update);

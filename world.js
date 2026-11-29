@@ -1104,6 +1104,10 @@
         plus: 'M5 12h14 M12 5v14',
     };
     function mount(container, options = {}) {
+        const presentation = globalThis.NumoriPresentation.create({
+            tickRate: NumoriMatch.tickRate,
+            role: options.role,
+        });
         const localSide = options.localSide ?? 0;
         if (localSide !== 0 && localSide !== 1) throw new RangeError('localSide must be 0 or 1');
         const enemySide = 1 - localSide;
@@ -1467,7 +1471,7 @@
             reducedMotion = matchMedia('(prefers-reduced-motion: reduce)'),
             signals = new AbortController(),
             on = { signal: signals.signal };
-        let scene = {},
+        let scene = presentation.frame(0, null),
             miniAt = -1,
             seenSize = '',
             mode = 'routes',
@@ -1488,7 +1492,7 @@
             { hp: null, last: -10 },
         ];
         let tracked = null,
-            trackedUnit = null,
+            trackedUnitId = null,
             nextScan = -1;
         function homeZoom() {
             return Math.min(1.45, viewW / 430, Math.max(0.43, (viewH - 48) / 282));
@@ -1559,7 +1563,7 @@
                         const rank =
                             (u.side === enemySide ? 0 : 1000) +
                             dist -
-                            (trackedUnit === u ? 240 : 0);
+                            (trackedUnitId === u.id ? 240 : 0);
                         if (rank < siegeScore) {
                             siege = { u, structure };
                             siegeScore = rank;
@@ -1573,14 +1577,14 @@
                     (u.moving ? 220 : 0) +
                     (u.side === enemySide ? 35 : 0) +
                     Math.hypot(u.x - (tracked?.x ?? 1500), u.y - (tracked?.y ?? 900)) * 0.28 -
-                    (trackedUnit === u ? 440 : 0);
+                    (trackedUnitId === u.id ? 440 : 0);
                 if (rank < clashScore) {
                     clash = { u, target };
                     clashScore = rank;
                 }
             }
             if (siege) {
-                trackedUnit = siege.u;
+                trackedUnitId = siege.u.id;
                 return {
                     x: siege.structure.x * 0.56 + siege.u.x * 0.44,
                     y: siege.structure.y * 0.64 + siege.u.y * 0.36,
@@ -1588,22 +1592,23 @@
                 };
             }
             if (clash) {
-                trackedUnit = clash.u;
+                trackedUnitId = clash.u.id;
                 return { x: (clash.u.x + clash.target.x) / 2, y: (clash.u.y + clash.target.y) / 2 };
             }
             // Keep the same marching animal while it stays close to its army's front.
             const front = advance ?? enemy;
             if (front) {
+                const trackedUnit = b.units.find((unit) => unit.id === trackedUnitId);
                 const u =
                     trackedUnit?.hp > 0 &&
                     trackedUnit.side === front.side &&
                     Math.abs(trackedUnit.x - front.x) < 105
                         ? trackedUnit
                         : front;
-                trackedUnit = u;
+                trackedUnitId = u.id;
                 return { x: u.x + (u.side ? -1 : 1) * 28, y: u.y };
             }
-            trackedUnit = null;
+            trackedUnitId = null;
             const mine = b.mines?.find((m) => m.claimant >= 0) ?? b.mines?.[0];
             return mine ? { x: mine.x, y: mine.y } : { x: 1500, y: 900 };
         }
@@ -1635,14 +1640,16 @@
             constrain();
         }
         let openingViewAvailable = true;
-        let convoyUnit = null;
+        let convoy = null;
+        let pendingConvoy = null;
         let captureRailClearance = 46;
         function frameConvoy(snap, dt) {
             const battle = scene.battle;
-            if (!convoyUnit || !battle) return;
-            const { route, born } = convoyUnit;
+            if (!convoy || !battle) return;
+            const { route, born } = convoy;
+            let convoyUnit = battle.units.find((unit) => unit.id === convoy.id);
             const destination = route === 'supply' ? battle.station : Battle.routes.bridge[1];
-            if (convoyUnit.hp <= 0) {
+            if (!convoyUnit || convoyUnit.hp <= 0) {
                 convoyUnit = battle.units.findLast(
                     (u) =>
                         u.side === localSide &&
@@ -1651,6 +1658,7 @@
                         !u.giantKind &&
                         u.hp > 0,
                 );
+                if (convoyUnit) convoy.id = convoyUnit.id;
             }
             if (
                 !convoyUnit ||
@@ -1694,6 +1702,7 @@
         }
         function navigate(name) {
             openingViewAvailable = false;
+            pendingConvoy = null;
             if (name === 'home') {
                 setMode(name);
                 frameHome();
@@ -2670,7 +2679,7 @@
                 const impact = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
                 phase =
                     u.windup > 0
-                        ? impact * (1 - Math.min(1, u.windup / 0.12))
+                        ? impact * (1 - Math.min(1, u.windup / (Battle.settings.windupMs / 1000)))
                         : impact + (1 - impact) * (1 - Math.min(1, u.attack / 0.5));
                 bin = phase < impact ? 3 : 4;
             } else if (u.braced) {
@@ -2771,13 +2780,29 @@
         function groupScale(type) {
             return roleScale[type] ?? 0.72;
         }
-        function render(next = scene, dt = 1 / 60) {
+        function render(next = scene, dt = 0, frameTimeMs = 0) {
             if (
                 next?.routeCue?.route !== scene.routeCue?.route ||
                 next?.routeCue?.state !== scene.routeCue?.state
             )
                 miniAt = -1;
-            scene = next ?? {};
+            scene = presentation.frame(frameTimeMs, next?.routeCue);
+            if (pendingConvoy) {
+                const unit = scene.battle.units.findLast(
+                    (u) =>
+                        u.side === localSide &&
+                        u.route === pendingConvoy.route &&
+                        u.id > pendingConvoy.afterId &&
+                        !u.giantKind &&
+                        u.hp > 0,
+                );
+                if (unit) {
+                    convoy = { id: unit.id, route: unit.route, born: unit.born };
+                    pendingConvoy = null;
+                    setMode('convoy');
+                    frameConvoy(true, 0);
+                }
+            }
             if (!a.art && globalThis.NumoriRigImage) a = sprites();
             clock += Math.min(0.15, Math.max(0, dt || 0));
             size();
@@ -3232,6 +3257,19 @@
         render();
         return {
             render,
+            capture: (next, tickTimeMs) => presentation.capture(next, tickTimeMs),
+            resetPresentation(next, frameTimeMs) {
+                scene = presentation.reset(next, frameTimeMs);
+                tracked = null;
+                trackedUnitId = null;
+                convoy = null;
+                pendingConvoy = null;
+                nextScan = miniAt = -1;
+            },
+            setPaused: (paused, frameTimeMs) => presentation.setPaused(paused, frameTimeMs),
+            get presentationStats() {
+                return presentation.diagnostics;
+            },
             portrait,
             home: () => navigate('home'),
             battle: () => navigate('battle'),
@@ -3242,13 +3280,12 @@
             },
             followDeployment(route) {
                 if (mode === 'manual' || mode === 'overview' || mode === 'home') return;
-                convoyUnit = scene.battle?.units.findLast(
-                    (u) => u.side === localSide && u.route === route && !u.giantKind && u.hp > 0,
-                );
-                if (convoyUnit) {
-                    setMode('convoy');
-                    frameConvoy(true, 0);
-                }
+                // A committed deployment may not be on the delayed display frame yet.
+                pendingConvoy = {
+                    route,
+                    afterId:
+                        scene.battle.units.findLast((unit) => unit.side === localSide)?.id ?? 0,
+                };
             },
             followFirstDeployment() {
                 if (openingViewAvailable && mode === 'routes') navigate('battle');

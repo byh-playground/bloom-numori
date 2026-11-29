@@ -25,7 +25,7 @@ CLOCK = """() => {
     window.openingFrame = () => {
         const current = [...callbacks.values()];
         callbacks.clear();
-        const timestamp = 1000 + (++index) * (1000 / 30);
+        const timestamp = 1000 + (++index) * (1000 / 60);
         for (const callback of current) callback(timestamp);
     };
 }"""
@@ -88,11 +88,13 @@ def replay(browser, source, view, args):
     def run_to(tick, stop_at_hit=False):
         return page.evaluate("""([tick, stop]) => {
             let frames = 0;
+            const frameLimit = Math.ceil(Math.max(0, tick - Numori.battle.tick) * 60 / NumoriMatch.tickRate) + 8;
             while (Numori.battle.tick < tick && Numori.battle.winner === -1 &&
-                (!stop || !window.firstUnitHit) && ++frames <= tick + 8) openingFrame();
+                (!stop || !window.firstUnitHit) && ++frames <= frameLimit) openingFrame();
             return Numori.battle.tick;
         }""", [tick, stop_at_hit])
 
+    tick_rate = page.evaluate("NumoriMatch.tickRate")
     dispatch_tick = args.dispatch_tick
     assert run_to(dispatch_tick) == dispatch_tick
     if args.route == "supply":
@@ -104,7 +106,7 @@ def replay(browser, source, view, args):
         assert supply.get_attribute("aria-pressed") == "true"
         assert page.evaluate("Numori.routeCue") == {"route": "supply", "state": "selected"}
         assert page.evaluate("Numori.economy.sides[0].stats.produced") == 0
-        page.evaluate("()=>{ const {world,battle,economy,routeCue}=Numori; world.render({battle,economy,routeCue},0); }")
+        page.evaluate("()=>{ Numori.advance(0); const {world,battle,economy,routeCue}=Numori; world.render({battle,economy,routeCue},0); }")
         page.screenshot(path=args.out / f"{view}-before-formula.png", timeout=20000)
     for selector in ('[data-number="8"]', '[data-op="mul"]', '[data-number="4"]'):
         press(selector)
@@ -128,19 +130,19 @@ def replay(browser, source, view, args):
         return page.evaluate(VISIBILITY)
 
     launch = snapshot("launch")
-    deadline = dispatch_tick + 30 * 60
-    run_to(dispatch_tick + 120, stop_at_hit=True)
+    deadline = dispatch_tick + tick_rate * 60
+    run_to(dispatch_tick + tick_rate * 4, stop_at_hit=True)
     hit = None
     if page.evaluate("!!window.firstUnitHit"):
         hit = snapshot("contact")
-    run_to(dispatch_tick + 120)
+    run_to(dispatch_tick + tick_rate * 4)
     four = snapshot("4s")
     if hit is None:
         run_to(deadline, stop_at_hit=True)
         hit = snapshot("contact")
     assert hit.get("hit"), "No opposing troop lost HP in 60 seconds"
     hit_record = hit["hit"]
-    delay = (hit_record["tick"] - dispatch_tick) / 30
+    delay = (hit_record["tick"] - dispatch_tick) / tick_rate
     row = {"view":view,"route":args.route,"seed":args.seed,"dispatchTick":dispatch_tick,"secondsToDamage":round(delay,3),
         "launch":launch,"afterFourSeconds":four,"firstContact":hit, "errors":errors}
     print(view, round(delay, 3), "s; visible source/target",

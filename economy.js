@@ -8,7 +8,7 @@
         armyLimit: Battle.settings.armyLimit,
         initialWorkersPerMine: 5,
         speed: 166,
-        digSeconds: 2,
+        digMs: 2000,
         mineSlots: { mineral: 6, gas: 6 },
         initial: { 2: 2, 3: 2, 4: 2, 5: 1, 8: 2, add: 2, sub: 1, mul: 2, div: 1, '=': 4 },
         troopMultiplier: 3,
@@ -304,7 +304,7 @@
             this.sides.forEach((_, side) => {
                 for (const mine of ['mineral', 'gas']) {
                     for (let i = 0; i < this.config.initialWorkersPerMine; i++)
-                        this.#startingWorker(side, mine, i * 0.4);
+                        this.#startingWorker(side, mine, i * 400);
                 }
                 this.refreshTarget(side, {});
             });
@@ -336,7 +336,7 @@
             worker.assigned = delta > 0 ? mine : null;
             return true;
         }
-        #startingWorker(team, assigned, wait) {
+        #startingWorker(team, assigned, waitMs) {
             const base = this.bases[team],
                 id = this.nextId++;
             const offset = ((id * 17) % 47) - 23;
@@ -353,47 +353,56 @@
                 cargo: null,
                 cargoCount: 0,
                 cargoTokens: [],
-                wait,
+                waitMs,
             });
         }
-        move(w, target, dt) {
+        // Return the travel time needed to reach the endpoint. The caller carries
+        // any unused part of this tick into digging or the return trip.
+        move(w, target, budgetMs) {
             const x = target.x + w.offset,
                 y = target.y + 15 + w.offset * 0.25;
             const dx = x - w.x,
                 dy = y - w.y,
-                d = Math.hypot(dx, dy),
-                step = this.config.speed * dt;
-            w.walkDistance += Math.min(d, step);
-            if (d <= step) {
+                distance = Math.hypot(dx, dy),
+                travelMs = (distance / this.config.speed) * 1000,
+                step = Math.min(distance, (this.config.speed * budgetMs) / 1000);
+            w.walkDistance += step;
+            if (travelMs <= budgetMs) {
                 w.x = x;
                 w.y = y;
-                return true;
+            } else {
+                w.x += (dx * step) / distance;
+                w.y += (dy * step) / distance;
             }
-            w.x += (dx * step) / d;
-            w.y += (dy * step) / d;
-            return false;
+            return travelMs;
         }
         updateWorker(w, dt) {
             const s = this.sides[w.team],
                 base = this.bases[w.team];
             if (w.assigned && !this.accessible(w.team, w.assigned)) w.assigned = null;
-            if (w.phase === 'idle') {
-                w.wait -= dt;
-                if (!w.assigned || w.wait > 0) return;
-                w.trip = w.assigned;
-                w.phase = 'out';
-            }
-            if ((w.phase === 'out' || w.phase === 'dig') && w.assigned !== w.trip) {
-                w.phase = 'back';
-            }
-            if (w.phase === 'out') {
-                if (this.move(w, this.mines[w.team][w.trip], dt)) {
+            if ((w.phase === 'out' || w.phase === 'dig') && w.assigned !== w.trip) w.phase = 'back';
+            let remainingMs = dt * 1000;
+            // These are task-boundary transitions, not extra economy/AI ticks.
+            // Travel can end between ticks, so its geometric remainder is retained.
+            while (remainingMs > 0) {
+                if (w.phase === 'idle') {
+                    const waitedMs = Math.min(remainingMs, w.waitMs);
+                    w.waitMs -= waitedMs;
+                    remainingMs -= waitedMs;
+                    if (!w.assigned || w.waitMs > 0) return;
+                    w.trip = w.assigned;
+                    w.phase = 'out';
+                } else if (w.phase === 'out') {
+                    const travelMs = this.move(w, this.mines[w.team][w.trip], remainingMs);
+                    if (travelMs > remainingMs) return;
+                    remainingMs -= travelMs;
                     w.phase = 'dig';
-                    w.wait = this.config.digSeconds;
-                }
-            } else if (w.phase === 'dig') {
-                w.wait -= dt;
-                if (w.wait <= 0) {
+                    w.waitMs = this.config.digMs;
+                } else if (w.phase === 'dig') {
+                    const waitedMs = Math.min(remainingMs, w.waitMs);
+                    w.waitMs -= waitedMs;
+                    remainingMs -= waitedMs;
+                    if (w.waitMs > 0) return;
                     const gas = w.trip === 'gas';
                     w.cargoCount = 1;
                     const weights = gas ? this.config.gasWeights : this.config.mineralWeights;
@@ -402,32 +411,35 @@
                     );
                     w.cargo = w.cargoTokens[0];
                     w.phase = 'back';
-                }
-            } else if (this.move(w, base, dt)) {
-                if (w.cargo !== null) {
-                    for (const token of w.cargoTokens) {
-                        increment(s.inventory, token);
-                        increment(s.stats.gathered, token);
+                } else {
+                    const travelMs = this.move(w, base, remainingMs);
+                    if (travelMs > remainingMs) return;
+                    remainingMs -= travelMs;
+                    if (w.cargo !== null) {
+                        for (const token of w.cargoTokens) {
+                            increment(s.inventory, token);
+                            increment(s.stats.gathered, token);
+                        }
+                        s.stats.deliveries++;
+                        const event = {
+                            token: w.cargo,
+                            time: this.time,
+                            mine: w.trip,
+                            worker: w.id,
+                            count: w.cargoCount,
+                        };
+                        s.stats.lastDelivery = event;
+                        s.stats.lastSupply[w.trip] = event;
+                        if (s.targets.summon === null)
+                            this.refreshTarget(w.team, this.reservations(w.team));
                     }
-                    s.stats.deliveries++;
-                    const event = {
-                        token: w.cargo,
-                        time: this.time,
-                        mine: w.trip,
-                        worker: w.id,
-                        count: w.cargoCount,
-                    };
-                    s.stats.lastDelivery = event;
-                    s.stats.lastSupply[w.trip] = event;
-                    if (s.targets.summon === null)
-                        this.refreshTarget(w.team, this.reservations(w.team));
+                    w.cargo = null;
+                    w.cargoCount = 0;
+                    w.cargoTokens = [];
+                    w.trip = null;
+                    w.phase = 'idle';
+                    w.waitMs = 0;
                 }
-                w.cargo = null;
-                w.cargoCount = 0;
-                w.cargoTokens = [];
-                w.trip = null;
-                w.phase = 'idle';
-                w.wait = 0;
             }
         }
         refreshTarget(side, reserved = {}) {
