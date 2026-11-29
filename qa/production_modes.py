@@ -91,9 +91,9 @@ def run(browser, name, width, height, touch):
                 const opening=eco.produce(0,'summon',eco.sides[0].summonWitness);
                 if(!opening.ok || opening.route!=='bridge')return false;
                 let decisions=0;
-                for (let tick=0;tick<30*75;tick++) {
-                    eco.tick(1/30);battle.step(1/30);
-                    if(tick%300===0){const p=eco.decisions(1);if(p){decisions++;if(!basicTree(p.ast))return false;}}
+                for (let tick=0;tick<Battle.settings.tickRate*75;tick++) {
+                    eco.tick(1/Battle.settings.tickRate);battle.step(1/Battle.settings.tickRate);
+                    if(tick%(10*Battle.settings.tickRate)===0){const p=eco.decisions(1);if(p){decisions++;if(!basicTree(p.ast))return false;}}
                 }
                 const enemy=eco.sides[1];
                 if(!decisions || !enemy.stats.produced || ![enemy.inventory,enemy.stats.gathered,enemy.stats.spent]
@@ -129,15 +129,15 @@ def run(browser, name, width, height, touch):
                 let deliveries=0;
                 s.workers.forEach((w,j)=>{
                     const old=prev[side][j], distance=Math.hypot(w.x-base.x,w.y-base.y);
-                    if ((w.x!==old.x || w.y!==old.y) && w.phase==='out') {
+                    if ((w.x!==old.x || w.y!==old.y) && old.phase==='out' && w.phase==='out') {
                         outbound=true;
-                        speeds.push(30*Math.hypot(w.x-old.x,w.y-old.y));
+                        speeds.push(Battle.settings.tickRate*Math.hypot(w.x-old.x,w.y-old.y));
                     }
                     if (w.phase==='dig' && old.phase!=='dig') digStart.set(w.id,tick);
                     if (old.phase==='dig' && w.phase==='dig' && (w.x!==old.x || w.y!==old.y))
                         throw Error('worker moved during digging');
                     if (old.phase==='dig' && w.phase==='back' && w.cargo!=null && digStart.has(w.id)) {
-                        digging[old.trip].push((tick-digStart.get(w.id))/30);
+                        digging[old.trip].push((tick-digStart.get(w.id))/Battle.settings.tickRate);
                         digWorkers.add(w.id);
                         digStart.delete(w.id);
                     }
@@ -145,7 +145,7 @@ def run(browser, name, width, height, touch):
                     if (old.cargo!=null && w.cargo==null && distance<Battle.settings.hqRadius) {
                         deliveries++;
                         if (last.has(w.id)) {
-                            periods[old.trip].push((tick-last.get(w.id))/30);
+                            periods[old.trip].push((tick-last.get(w.id))/Battle.settings.tickRate);
                             measured.add(w.id);
                         }
                         last.set(w.id,tick);
@@ -332,12 +332,12 @@ def run(browser, name, width, height, touch):
         const kind = battle.station.giantKind;
         if (!kind || !battle.spawn(0,'shield',8,false,{route:'supply'})) return false;
         let firstLead;
-        for (let i=0; i<30*72 && battle.station.recruits[0]===0; i++) {
-            economy.tick(1/30);
-            battle.step(1/30);
+        for (let i=0; i<Battle.settings.tickRate*72 && battle.station.recruits[0]===0; i++) {
+            economy.tick(1/Battle.settings.tickRate);
+            battle.step(1/Battle.settings.tickRate);
             if (battle.station.claimant===0) firstLead ??= battle.tick;
         }
-        return Battle.settings.captureSeconds===30 && battle.tick-firstLead+1===30*30 &&
+        return Battle.settings.captureSeconds===30 && battle.tick-firstLead+1===Battle.settings.tickRate*Battle.settings.captureSeconds &&
             battle.station.recruits[0]===1 && battle.station.recruits[1]===0 &&
             battle.units.some(u=>u.side===0 && u.giantKind===kind) &&
             JSON.stringify(side.inventory)===before && side.workers.length===10 &&

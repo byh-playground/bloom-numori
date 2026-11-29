@@ -5,7 +5,7 @@ require('../vendor/gamekit-core.js');
 require('../battle.js');
 require('../ai-solver.js');
 require('../economy.js');
-const dt = 1 / 30;
+const dt = 1 / Battle.settings.tickRate;
 const seed = 100;
 const mode = process.argv[2] || 'matches';
 function run(difficulty, choose = null) {

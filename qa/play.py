@@ -92,7 +92,7 @@ def test_surface(browser, url, name, width, height, touch):
     value=page.evaluate("Numori.battle.time")
     page.wait_for_timeout(140);assert page.evaluate("Numori.battle.time")==value
     act('pause')
-    page.wait_for_timeout(140);assert page.evaluate("Numori.battle.time")>value
+    page.wait_for_function("value => Numori.battle.time > value", arg=value, timeout=3000)
     if not touch:
         page.keyboard.press('8')
         page.keyboard.press('+')
@@ -102,10 +102,10 @@ def test_surface(browser, url, name, width, height, touch):
         assert not page.evaluate("MathCore.evaluate(Numori.editor.ast()).ok")
         page.locator('[data-action="clear"]').click()
         # Drive the unchanged simulation clock forward into a naturally contested scene.
-        page.evaluate("Numori.advance(30*70)")
+        page.evaluate("Numori.advance(NumoriMatch.tickRate*70)")
         press('[data-camera="battle"]')
         snapshot("battle")
-        page.evaluate("Numori.advance(30*1200)")
+        page.evaluate("Numori.advance(NumoriMatch.tickRate*1200)")
         assert page.evaluate("Numori.battle.winner") in (0,1)
         assert page.locator('#modal').is_visible()
         outcome=page.locator('#modalTitle').inner_text()
@@ -126,7 +126,7 @@ if __name__=='__main__':
     opts = cli.parse_args()
     with serve(opts.source) as origin, sync_playwright() as p:
         url = game_url(origin, False)
-        browser=p.chromium.launch()
+        browser=p.chromium.launch(executable_path=environ.get('NUMORI_QA_BROWSER'))
         for args in [('pc',1440,900,False),('mobile',390,844,True),('landscape',844,390,True)]:
             test_surface(browser,url,*args)
         browser.close()

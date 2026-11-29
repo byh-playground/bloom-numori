@@ -73,7 +73,8 @@ def replay(browser, source, out, view, kind, baseline):
 
     def capture(stage):
         stats = page.evaluate("""() => {
-            Numori.world.render({battle:Numori.battle,economy:Numori.economy},1/30);
+            Numori.advance(0);
+            Numori.world.render({battle:Numori.battle,economy:Numori.economy},0);
             return Numori.world.renderStats;
         }""")
         assert stats['backend']=='webgl2' and stats['drawCalls']==1, stats

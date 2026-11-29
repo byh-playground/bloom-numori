@@ -3,7 +3,8 @@ import '../vendor/gamekit-core.js';
 import '../battle.js';
 import '../combat-fx.js';
 
-const almost = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} ≠ ${expected}`);
+const almost = (actual, expected) =>
+    assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} ≠ ${expected}`);
 
 // Arrow release is not a hit. A bodyguard receives the mitigated damage when the arrow arrives.
 const b = Battle.create(42);
@@ -78,6 +79,8 @@ stress.spawn(0, 'spear', 1);
 stress.spawn(1, 'shield', 250);
 for (const victim of stress.units.slice(1)) stress.damage(victim, stress.units[0], 1, 0, 'thrust');
 assert.ok(stress.damageFx.size <= 112);
-for (let i = 0; i < 30; i++) stress.step(1 / 30);
+for (let i = 0; i < Battle.settings.tickRate; i++) stress.step(1 / Battle.settings.tickRate);
 assert.equal(stress.damageFx.size, 0);
-console.log('PASS causal projectile timing, blocked/overkill/area/HQ/brace damage numbers, record caps and expiry');
+console.log(
+    'PASS causal projectile timing, blocked/overkill/area/HQ/brace damage numbers, record caps and expiry',
+);

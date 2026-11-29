@@ -1,0 +1,438 @@
+/* Game-owned render fields; GameKit owns interpolation, the display clock and lifetime. */
+globalThis.NumoriPresentation = (() => {
+    'use strict';
+    const { PresentationRuntime, RenderObject } = NumoriGameKit;
+
+    class UnitView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            id: this.STEP,
+            side: this.STEP,
+            type: this.STEP,
+            giantKind: this.STEP,
+            route: this.STEP,
+            born: this.STEP,
+            x: this.POSITION_X,
+            y: this.POSITION_Y,
+            hp: this.LINEAR,
+            maxHp: this.STEP,
+            facing: this.STEP,
+            moving: this.STEP,
+            walkDistance: this.LINEAR,
+            windup: this.DECAY,
+            attack: this.DECAY,
+            hit: this.DECAY,
+            recoil: this.DECAY,
+            braced: this.STEP,
+            chargeReady: this.STEP,
+            lastBlockTime: this.STEP,
+            'spec.range': this.STEP,
+            'target.id': this.STEP,
+            'target.x': this.LINEAR,
+            'target.y': this.LINEAR,
+            'target.hp': this.STEP,
+            'target.isBase': this.STEP,
+            'structureTarget.x': this.STEP,
+            'structureTarget.y': this.STEP,
+            'structureTarget.hp': this.STEP,
+        };
+    }
+    class WorkerView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            id: this.STEP,
+            team: this.STEP,
+            x: this.POSITION_X,
+            y: this.POSITION_Y,
+            phase: this.STEP,
+            trip: this.STEP,
+            assigned: this.STEP,
+            cargo: this.STEP,
+            cargoCount: this.STEP,
+            wait: this.DECAY,
+            walkDistance: this.LINEAR,
+        };
+    }
+    class StructureView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            id: this.STEP,
+            side: this.STEP,
+            kind: this.STEP,
+            route: this.STEP,
+            isBase: this.STEP,
+            isStructure: this.STEP,
+            x: this.STEP,
+            y: this.STEP,
+            hp: this.LINEAR,
+            maxHp: this.STEP,
+            lastShot: this.STEP,
+            lastShotKind: this.STEP,
+        };
+    }
+    class StationView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            x: this.STEP,
+            y: this.STEP,
+            kind: this.STEP,
+            owner: this.STEP,
+            claimant: this.STEP,
+            progress: this.LINEAR,
+            'presence.0': this.STEP,
+            'presence.1': this.STEP,
+            giantKind: this.STEP,
+            nextSpawn: this.STEP,
+            'lastRecruit.time': this.STEP,
+            'lastRecruit.side': this.STEP,
+            'lastRecruit.giantKind': this.STEP,
+            'recruits.0': this.STEP,
+            'recruits.1': this.STEP,
+        };
+    }
+    class ProjectileView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            serial: this.STEP,
+            side: this.STEP,
+            kind: this.STEP,
+            giantKind: this.STEP,
+            inFlight: this.STEP,
+            x: this.POSITION_X,
+            y: this.POSITION_Y,
+            z: this.POSITION_Z,
+            startX: this.ORIGIN_X,
+            startY: this.ORIGIN_Y,
+            startZ: this.ORIGIN_Z,
+            endX: this.STEP,
+            endY: this.STEP,
+            age: this.LINEAR,
+            duration: this.STEP,
+            arcHeight: this.STEP,
+            splashRadius: this.STEP,
+            'spec.muzzle': this.STEP,
+        };
+    }
+    class EffectView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            kind: this.STEP,
+            x: this.STEP,
+            y: this.STEP,
+            side: this.STEP,
+            born: this.STEP,
+            life: this.STEP,
+            dx: this.STEP,
+            dy: this.STEP,
+            seed: this.STEP,
+            radius: this.STEP,
+            giantKind: this.STEP,
+            count: this.STEP,
+            type: this.STEP,
+            equation: this.STEP,
+        };
+    }
+    class DamageView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            born: this.STEP,
+            amount: this.STEP,
+            hits: this.STEP,
+            unitAmount: this.STEP,
+            uniformAmount: this.STEP,
+            kills: this.STEP,
+            x: this.STEP,
+            y: this.STEP,
+            dx: this.STEP,
+            dy: this.STEP,
+            style: this.STEP,
+            side: this.STEP,
+            targetSide: this.STEP,
+            base: this.STEP,
+            spread: this.STEP,
+        };
+    }
+    class WorldView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            winner: this.STEP,
+            'focus.x': this.LINEAR,
+            'focus.y': this.LINEAR,
+            threat: this.STEP,
+            aiWork: this.STEP,
+            supply0: this.STEP,
+            supply1: this.STEP,
+        };
+    }
+
+    const unitFields = [
+        'id',
+        'side',
+        'type',
+        'giantKind',
+        'route',
+        'born',
+        'x',
+        'y',
+        'hp',
+        'maxHp',
+        'facing',
+        'moving',
+        'walkDistance',
+        'attack',
+        'hit',
+        'braced',
+        'chargeReady',
+        'lastBlockTime',
+        'spec',
+        'target',
+        'structureTarget',
+    ];
+    const workerFields = [
+        'id',
+        'team',
+        'x',
+        'y',
+        'phase',
+        'trip',
+        'assigned',
+        'cargo',
+        'cargoCount',
+        'walkDistance',
+    ];
+
+    function create({ tickRate, role = 'solo' }) {
+        const stepMs = 1000 / tickRate;
+        const delayMs = role === 'guest' ? stepMs * 2 : stepMs;
+        const runtime = new PresentationRuntime({ stepMs, delayMs, clock: 'bounded' });
+        let revision = -1;
+        let sequence = 0;
+        let nextIdentity = 0;
+        let records = new WeakMap();
+        const entities = [];
+        const effects = new Map();
+        let initialized = false;
+        let finished = false;
+        const battle = {
+            time: 0,
+            winner: -1,
+            units: [],
+            projectiles: [],
+            effects: [],
+            damageFx: new Map(),
+            bases: [],
+            towers: [{}, {}],
+            mines: [],
+            station: null,
+            focus: { x: 1500, y: 900 },
+            threat: [false, false],
+        };
+        const economy = {
+            time: 0,
+            config: { digSeconds: 0 },
+            mines: [{}, {}],
+            aiWork: null,
+            sides: [0, 1].map(() => ({ workers: [], stats: { lastSupply: {} } })),
+        };
+        const scene = { battle, economy, routeCue: null };
+        const emptyScene = { routeCue: null };
+        const worldSource = { viewKind: 'world' };
+
+        function record(source, type, kind) {
+            let entity = records.get(source);
+            if (!entity) {
+                entity = {
+                    id: kind + ':' + ++nextIdentity,
+                    generation: 0,
+                    type,
+                    source: { viewKind: kind },
+                };
+                records.set(source, entity);
+            } else {
+                delete entity.initialSource;
+                delete entity.initialTimeMs;
+            }
+            entities.push(entity);
+            return entity.source;
+        }
+
+        function copy(source, target, fields) {
+            for (const field of fields) target[field] = source[field];
+        }
+
+        function capture(source, nowMs, reset = false) {
+            if (!source?.battle || !source.economy)
+                throw new TypeError('Presentation needs a match scene.');
+            if (reset) {
+                revision++;
+                sequence = 0;
+                records = new WeakMap();
+                effects.clear();
+                nextIdentity = 0;
+                finished = false;
+            } else if (!initialized) {
+                throw new Error('Reset the presentation before capturing match ticks.');
+            }
+            const b = source.battle;
+            const e = source.economy;
+            const timeMs = b.tick * stepMs;
+            entities.length = 0;
+            for (const unit of b.units) {
+                const target = record(unit, UnitView, 'unit');
+                copy(unit, target, unitFields);
+                target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
+                target.recoil = b.tickTime.remainingMs(unit.timing.recoil) / 1000;
+            }
+            for (const side of e.sides) {
+                for (const worker of side.workers) {
+                    const target = record(worker, WorkerView, 'worker');
+                    copy(worker, target, workerFields);
+                    target.wait = worker.waitMs / 1000;
+                }
+            }
+            for (const structure of b.defenders) {
+                const target = record(structure, StructureView, 'structure');
+                Object.assign(target, structure);
+            }
+            Object.assign(record(b.station, StationView, 'station'), b.station);
+            function captureShot(shot, inFlight) {
+                const isNew = !records.has(shot);
+                const target = record(shot, ProjectileView, 'projectile');
+                Object.assign(target, shot);
+                target.inFlight = inFlight;
+                target.age = Math.min(shot.duration, shot.age);
+                target.startZ = shot.spec.muzzle ?? 4;
+                if (isNew) records.get(shot).initialTimeMs = timeMs - shot.age * 1000;
+            }
+            for (const shot of b.projectiles) captureShot(shot, true);
+            // STEP retains inFlight=true while the last pose reaches its impact point, then
+            // switches it off at that exact display tick. No extra visible lifetime is added.
+            for (const shot of b.finishedProjectiles) captureShot(shot, false);
+            for (const effect of b.effects) {
+                const isNew = !records.has(effect);
+                const target = record(effect, EffectView, 'effect');
+                Object.assign(target, effect);
+                // Birth is emitted by the simulation; age counters cannot infer intra-tick creation.
+                if (isNew) {
+                    const entity = records.get(effect);
+                    entity.initialSource = target;
+                    entity.initialTimeMs = Math.min(timeMs, target.born * 1000);
+                }
+            }
+            for (const damage of b.damageFx.values()) {
+                Object.assign(record(damage, DamageView, 'damage'), damage);
+            }
+            Object.assign(worldSource, {
+                winner: b.winner,
+                focus: b.focus,
+                threat: b.threat,
+                aiWork: e.aiWork,
+                supply0: e.sides[0].stats.lastSupply,
+                supply1: e.sides[1].stats.lastSupply,
+            });
+            entities.push({ id: 'world', generation: 0, type: WorldView, source: worldSource });
+            // These definitions contain only fixed mine coordinates and the mining duration.
+            economy.mines = e.mines;
+            economy.config.digSeconds = e.config.digMs / 1000;
+            runtime.capture(
+                {
+                    revision,
+                    sequence: sequence++,
+                    timeMs,
+                    mode: reset ? 'reset' : 'continuous',
+                    entities,
+                },
+                nowMs,
+            );
+            initialized = true;
+            if (b.winner >= 0 && !finished) {
+                runtime.finish({ tailMs: 2000 }, nowMs);
+                finished = true;
+            }
+        }
+
+        function frame(nowMs, routeCue) {
+            scene.routeCue = routeCue;
+            if (!initialized) {
+                emptyScene.routeCue = routeCue;
+                return emptyScene;
+            }
+            const current = runtime.frame(nowMs);
+            const time = current.timeMs / 1000;
+            battle.time = economy.time = time;
+            battle.units.length = battle.projectiles.length = battle.effects.length = 0;
+            battle.damageFx.clear();
+            battle.bases.length = battle.mines.length = 0;
+            for (const side of economy.sides) side.workers.length = 0;
+            const liveEffects = new Set();
+            current.forEach((model, id) => {
+                switch (model.viewKind) {
+                    case 'unit':
+                        battle.units.push(model);
+                        break;
+                    case 'worker':
+                        economy.sides[model.team].workers.push(model);
+                        break;
+                    case 'projectile':
+                        if (model.inFlight) battle.projectiles.push(model);
+                        break;
+                    case 'structure':
+                        if (model.isBase) battle.bases[model.side] = model;
+                        else battle.towers[model.side][model.route] = model;
+                        break;
+                    case 'station':
+                        battle.station = model;
+                        battle.mines.push(model);
+                        break;
+                    case 'effect': {
+                        // Render models are borrowed read-only; derived age belongs to our record.
+                        let effect = effects.get(id);
+                        if (!effect) effects.set(id, (effect = {}));
+                        Object.assign(effect, model, {
+                            age: Math.max(0, Math.min(model.life, time - model.born)),
+                        });
+                        battle.effects.push(effect);
+                        liveEffects.add(id);
+                        break;
+                    }
+                    case 'damage':
+                        battle.damageFx.set(id, model);
+                        break;
+                    case 'world':
+                        battle.winner = model.winner;
+                        battle.focus = model.focus;
+                        battle.threat = model.threat;
+                        economy.aiWork = model.aiWork;
+                        economy.sides[0].stats.lastSupply = model.supply0;
+                        economy.sides[1].stats.lastSupply = model.supply1;
+                        break;
+                }
+            });
+            for (const id of effects.keys()) if (!liveEffects.has(id)) effects.delete(id);
+            return scene;
+        }
+
+        return {
+            capture,
+            reset(source, nowMs) {
+                capture(source, nowMs, true);
+                return frame(nowMs, source.routeCue);
+            },
+            frame,
+            setPaused(paused, nowMs) {
+                if (initialized) runtime.setRate(paused ? 0 : 1, nowMs);
+            },
+            get diagnostics() {
+                return {
+                    tickRate,
+                    stepMs,
+                    delayMs,
+                    initialized,
+                    tracks: runtime.size,
+                    timeMs: battle.time * 1000,
+                };
+            },
+        };
+    }
+    return Object.freeze({ create });
+})();

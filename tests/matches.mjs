@@ -14,8 +14,8 @@ for (const [difficulty, seed] of [
     const b = Battle.create(seed),
         eco = new Economy({ seed, difficulty, battle: b });
     let decisionTime = 4,
-        dt = 1 / 30;
-    for (let tick = 0; tick < 30 * 1200 && b.winner === -1; tick++) {
+        dt = 1 / Battle.settings.tickRate;
+    for (let tick = 0; tick < Battle.settings.tickRate * 1200 && b.winner === -1; tick++) {
         eco.tick(dt);
         if (eco.time >= decisionTime) {
             decisionTime += inputSpacing[difficulty];

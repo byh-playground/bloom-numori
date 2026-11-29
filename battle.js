@@ -2,6 +2,7 @@ globalThis.Battle = (() => {
     'use strict';
     // Distances are world units. Troops share the same population and production cost.
     const settings = {
+        tickRate: 10,
         width: 3000,
         height: 1800,
         armyLimit: 1000,
@@ -13,7 +14,11 @@ globalThis.Battle = (() => {
         giantRespawn: 28,
         cellSize: 40,
         separation: 13,
-        scanSteps: 11,
+        scanPeriodMs: 367,
+        windupMs: 120,
+        damageWindowMs: 167,
+        knockbackDecay: 5,
+        separationSpeed: 120,
         maxEffects: 180,
         chargeDistance: 56,
         guardReach: 39,
@@ -24,7 +29,7 @@ globalThis.Battle = (() => {
             hp: settings.hqHp,
             range: 220,
             damage: 24,
-            period: 0.2,
+            periodMs: 200,
             shotSpeed: 520,
             muzzle: 46,
             push: 5,
@@ -34,7 +39,7 @@ globalThis.Battle = (() => {
             hp: 720,
             range: 200,
             damage: 22,
-            period: 0.2,
+            periodMs: 200,
             shotSpeed: 520,
             muzzle: 49,
             push: 5,
@@ -63,7 +68,7 @@ globalThis.Battle = (() => {
             name: '궁병',
             hp: 63,
             damage: 9,
-            period: 0.94,
+            periodMs: 940,
             range: 145,
             speed: 48,
             push: 3,
@@ -74,7 +79,7 @@ globalThis.Battle = (() => {
             name: '방패병',
             hp: 155,
             damage: 7.5,
-            period: 1.0,
+            periodMs: 1000,
             range: 21,
             speed: 43,
             push: 11,
@@ -85,7 +90,7 @@ globalThis.Battle = (() => {
             name: '돌격병',
             hp: 88,
             damage: 11.5,
-            period: 0.93,
+            periodMs: 930,
             range: 25,
             speed: 76,
             push: 10,
@@ -95,7 +100,7 @@ globalThis.Battle = (() => {
             name: '창병',
             hp: 91,
             damage: 10,
-            period: 0.95,
+            periodMs: 950,
             range: 51,
             speed: 50,
             push: 20,
@@ -105,7 +110,7 @@ globalThis.Battle = (() => {
             name: '투척병',
             hp: 60,
             damage: 5.8,
-            period: 1.66,
+            periodMs: 1660,
             range: 111,
             speed: 45,
             push: 8,
@@ -122,7 +127,7 @@ globalThis.Battle = (() => {
             radius: 24,
             hp: 1200,
             damage: 45,
-            period: 0.95,
+            periodMs: 950,
             range: 34,
             speed: 43,
             push: 24,
@@ -137,7 +142,7 @@ globalThis.Battle = (() => {
             radius: 22,
             hp: 760,
             damage: 84,
-            period: 1.15,
+            periodMs: 1150,
             range: 45,
             speed: 52,
             push: 32,
@@ -152,7 +157,7 @@ globalThis.Battle = (() => {
             radius: 21,
             hp: 620,
             damage: 62,
-            period: 1.55,
+            periodMs: 1550,
             range: 160,
             speed: 42,
             push: 21,
@@ -189,7 +194,7 @@ globalThis.Battle = (() => {
         return dx * dx + dy * dy;
     }
     const emptyCounts = () => Object.fromEntries(Object.keys(types).map((key) => [key, 0]));
-    function structure(kind, id, x, y, side, route) {
+    function structure(tickTime, kind, id, x, y, side, route) {
         const spec = defense[kind];
         return {
             kind,
@@ -203,7 +208,7 @@ globalThis.Battle = (() => {
             radius: spec.radius,
             hp: spec.hp,
             maxHp: spec.hp,
-            cooldown: 0,
+            attackCharge: tickTime.start(spec.periodMs),
             lastShot: null,
             lastShotKind: null,
             shotCount: 0,
@@ -213,11 +218,15 @@ globalThis.Battle = (() => {
         constructor(seed = 1) {
             this.seed = Number(seed) >>> 0;
             this.time = 0;
+            this.tickTime = NumoriGameKit.tickTime({ tickRate: settings.tickRate });
             this.tick = 0;
             this.nextId = 1;
             this.winner = -1;
             this.units = [];
             this.projectiles = [];
+            // Completed poses are presentation output for this tick only, outside gameplay/checkpoints.
+            // The renderer can connect the final flight segment before hiding the shot at impact.
+            this.finishedProjectiles = [];
             this.effects = [];
             this.damageFx = new Map();
             this.shotSerial = 0;
@@ -228,13 +237,15 @@ globalThis.Battle = (() => {
             ];
             this.totals = [0, 0];
             this.threat = [false, false];
-            this.bases = [360, 2640].map((x, side) => structure('base', -1 - side, x, 900, side));
+            this.bases = [360, 2640].map((x, side) =>
+                structure(this.tickTime, 'base', -1 - side, x, 900, side),
+            );
             const towerX = 875;
             const [, fork, bend] = routes.supply;
             const towerY = fork.y + ((bend.y - fork.y) * (towerX - fork.x)) / (bend.x - fork.x);
             this.towers = [towerX, settings.width - towerX].map((x, side) => ({
-                bridge: structure('tower', -3 - 2 * side, x, 900, side, 'bridge'),
-                supply: structure('tower', -4 - 2 * side, x, towerY, side, 'supply'),
+                bridge: structure(this.tickTime, 'tower', -3 - 2 * side, x, 900, side, 'bridge'),
+                supply: structure(this.tickTime, 'tower', -4 - 2 * side, x, towerY, side, 'supply'),
             }));
             this.defenders = [...this.bases, ...this.towers.flatMap(Object.values)];
             this.station = {
@@ -325,8 +336,16 @@ globalThis.Battle = (() => {
                 attack: 0,
                 moving: true,
                 facing,
-                cooldown: this.random(id) * 0.6,
-                windup: 0,
+                timing: {
+                    attackCharge: this.tickTime.start(
+                        spec.periodMs - Math.round(this.random(id) * 600),
+                    ),
+                    windup: 0,
+                    recoil: 0,
+                    scan: this.tickTime.start(
+                        Math.floor(this.random(id + 15401) * settings.scanPeriodMs),
+                    ),
+                },
                 target: null,
                 route,
                 waypoint,
@@ -335,7 +354,6 @@ globalThis.Battle = (() => {
                 walkDistance: 0,
                 braced: false,
                 chargeReady: false,
-                recoil: 0,
                 vx: 0,
                 vy: 0,
                 sx: 0,
@@ -351,7 +369,7 @@ globalThis.Battle = (() => {
                 !['summon', 'bonus', 'capture', 'destroy', 'towerDestroy'].includes(kind)
             )
                 return;
-            this.effects.push({ kind, x, y, side, age: 0, life, ...detail });
+            this.effects.push({ kind, x, y, side, born: this.time, age: 0, life, ...detail });
         }
         spawn(
             side,
@@ -496,7 +514,7 @@ globalThis.Battle = (() => {
                     d2 = 0.0001;
                 }
                 const d = Math.sqrt(d2),
-                    force = ((reach - d) / d) * Math.min(0.45, dt * 6);
+                    force = ((reach - d) / d) * (1 - Math.exp(-6 * dt));
                 const weight = radius && !otherRadius ? 0.38 : 1;
                 u.sx += dx * force * weight;
                 u.sy += dy * force * weight;
@@ -511,7 +529,11 @@ globalThis.Battle = (() => {
             const area = burst && !target.isStructure;
             const key = area
                 ? 'area/' + burst.serial
-                : target.id + '/' + style + '/' + Math.floor(this.tick / 5);
+                : target.id +
+                  '/' +
+                  style +
+                  '/' +
+                  Math.floor((this.time * 1000) / settings.damageWindowMs);
             const previous = this.damageFx.get(key);
             if (previous) {
                 previous.uniformAmount =
@@ -645,7 +667,7 @@ globalThis.Battle = (() => {
                         dx: -direction.dx,
                         dy: -direction.dy,
                     });
-                    u.recoil = Math.max(u.recoil, 0.54);
+                    u.timing.recoil = Math.max(u.timing.recoil, this.tickTime.start(540));
                     this.damage(u, target, target.spec.damage * 2.6, 55, 'brace');
                     this.damage(target, u, s.damage * 0.12, 0, 'charge');
                 } else {
@@ -668,7 +690,10 @@ globalThis.Battle = (() => {
                         }
                         target.travel = 0;
                         target.chargeReady = false;
-                        target.recoil = Math.max(target.recoil, 0.34);
+                        target.timing.recoil = Math.max(
+                            target.timing.recoil,
+                            this.tickTime.start(340),
+                        );
                         power *= 2.2;
                     }
                     this.damage(
@@ -683,12 +708,12 @@ globalThis.Battle = (() => {
             u.travel = 0;
             u.chargeReady = false;
         }
-        fireDefenses(dt) {
+        fireDefenses() {
             for (const building of this.defenders) {
                 if (building.hp <= 0) continue;
-                building.cooldown = Math.max(0, building.cooldown - dt);
-                if (building.cooldown > 1e-8) continue;
                 const spec = defense[building.kind];
+                building.attackCharge = this.tickTime.charge(building.attackCharge, spec.periodMs);
+                if (!this.tickTime.charged(building.attackCharge, spec.periodMs)) continue;
                 const near = this.grid.queryCircle(
                     building.x,
                     building.y,
@@ -712,7 +737,7 @@ globalThis.Battle = (() => {
                 const kind = lob ? 'mortar' : 'bolt';
                 building.lastShot = this.time;
                 building.lastShotKind = kind;
-                building.cooldown = spec.period;
+                building.attackCharge = this.tickTime.spend(building.attackCharge, spec.periodMs);
                 this.projectiles.push({
                     x: building.x,
                     y: building.y,
@@ -819,6 +844,7 @@ globalThis.Battle = (() => {
                     this.projectiles[keep++] = p;
                     continue;
                 }
+                this.finishedProjectiles.push(p);
                 const s = p.spec,
                     source = {
                         x: p.startX,
@@ -867,8 +893,10 @@ globalThis.Battle = (() => {
             if (u.target && (u.target.hp <= 0 || distance2(u, u.target) > 65000)) u.target = null;
             if (waitingAtTower && u.target && (u.target.x - tower.x) * dir > tower.radius)
                 u.target = null;
-            if (!u.windup && (this.tick + u.id) % settings.scanSteps === 0)
-                u.target = this.acquire(u);
+            const timing = u.timing;
+            const scanDue = this.tickTime.fires(timing.scan, settings.scanPeriodMs) > 0;
+            timing.scan = this.tickTime.everyOnce(timing.scan, settings.scanPeriodMs);
+            if (!timing.windup && scanDue) u.target = this.acquire(u);
             const road = routes[u.route];
             let waypoint = road[u.waypoint];
             const atStation = u.route === 'supply' && u.waypoint === 3;
@@ -914,22 +942,22 @@ globalThis.Battle = (() => {
                 target &&
                 !target.isStructure &&
                 d <= s.range + 8 &&
-                !u.recoil
+                !timing.recoil
             );
-            u.recoil = Math.max(0, u.recoil - dt);
-            u.chargeReady = !!(s.charge && u.travel >= settings.chargeDistance && !u.recoil);
-            u.cooldown -= dt;
+            timing.recoil = this.tickTime.advance(timing.recoil);
+            u.chargeReady = !!(s.charge && u.travel >= settings.chargeDistance && !timing.recoil);
+            timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
             u.attack = Math.max(0, u.attack - dt * 3.8);
             u.hit = Math.max(0, u.hit - dt * 4.6);
             u.facing = Math.abs(dx) > 0.5 ? Math.sign(dx) : u.facing;
-            if (u.recoil > 0) {
-                u.windup = 0;
-            } else if (u.windup > 0) {
-                u.windup = Math.max(0, u.windup - dt);
-                if (!u.windup && target && d < range + 14) this.strike(u, target);
-            } else if (inRange && u.cooldown <= 0) {
-                u.windup = 0.12;
-                u.cooldown = s.period;
+            if (timing.recoil > 0) {
+                timing.windup = 0;
+            } else if (timing.windup > 0) {
+                timing.windup = this.tickTime.advance(timing.windup);
+                if (!timing.windup && target && d < range + 14) this.strike(u, target);
+            } else if (inRange && this.tickTime.charged(timing.attackCharge, s.periodMs)) {
+                timing.windup = this.tickTime.start(settings.windupMs);
+                timing.attackCharge = this.tickTime.spend(timing.attackCharge, s.periodMs);
                 u.attack = 1;
             }
             // Archers step away while reloading if a melee enemy has pushed inside their range.
@@ -940,9 +968,9 @@ globalThis.Battle = (() => {
                 !target.spec.shot &&
                 d < 59 &&
                 d > 7 &&
-                u.cooldown > 0.24 &&
+                timing.attackCharge < this.tickTime.start(s.periodMs - 240) &&
                 (u.x - this.bases[u.side].x) * dir > 120;
-            u.moving = (!inRange || retreat) && !u.braced && u.windup === 0 && u.recoil === 0;
+            u.moving = (!inRange || retreat) && !u.braced && !timing.windup && !timing.recoil;
             if (u.moving) {
                 const stride = retreat
                     ? -0.66
@@ -955,10 +983,22 @@ globalThis.Battle = (() => {
                 u.walkDistance += Math.abs(move);
                 if (move > 0) u.travel += move;
             }
-            const decay = Math.max(0, 1 - 5 * dt);
-            u.x = clamp(u.x + u.vx * dt + clamp(u.sx, -4, 4), 20, settings.width - 20);
+            // Integrate the decaying impulse analytically; tick rate changes neither its
+            // remaining distance nor its decay curve. Separation has a per-second cap.
+            const decay = Math.exp(-settings.knockbackDecay * dt);
+            const impulseTime = (1 - decay) / settings.knockbackDecay;
+            const correction = settings.separationSpeed * dt;
+            u.x = clamp(
+                u.x + u.vx * impulseTime + clamp(u.sx, -correction, correction),
+                20,
+                settings.width - 20,
+            );
             if (waitingAtTower && (u.x - gate) * dir > 0) u.x = gate;
-            u.y = clamp(u.y + u.vy * dt + clamp(u.sy, -4, 4), 20, settings.height - 20);
+            u.y = clamp(
+                u.y + u.vy * impulseTime + clamp(u.sy, -correction, correction),
+                20,
+                settings.height - 20,
+            );
             u.vx *= decay;
             u.vy *= decay;
             if (Math.abs(u.x - foeBase.x) < 290 && Math.abs(u.y - foeBase.y) < 300)
@@ -1020,6 +1060,7 @@ globalThis.Battle = (() => {
             if (this.winner !== -1 || !(dt > 0)) return;
             this.time += dt;
             this.tick++;
+            this.finishedProjectiles.length = 0;
             for (const [key, floating] of this.damageFx) {
                 if (this.time - floating.last >= 0.88) this.damageFx.delete(key);
             }
@@ -1033,7 +1074,7 @@ globalThis.Battle = (() => {
             }
             for (const u of this.units) this.contact(u, dt);
             this.advanceShots(dt);
-            this.fireDefenses(dt);
+            this.fireDefenses();
             for (const u of this.units) if (u.hp > 0) this.advanceUnit(u, dt);
             let keep = 0;
             for (const u of this.units) if (u.hp > 0) this.units[keep++] = u;

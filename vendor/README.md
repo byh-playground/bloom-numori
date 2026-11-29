@@ -6,7 +6,9 @@
 
 | 공개 API | 사용처 | 소유하는 동작 |
 | --- | --- | --- |
-| `createLoop` | 게임 화면 | 30Hz 고정 시뮬레이션, RAF와 렌더링 보간 시간 |
+| `createLoop` | 게임 화면 | 10TPS 고정 시뮬레이션, 60FPS 계열 RAF, 대기와 따라잡기 |
+| `PresentationRuntime`, `RenderObject` | `presentation.js` | 표시 시계, 필드별 보간, 지연된 생성·제거 수명 |
+| `tickTime` | 전투·매치 | ms 주기의 정수 누적, 공격 나머지 이월, 프로토콜 틱 경계 환산 |
 | `UniformGrid` | 전장 시뮬레이션 | 적 탐색·충돌 후보의 결정적 공간 질의 |
 | `statelessRandom` | 전장 시뮬레이션 | 전투 시드와 개체 ID로부터 재현 가능한 값 산출 |
 | `SeededPRNG` | 채집 경제 | 숫자·연산 기호의 광산별 난수 스트림 |
@@ -18,7 +20,7 @@
 
 ## 코어 번들 재현
 
-기준 소스는 [bloom-gamekit `9dd41e95`](https://github.com/byh-playground/bloom-gamekit/tree/9dd41e95f8064dc6c96f057d66f35ca9e9d690b4)이다. `gamekit-core.js`에는 위 표의 루프·공간·난수·카메라·렌더링 API를 `NumoriGameKit` 전역으로 노출한다. 생성 스크립트가 체크아웃의 Git 객체에서 정확한 커밋을 읽고 그 커밋의 package-lock에 고정된 esbuild 0.28.2로 묶는다. 난수 API는 대응하는 구현 파일에서 가져와 사용하지 않는 코덱 초기화를 제외한다.
+기준 소스는 [bloom-gamekit `3a20ff1a`](https://github.com/byh-playground/bloom-gamekit/tree/3a20ff1a7b087df984525a841c66a4837bfdcf3c)이다. `gamekit-core.js`에는 위 표의 루프·보간·시간·공간·난수·카메라·렌더링 API를 `NumoriGameKit` 전역으로 노출한다. 생성 스크립트가 체크아웃의 Git 객체에서 정확한 커밋을 읽고 그 커밋의 package-lock에 고정된 esbuild 0.28.2로 묶는다. 난수 API는 대응하는 구현 파일에서 가져와 사용하지 않는 코덱 초기화를 제외한다.
 
 해당 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 도구를 설치한 뒤 넘모리 폴더에서 실행한다. 아래의 체크아웃 위치는 자신의 경로로 바꾼다.
 
@@ -26,13 +28,13 @@
 node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 ```
 
-갱신할 때는 스크립트의 `sourceCommit`과 이 문서의 기준 소스를 바꾸고 `--check` 없이 다시 생성한다. 현재 코어 번들의 SHA-256은 `21d34e7263332f98a7888d5d01d396649bb0b53b750c944d1fe4f2add9ffbc8c`이다.
+갱신할 때는 스크립트의 `sourceCommit`과 이 문서의 기준 소스를 바꾸고 `--check` 없이 다시 생성한다. 현재 코어 번들의 SHA-256은 `a73ee8a2d49c6c202af38eef415d490d88c185c4b6e848ad8af809aecc6597ab`이다.
 
-기존 오프라인 사본의 기준 커밋은 `e5287fac368cc88e4ca8284210855f46ce5ca5c3`이다. 새 핀과 대조해 소비한 루프·공간·카메라·난수 구현이 동일함을 확인했다. 이관 검수에서는 시드 1·42·123·8192를 각각 1,800틱 진행하고 전투 통계, 개별 병력의 ID·좌표·체력, 양측 인벤토리·일꾼·목표의 해시를 이전 사본과 비교했다.
+표시 계층은 GameKit의 공개 스키마와 `capture`/`frame` 계약을 사용한다. 경기 규칙과 네트워크 watermark 정책은 넘모리가 소유하며, 공통 모듈에 게임별 분기를 추가하지 않는다.
 
 ## 전송 번들
 
-동일 소스 커밋의 [배포 아티팩트](https://github.com/byh-playground/bloom-gamekit/blob/10b27d8ea7f816586e41973d37d4bd2a01cc8755/transport.js)를 별도 번들로 포함한다. 설치 및 생성 정보는 전송 어댑터와 함께 제공된다.
+전송 번들은 기존 소스 `9dd41e95f8064dc6c96f057d66f35ca9e9d690b4`의 [배포 아티팩트](https://github.com/byh-playground/bloom-gamekit/blob/10b27d8ea7f816586e41973d37d4bd2a01cc8755/transport.js)를 유지한다. 설치 및 생성 정보는 전송 어댑터와 함께 제공된다. 넘모리 0.20의 10TPS 경기 호환 식별자는 게임의 `network.js`와 `match-session.js`가 관리한다.
 
 
 

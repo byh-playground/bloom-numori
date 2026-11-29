@@ -222,16 +222,19 @@ test('host bounds guest backlog and guest catches up using ordered checkpoints',
             p.host.step();
             p.flush();
         }
-        assert.equal(p.host.battle.tick, 120);
+        const leadTicks = NumoriGameKit.tickTime({ tickRate: NumoriMatch.tickRate }).ceilTicks(
+            4000,
+        );
+        assert.equal(p.host.battle.tick, leadTicks);
         assert.equal(p.guest.battle.tick, 0);
-        for (let i = 0; i < 15; i++) {
+        for (let i = 0; i < leadTicks; i++) {
             p.guest.step();
             p.flush();
         }
-        assert.equal(p.guest.battle.tick, 120);
+        assert.equal(p.guest.battle.tick, leadTicks);
         assert.deepEqual(snapshot(p.host), snapshot(p.guest));
-        p.run(30);
-        assert.equal(p.host.battle.tick, 150);
+        p.run(NumoriMatch.tickRate);
+        assert.equal(p.host.battle.tick, leadTicks + NumoriMatch.tickRate);
         assert.deepEqual(p.errors, []);
     } finally {
         p.close();

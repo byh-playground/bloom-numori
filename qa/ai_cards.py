@@ -105,6 +105,7 @@ def trial(browser, origin, view, output, baseline):
 
     def show():
         return page.evaluate("""() => {
+            Numori.advance(0);
             const {world,battle,economy,routeCue}=Numori;
             world.render({battle,economy,routeCue},0);
         }""")
@@ -131,7 +132,8 @@ def trial(browser, origin, view, output, baseline):
     def until(test, ticks):
         ok = page.evaluate("""([test,ticks])=>{
             const check = Function('return ('+test+')')();
-            while (!check() && ticks-- > 0 && Numori.battle.winner === -1) openingFrame();
+            let frames = Math.ceil(ticks * 60 / NumoriMatch.tickRate) + 2;
+            while (!check() && frames-- > 0 && Numori.battle.winner === -1) openingFrame();
             return check();
         }""", [test, ticks])
         assert ok, (test, page.evaluate("Numori.battle.tick"), page.evaluate("Numori.economy.aiWork"))
@@ -141,6 +143,7 @@ def trial(browser, origin, view, output, baseline):
     press('[data-act="start"]')
     page.wait_for_function("!!window.Numori?.world", polling=40)
     page.evaluate("restoreOpeningRaf()")
+    tick_rate = page.evaluate("NumoriMatch.tickRate")
     page.evaluate(OBSERVE)
     page.evaluate(AUDIT)
     until("()=>Numori.battle.tick>=120", 130)
@@ -203,7 +206,7 @@ def trial(browser, origin, view, output, baseline):
 
     until("()=>!!window.firstUnitHit", 160)
     hit = page.evaluate(CLASH_VISIBILITY)
-    seconds = (hit["hit"]["tick"] - 120) / 30
+    seconds = (hit["hit"]["tick"] - 120) / tick_rate
     assert seconds <= 5 and hit["hit"]["sourceScreen"]["visible"] and hit["hit"]["targetScreen"]["visible"], hit
     if baseline:
         page.screenshot(path=output / f"{view}-baseline-contact.png", timeout=20000)

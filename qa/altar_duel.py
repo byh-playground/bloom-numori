@@ -81,8 +81,10 @@ async def order(page, side, route, tree, value):
 async def capture(pages, folder, key, state, leader):
     peers = []
     station, tick = None, None
+    tick_rate = await pages[0].evaluate("NumoriMatch.tickRate")
     for role, page in zip(('host', 'guest'), pages):
         await page.evaluate("""() => {
+            Numori.advance(0);
             const {world,battle,economy,routeCue}=Numori;
             world.render({battle,economy,routeCue},0);
             world.supply();
@@ -121,7 +123,7 @@ async def capture(pages, folder, key, state, leader):
         peers.append(dict(read, screenshot=path.name))
     print(key, tick, station['presence'], station['claimant'],
           ['hidden' if p['hidden'] else (p['label']+' '+p['remaining']).strip() for p in peers], flush=True)
-    return {'key': key, 'tick': tick, 'seconds': tick/30, 'station': station, 'peers': peers}
+    return {'key': key, 'tick': tick, 'seconds': tick/tick_rate, 'station': station, 'peers': peers}
 
 
 async def duel(url, local, folder):
