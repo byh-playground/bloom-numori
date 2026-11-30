@@ -33,7 +33,10 @@ async function layout(viewport, title) {
     const dialog = page.locator('#aiDifficultyDialog');
     const bounds = await dialog.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0, title + ': dialog outside viewport');
-    assert.ok(bounds.x + bounds.width <= viewport.width + 1, title + ': dialog clipped horizontally');
+    assert.ok(
+        bounds.x + bounds.width <= viewport.width + 1,
+        title + ': dialog clipped horizontally',
+    );
     await page.screenshot({ path: captureDir + '/' + title + '-loadout.png' });
     await enter(page);
     assert.equal(await page.locator('#frontRoutes').count(), 0);
@@ -41,8 +44,11 @@ async function layout(viewport, title) {
     await page.locator('.ne-key[data-number="8"]').click();
     await page.locator('.ne-key[data-op="mul"]').click();
     await page.locator('.ne-key[data-number="4"]').click();
-    assert.equal(await page.evaluate(() => globalThis.Numori.routeCue), null,
-        title + ': route highlight persists without touching the launch button');
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.routeCue),
+        null,
+        title + ': route highlight persists without touching the launch button',
+    );
     await page.screenshot({ path: captureDir + '/' + title + '-battle.png' });
     await context.close();
 }
@@ -62,13 +68,18 @@ try {
     await page.evaluate(() => {
         const battle = globalThis.Numori.battle;
         const base = battle.bases[1];
-        battle.damage(base, {
-            id: 999,
-            x: base.x - 5,
-            y: base.y,
-            side: 0,
-            spec: { siegePower: 1 },
-        }, 100000, 0);
+        battle.damage(
+            base,
+            {
+                id: 999,
+                x: base.x - 5,
+                y: base.y,
+                side: 0,
+                spec: { siegePower: 1 },
+            },
+            100000,
+            0,
+        );
     });
     await page.locator('#modal[open] .perk-reward').waitFor({ timeout: 12000 });
     assert.match(await page.locator('.perk-reward').textContent(), /새 퍽 획득/);
@@ -92,7 +103,9 @@ try {
     await layout({ width: 780, height: 360 }, 'landscape-780');
     await layout({ width: 1440, height: 900 }, 'desktop');
     assert.deepEqual(failures, [], 'JavaScript page errors');
-    console.log('PERK_UI_SUCCESS: persistence, solo reward, pre-match equip, responsive layout, no sticky route UI');
+    console.log(
+        'PERK_UI_SUCCESS: persistence, solo reward, pre-match equip, responsive layout, no sticky route UI',
+    );
 } finally {
     await browser.close();
 }

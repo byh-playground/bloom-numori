@@ -7,7 +7,9 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const root = join(__dirname, '..');
 class SeededPRNG {
-    constructor(seed) { this.seed = seed >>> 0 || 1; }
+    constructor(seed) {
+        this.seed = seed >>> 0 || 1;
+    }
     nextUint32() {
         this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0;
         return this.seed;
@@ -15,9 +17,9 @@ class SeededPRNG {
 }
 const Battle = {
     settings: { armyLimit: 1000 },
-    types: Object.fromEntries(['archer', 'shield', 'charger', 'spear', 'thrower'].map(
-        (type) => [type, { name: type }],
-    )),
+    types: Object.fromEntries(
+        ['archer', 'shield', 'charger', 'spear', 'thrower'].map((type) => [type, { name: type }]),
+    ),
     routes: { upper: [], bridge: [], supply: [] },
 };
 const context = vm.createContext({ Battle, NumoriGameKit: { SeededPRNG } });
@@ -35,11 +37,16 @@ const inventory = () => {
 };
 function make(equipped = [], computerOpponent = true) {
     const battle = {
-        bases: [{ x: 360, y: 900 }, { x: 2640, y: 900 }],
+        bases: [
+            { x: 360, y: 900 },
+            { x: 2640, y: 900 },
+        ],
         winner: -1,
         totals: [0, 0],
         waves: [],
-        count(side) { return this.totals[side]; },
+        count(side) {
+            return this.totals[side];
+        },
         spawn(side, type, count, bonus, options) {
             assert.ok(Number.isInteger(count) && count > 0);
             const actual = Math.min(count, 1000 - this.totals[side]);
@@ -117,7 +124,10 @@ test('prepared cloned waves reserve population; release and batch use same rules
     assert.equal(held.prepared, 48);
     assert.equal(m.economy.heldCount(0, 0), 48);
     assert.equal(m.economy.release(0, 0, 'bridge').actual, 48);
-    assert.deepEqual(m.battle.waves.map((wave) => wave.actual), [24, 12, 12]);
+    assert.deepEqual(
+        m.battle.waves.map((wave) => wave.actual),
+        [24, 12, 12],
+    );
     m.side.targets.summon = 32;
     assert.equal(m.economy.hold(0, 'summon', long()).ok, true);
     m.side.targets.summon = 32;
@@ -141,12 +151,19 @@ test('first solo victory guarantees a new perk; bad luck gets a pity reward', ()
     assert.ok(fourth.rewarded, '3 consecutive no-prize wins are not allowed');
     const fake = {
         bag: new Map(),
-        getItem(key) { return this.bag.get(key) ?? null; },
-        setItem(key, value) { this.bag.set(key, value); },
+        getItem(key) {
+            return this.bag.get(key) ?? null;
+        },
+        setItem(key, value) {
+            this.bag.set(key, value);
+        },
     };
     assert.equal(Perks.save(fake, fourth.profile), true);
     assert.deepEqual([...Perks.load(fake).unlocked], [...fourth.profile.unlocked]);
-    assert.equal(Perks.equip(fourth.profile, 'not-real').equipped.length, fourth.profile.equipped.length);
+    assert.equal(
+        Perks.equip(fourth.profile, 'not-real').equipped.length,
+        fourth.profile.equipped.length,
+    );
     fake.setItem(Perks.storageKey, '{bad-json');
     assert.equal(Perks.load(fake).unlocked.length, 0);
 });

@@ -303,9 +303,10 @@
             this.reservations = reservations;
             this.difficulty = difficulty in this.config.ai ? difficulty : 'normal';
             this.computerOpponent = computerOpponent;
-            this.activePerks = computerOpponent && globalThis.NumoriPerks
-                ? NumoriPerks.unique(perks).slice(0, NumoriPerks.maxEquipped)
-                : [];
+            this.activePerks =
+                computerOpponent && globalThis.NumoriPerks
+                    ? NumoriPerks.unique(perks).slice(0, NumoriPerks.maxEquipped)
+                    : [];
             this.routeHistory = [[], []];
             this.ai = this.config.ai[this.difficulty];
             this.time = 0;
@@ -601,7 +602,9 @@
         #deploy(side, wave, route, opening, hpMultiplier, attackMultiplier, equation) {
             const stats = this.sides[side].stats;
             const main = this.battle.spawn(
-                side, wave.unitType, wave.primaryActual,
+                side,
+                wave.unitType,
+                wave.primaryActual,
                 wave.matched || wave.elite || wave.overclock,
                 { opening, route, hpMultiplier, attackMultiplier, equation },
             );
@@ -648,7 +651,10 @@
             const bonus = waveBonus(s, p.unitType, this.time, false);
             Object.assign(p, bonus);
             this.#deploy(
-                side, p, route, opening,
+                side,
+                p,
+                route,
+                opening,
                 bonus.elite ? 1.12 : 1,
                 bonus.elite ? 1.08 : 1,
                 side === 0 && p.matched ? globalThis.MathCore.format(ast) + ' = ' + p.target : null,
@@ -721,15 +727,16 @@
             const others = s.held.reduce((sum, held, i) => sum + (i === slot ? 0 : held.raw), 0);
             const room = Math.max(0, this.config.armyLimit - this.battle.count(side) - others);
             if (room <= 0) return { ok: false, reason: '병력 상한에 도달했어요.' };
-            const eligible = trackRoute &&
+            const eligible =
+                trackRoute &&
                 this.activePerks.includes('flank') &&
                 NumoriPerks.flankReady(this.routeHistory[side], route);
             const extra = eligible ? Math.round(order.baseRaw * 0.5) : 0;
             // A bonus cannot consume slots reserved by this or the other held order.
             const basePrimary = Math.min(room, order.primaryRaw);
             const copyActual = Math.min(Math.max(0, room - basePrimary), order.copyRaw);
-            const primaryActual = basePrimary +
-                Math.min(Math.max(0, room - basePrimary - copyActual), extra);
+            const primaryActual =
+                basePrimary + Math.min(Math.max(0, room - basePrimary - copyActual), extra);
             const raw = order.raw + extra;
             const bonus = waveBonus(s, order.unitType, this.time, true);
             const outcome = {
@@ -748,7 +755,10 @@
             };
             const opening = s.stats.firstProduction === null;
             this.#deploy(
-                side, outcome, route, opening,
+                side,
+                outcome,
+                route,
+                opening,
                 (bonus.elite ? 1.12 : 1) * (bonus.overclock ? 1.06 : 1),
                 (bonus.elite ? 1.08 : 1) * (bonus.overclock ? 1.06 : 1),
                 side === 0 && order.matched ? order.equation : null,

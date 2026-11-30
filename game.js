@@ -7,27 +7,56 @@
         params = new URLSearchParams(location.search);
     const mines = { mineral: '미네랄', gas: '가스' };
     let perkProfile = (() => {
-        try { return NumoriPerks.load(localStorage); } catch { return NumoriPerks.normalize(); }
+        try {
+            return NumoriPerks.load(localStorage);
+        } catch {
+            return NumoriPerks.normalize();
+        }
     })();
     let tutorialRunning = false;
     function persistPerks() {
-        try { NumoriPerks.save(localStorage, perkProfile); } catch { /* Private browsing may disable storage. */ }
+        try {
+            NumoriPerks.save(localStorage, perkProfile);
+        } catch {
+            /* Private browsing may disable storage. */
+        }
     }
     function renderPerks() {
         const equipped = perkProfile.equipped;
         $('#perkSummary').textContent =
-            '퍽 수집 ' + perkProfile.unlocked.length + '/' + NumoriPerks.definitions.length +
-            ' · 장착 ' + equipped.length + '/' + NumoriPerks.maxEquipped;
-        $('#perkChoices').innerHTML = NumoriPerks.definitions.map((perk) => {
-            const owned = perkProfile.unlocked.includes(perk.id);
-            const selected = equipped.includes(perk.id);
-            const disabled = !owned || (!selected && equipped.length >= NumoriPerks.maxEquipped);
-            return '<button type="button" data-perk="' + perk.id +
-                '" aria-pressed="' + selected + '" ' + (disabled ? 'disabled' : '') + '>' +
-                '<strong>' + perk.name + '</strong><span class="perk-state">' +
-                (!owned ? '미획득' : selected ? '장착 중' : '장착') + '</span>' +
-                '<small>' + perk.detail + '</small></button>';
-        }).join('');
+            '퍽 수집 ' +
+            perkProfile.unlocked.length +
+            '/' +
+            NumoriPerks.definitions.length +
+            ' · 장착 ' +
+            equipped.length +
+            '/' +
+            NumoriPerks.maxEquipped;
+        $('#perkChoices').innerHTML = NumoriPerks.definitions
+            .map((perk) => {
+                const owned = perkProfile.unlocked.includes(perk.id);
+                const selected = equipped.includes(perk.id);
+                const disabled =
+                    !owned || (!selected && equipped.length >= NumoriPerks.maxEquipped);
+                return (
+                    '<button type="button" data-perk="' +
+                    perk.id +
+                    '" aria-pressed="' +
+                    selected +
+                    '" ' +
+                    (disabled ? 'disabled' : '') +
+                    '>' +
+                    '<strong>' +
+                    perk.name +
+                    '</strong><span class="perk-state">' +
+                    (!owned ? '미획득' : selected ? '장착 중' : '장착') +
+                    '</span>' +
+                    '<small>' +
+                    perk.detail +
+                    '</small></button>'
+                );
+            })
+            .join('');
     }
     renderPerks();
     const routeNames = { upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' };
@@ -526,7 +555,7 @@
                         selectedRoute = 'bridge';
                         routePreselected = false;
                         routePayable = false;
-                                audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
+                        audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
                         if (followOpening) world.followFirstDeployment();
                         else world.followDeployment(p.route);
                         showLaunchReceipt(p);
@@ -676,7 +705,8 @@
                 ? '<p class="perk-reward">새 퍽 획득! <strong>' +
                   NumoriPerks.definitions.find((perk) => perk.id === drop.rewarded).name +
                   '</strong>' +
-                  (perkProfile.equipped.includes(drop.rewarded) ? ' · 자동 장착' : '') + '</p>'
+                  (perkProfile.equipped.includes(drop.rewarded) ? ' · 자동 장착' : '') +
+                  '</p>'
                 : drop.complete
                   ? '<p class="perk-reward">퍽 5종을 모두 수집했습니다.</p>'
                   : '<p class="perk-reward">이번에는 새 퍽이 나오지 않았습니다.</p>';
@@ -720,7 +750,9 @@
                   : '패배 · 아군 본진 함락',
             '<dl class="result-stats">' +
                 rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
-                '</dl>' + rewardMessage + '<div class="modal-actions">' +
+                '</dl>' +
+                rewardMessage +
+                '<div class="modal-actions">' +
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : button('restart', '재경기')) +

@@ -166,7 +166,7 @@
     background: #fffdf4;
     color: var(--cover-ink);
 }
-#aiDifficultyDialog #difficulty button[data-level="normal"] {
+#aiDifficultyDialog #difficulty button[data-level='normal'] {
     background: #ffbe4e;
 }
 #aiDifficultyDialog #difficulty button:focus-visible {
