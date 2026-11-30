@@ -98,9 +98,7 @@
         receiptUntil = 0;
     let selectedRoute = 'bridge',
         routePreselected = false,
-        aimRoute = null,
-        routePayable = false,
-        dispatched = null;
+        aimRoute = null;
     let meterEnabled = params.get('perf') === '1';
     const frameIntervals = [];
     let meterAt = -Infinity;
@@ -482,8 +480,6 @@
         selectedRoute = 'bridge';
         routePreselected = false;
         aimRoute = null;
-        dispatched = null;
-        routePayable = false;
         $('#titleScreen').hidden = true;
         $('#gameScreen').hidden = false;
         fieldFocus(false);
@@ -491,12 +487,10 @@
         // Prepared orders share one HUD/navigation path, whether released singly or together.
         const finishPrepared = (p, followOpening) => {
             if (p?.ok && match === instance) {
-                dispatched = { route: p.route, time: battle.time };
                 if (economy.sides[localSide].held.length === 0) {
                     selectedRoute = 'bridge';
                     routePreselected = false;
                 }
-                routePayable = false;
                 audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
                 if (followOpening) world.followFirstDeployment();
                 else world.followDeployment(p.route);
@@ -523,7 +517,6 @@
                 editor?.refresh();
             },
             payable(payable) {
-                routePayable = payable;
             },
             targetGoal: () => economy.sides[localSide].targets.summon,
             held: () => economy.sides[localSide].held,
@@ -551,10 +544,8 @@
                     economy.sides[localSide].stats.firstProduction === null && !routePreselected;
                 const finish = (p) => {
                     if (p?.ok && match === instance) {
-                        dispatched = { route: p.route, time: battle.time };
                         selectedRoute = 'bridge';
                         routePreselected = false;
-                        routePayable = false;
                         audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
                         if (followOpening) world.followFirstDeployment();
                         else world.followDeployment(p.route);
