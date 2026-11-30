@@ -183,6 +183,11 @@
                 <button type="button" data-act="closeAi" aria-label="난이도 선택 닫기">×</button>
             </header>
             <p>난이도를 선택하면 경기가 시작됩니다.</p>
+            <details id="perkCollection">
+                <summary id="perkSummary">퍽 수집 0/5 · 장착 0/2</summary>
+                <div id="perkChoices" role="group" aria-label="보유 퍽 장착"></div>
+                <p class="perk-help">AI 대전 승리 시 40% 확률로 새 퍽을 얻습니다. 첫 승리는 확정 보상이며, 3회 연속 보상 없이 끝나지 않습니다. 최대 2개 장착할 수 있습니다.</p>
+            </details>
             <div id="difficulty" role="group" aria-label="AI 난이도">
                 <button type="button" data-level="easy">쉬움</button>
                 <button type="button" data-level="normal">보통</button>
@@ -241,6 +246,7 @@
         <script src="version.js"></script>
         <script src="network.js"></script>
         <script src="math.js"></script>
+        <script src="perks.js"></script>
         <script src="ai-solver.js"></script>
         <script src="battle.js"></script>
         <script src="economy.js"></script>
