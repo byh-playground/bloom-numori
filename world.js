@@ -1715,9 +1715,10 @@
         function frameRoutes(name) {
             cx = W / 2;
             if (name === 'routes') {
-                cx -= attackDirection * 273;
-                cy = 1074;
-                zoom = Math.min(1.22, viewW / 860, Math.max(0.26, (viewH - 86) / (565 * K)));
+                // The opening shot includes the upper flank, bridge and giant altar together.
+                cx -= attackDirection * 235;
+                cy = 900;
+                zoom = Math.min(1.18, viewW / 850, Math.max(0.25, (viewH - 70) / (860 * K)));
             } else if (name === 'route-cue') {
                 cy = 1040;
                 zoom = Math.min(0.98, viewW / 590, Math.max(0.28, (viewH - 92) / (470 * K)));
