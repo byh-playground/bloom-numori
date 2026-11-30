@@ -454,7 +454,8 @@
                 if (p.waves) {
                     showFieldReceipt(
                         routeNames[p.route] + ' · 이동 중',
-                        p.actual + '마리 함께 출격' +
+                        p.actual +
+                            '마리 함께 출격' +
                             (p.overclock ? ' · 오버클럭' : '') +
                             (p.elite ? ' · 정예' : ''),
                         p.route,
@@ -533,7 +534,9 @@
                     economy.sides[localSide].stats.firstProduction === null && !routePreselected;
                 const result = instance.release(slot, route);
                 const finish = (p) => finishPrepared(p, followOpening);
-                return result && typeof result.then === 'function' ? result.then(finish) : finish(result);
+                return result && typeof result.then === 'function'
+                    ? result.then(finish)
+                    : finish(result);
             },
             releaseAll: (route) => {
                 if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
@@ -541,7 +544,9 @@
                     economy.sides[localSide].stats.firstProduction === null && !routePreselected;
                 const result = instance.releaseAll(route);
                 const finish = (p) => finishPrepared(p, followOpening);
-                return result && typeof result.then === 'function' ? result.then(finish) : finish(result);
+                return result && typeof result.then === 'function'
+                    ? result.then(finish)
+                    : finish(result);
             },
             onChange: (ast) => {
                 if (ast) {
@@ -794,12 +799,19 @@
         const heldCount = s.held.reduce((sum, order) => sum + order.raw, 0);
         const cap = Economy.config.armyLimit;
         $('#armyHud').textContent =
-            '병력 ' + (fieldCount + heldCount).toLocaleString('ko-KR') + '/' +
+            '병력 ' +
+            (fieldCount + heldCount).toLocaleString('ko-KR') +
+            '/' +
             cap.toLocaleString('ko-KR') +
             (heldCount ? ' · 대기 ' + heldCount.toLocaleString('ko-KR') : '');
         $('#armyHud').title =
-            '현장 병력 ' + fieldCount + '마리 · 준비한 병력 ' + heldCount +
-            '마리 · 동시 병력 상한 ' + cap + '마리';
+            '현장 병력 ' +
+            fieldCount +
+            '마리 · 준비한 병력 ' +
+            heldCount +
+            '마리 · 동시 병력 상한 ' +
+            cap +
+            '마리';
         if (!$('#laborPanel').hidden) {
             const allocation = economy.allocation(localSide);
             $('#laborState').textContent =
