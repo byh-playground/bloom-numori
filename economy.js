@@ -70,7 +70,7 @@
             spent: {},
             gathered: {},
             deliveries: 0,
-            byRoute: { bridge: 0, supply: 0 },
+            byRoute: { upper: 0, bridge: 0, supply: 0 },
             lastDelivery: null,
             lastSupply: {},
             firstProduction: null,
@@ -748,23 +748,22 @@
         chooseRoute(side) {
             const station = this.battle.station;
             const stats = this.sides[side].stats;
-            if (stats.firstProduction === null)
-                return this.sides[1 - side].stats.firstRoute ?? 'bridge';
-            if (
-                this.battle.threat[side] ||
-                (station.nextSpawn !== null && station.nextSpawn - this.time > 20)
-            )
-                return 'bridge';
-            // Keep the main approach staffed while a column heads towards the neutral giant.
+            if (stats.firstProduction === null) return 'bridge';
+            if (this.battle.threat[side]) return 'bridge';
             const onTheWay = this.battle.units.some(
-                (u) =>
-                    u.side === side &&
-                    u.route === 'supply' &&
-                    !u.giantKind &&
+                (u) => u.side === side && u.route === 'supply' && !u.giantKind &&
                     (side === 0 ? u.waypoint <= 3 : u.waypoint >= 3),
             );
-            if (onTheWay || stats.byRoute.supply >= stats.byRoute.bridge * 0.65) return 'bridge';
-            return 'supply';
+            if (
+                station.giantKind &&
+                !onTheWay &&
+                stats.byRoute.supply < (stats.byRoute.bridge + stats.byRoute.upper) * 0.55
+            ) return 'supply';
+            // AI uses the third lane as a real flanking alternative, not only a player input.
+            if (this.battle.towers[1 - side].upper.hp > 0 &&
+                stats.byRoute.upper < Math.max(24, stats.byRoute.bridge * 0.5)
+            ) return 'upper';
+            return 'bridge';
         }
         decisions(
             side = AI_SIDE,
