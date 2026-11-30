@@ -44,3 +44,8 @@ jobs:
               run: node qa/partial-bank-ux-playwright.mjs http://127.0.0.1:8765/
             - name: Existing full tactical UX regression
               run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: numori-partial-bank-screens
+                  path: qa-out/partial-bank/
