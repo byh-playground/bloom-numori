@@ -32,9 +32,9 @@ async function layout(viewport, title) {
     await open(page);
     const dialog = page.locator('#aiDifficultyDialog');
     const palette = await dialog.evaluate((node) => ({
-        background: getComputedStyle(node).backgroundColor,
-        border: getComputedStyle(node).borderTopColor,
-        color: getComputedStyle(node).color,
+        background: globalThis.getComputedStyle(node).backgroundColor,
+        border: globalThis.getComputedStyle(node).borderTopColor,
+        color: globalThis.getComputedStyle(node).color,
     }));
     assert.equal(
         palette.background,
