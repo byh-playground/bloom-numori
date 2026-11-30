@@ -132,7 +132,7 @@ test('prepared cloned waves reserve population; release and batch use same rules
     assert.equal(m.economy.hold(0, 'summon', long()).ok, true);
     m.side.targets.summon = 32;
     assert.equal(m.economy.hold(0, 'summon', long()).ok, true);
-    const both = m.economy.releaseAll('upper');
+    const both = m.economy.releaseAll(0, 'upper');
     assert.equal(both.ok, true);
     assert.equal(both.actual, 96);
     assert.equal(m.side.held.length, 0);
