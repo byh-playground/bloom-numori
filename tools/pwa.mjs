@@ -25,7 +25,7 @@ const { changed } = await buildPwa({
     name: '넘모리',
     shortName: '넘모리',
     description:
-        '사칙연산으로 목표 수를 맞혀 도형 병력을 소환하고 두 전선에서 싸우는 실시간 전략 게임입니다.',
+        '사칙연산으로 목표 수를 맞혀 도형 병력을 소환하고 세 전선에서 싸우는 실시간 전략 게임입니다.',
     lang: 'ko',
     icon: 'assets/pwa-icon.svg',
     share: 'assets/pwa-share.svg',
