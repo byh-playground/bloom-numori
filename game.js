@@ -22,6 +22,7 @@
             '정확히 맞혀 출격하면 다음 목표가 열려요. 일꾼이 본진에 가져온 숫자와 기호로 새 식을 만들어 보세요.',
         () =>
             '기본 전선은 중앙 다리예요. 거인 전선으로 보내려면 식을 만들기 전에도 그 카드를 눌러 먼저 고를 수 있어요.',
+        () => '완성한 식은 출격 예약으로 2개까지 대기시킬 수 있어요. 슬롯을 눌러 고른 전선에 출격시키고, 정확히 3번 연속 맞혀 다음 부대 정예 보너스를 얻어 보세요.',
     ];
     let match,
         series,
@@ -160,7 +161,7 @@
             .join(' / ');
         openPanel(
             '조작법 · 연산자',
-            '<p>숫자 → 연산자 → 숫자를 눌러 식을 만든 뒤 출격 버튼을 누르세요. 출격하면 등호 1개를 사용해요. ‘식 보관’을 누르면 지금 식을 보관하고 새 식을 시작해요. 보관한 식을 누르면 다시 쓸 수 있어요. 가진 블록으로 목표 숫자를 만들어 보세요. 계산 결과가 1 이상의 자연수이고 목표와 2 이내로 차이 나면 출격할 수 있어요. 차이가 2면 8마리, 1이면 16마리, 정확히 맞추면 24마리예요. 병종은 계산 결과로 정해져요.</p>' +
+            '<p>숫자 → 연산자 → 숫자를 눌러 식을 만든 뒤 출격 버튼을 누르세요. 출격하면 등호 1개를 사용해요. ‘식 보관’은 블록을 임시 예약해 새 식을 만드는 기능이고, ‘출격 예약’은 완성한 병력을 최대 2개까지 대기시키는 기능이에요. 출격 예약 시 등호와 숫자·연산 블록을 먼저 소모하고, 대기 슬롯을 눌러 고른 전선에 출격시켜요. 대기 10초 후 5초마다 병력이 1마리씩 줄어요. 5초 안에 같은 병종의 예약 병력을 연속 출격시키면 오버클럭 보너스를 얻어요. 정확히 2번 연속 맞히면 채집이 잠깐 빨라지고, 3번 연속 맞히면 다음 출격이 정예로 강화돼요. 보관한 식을 누르면 다시 쓸 수 있어요. 가진 블록으로 목표 숫자를 만들어 보세요. 계산 결과가 1 이상의 자연수이고 목표와 2 이내로 차이 나면 출격할 수 있어요. 차이가 2면 8마리, 1이면 16마리, 정확히 맞추면 24마리예요. 병종은 계산 결과로 정해져요.</p>' +
                 '<p>기본 전선은 중앙 다리예요. 식을 만들기 전이나 도중에도 전선 카드를 눌러 이번 출격로를 고를 수 있어요. 출격하면 다음 부대의 경로가 중앙 다리로 돌아와요. 제단에서 30초 동안 병력 우세를 유지하면 거인이 아군에 합류해요. 병력이 같으면 제단 점령이 멈추고 우세한 진영이 바뀌면 새 진영이 다시 30초를 채워야 해요. 확보한 지 28초 뒤 다른 거인이 나타나요.</p><p>' +
                 giants +
                 '</p>' +
@@ -252,7 +253,7 @@
     function showLaunchReceipt(outcome) {
         showFieldReceipt(
             routeNames[outcome.route] + ' · 이동 중',
-            Battle.types[outcome.unitType].name + ' ' + outcome.actual + '마리 출격',
+            Battle.types[outcome.unitType].name + ' ' + outcome.actual + '마리 출격' + (outcome.elite ? ' · 정예' : '') + (outcome.overclock ? ' · 오버클럭' : ''),
             outcome.route,
         );
     }
@@ -439,6 +440,12 @@
                 routePayable = payable;
             },
             targetGoal: () => economy.sides[localSide].targets.summon,
+            held: () => economy.sides[localSide].held,
+            heldCount: (slot) => economy.heldCount(localSide, slot),
+            accuracy: () => economy.sides[localSide].accuracy,
+            eliteReady: () => economy.sides[localSide].eliteReady,
+            boostUntil: () => economy.sides[localSide].boostUntil,
+            matchTime: () => economy.time,
             active,
             unitMatchup: (type) => {
                 const enemy = enemyLead();
@@ -454,8 +461,7 @@
             preview: (ast, res) => economy.preview(localSide, 'summon', ast, res),
             produce: (ast, res, route) => {
                 if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const autoFollowOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
+                const followOpening = economy.sides[localSide].stats.firstProduction === null && !routePreselected;
                 const finish = (p) => {
                     if (p?.ok && match === instance) {
                         dispatched = { route: p.route, time: battle.time };
@@ -463,8 +469,8 @@
                         routePreselected = false;
                         routePayable = false;
                         showRoutes();
-                        audio.play(p.matched ? 'bonus' : 'spawn');
-                        if (autoFollowOpening) world.followFirstDeployment();
+                        audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
+                        if (followOpening) world.followFirstDeployment();
                         else world.followDeployment(p.route);
                         showLaunchReceipt(p);
                         closeHint();
@@ -473,6 +479,40 @@
                     return p;
                 };
                 const p = instance.produce(ast, res, route);
+                return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
+            },
+            hold: (ast, res) => {
+                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                const finish = (p) => {
+                    if (p?.ok && match === instance) {
+                        audio.play('merge');
+                        closeHint();
+                        lastHud = -Infinity;
+                    }
+                    return p;
+                };
+                const p = instance.hold(ast, res);
+                return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
+            },
+            release: (slot, route) => {
+                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                const followOpening = economy.sides[localSide].stats.firstProduction === null && !routePreselected;
+                const finish = (p) => {
+                    if (p?.ok && match === instance) {
+                        dispatched = { route: p.route, time: battle.time };
+                        selectedRoute = 'bridge';
+                        routePreselected = false;
+                        routePayable = false;
+                        showRoutes();
+                        audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
+                        if (followOpening) world.followFirstDeployment();
+                        else world.followDeployment(p.route);
+                        showLaunchReceipt(p);
+                        closeHint();
+                    }
+                    return p;
+                };
+                const p = instance.release(slot, route);
                 return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
             },
             onChange: (ast) => {
@@ -585,6 +625,10 @@
                     .join(' · '),
             ],
             ['정확히 맞힌 목표', st.hits],
+            ['최대 연속 정답', st.comboPeak + '회'],
+            ['출격 예약', st.heldWaves + '회'],
+            ['정예 출격', st.eliteWaves + '회'],
+            ['오버클럭', st.overclockWaves + '회'],
             ['가장 큰 계산 결과', Number(st.maxValue.toPrecision(7))],
             ['한 번에 출격한 최대 병력', st.maxBatch],
             ['상한 초과 제외', st.waste],
