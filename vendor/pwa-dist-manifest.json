@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 2,
+  "modules": [
+    {
+      "file": "interpolation.js",
+      "sha256": "87bf354f857db01fdbf4bf3d88b7b045979f5486e13ee01706c1a98ad267121d"
+    },
+    {
+      "file": "rendering.js",
+      "sha256": "3eb2893b8f149fad89a68b5b9c5df9daa594eaff0b6968b16c5a6e7936662350"
+    },
+    {
+      "file": "vector-assets.js",
+      "sha256": "fe9dd1ad1774d30778a10cb16f4c0a00d7c2a04c328e237e0fb8c1e82e36407e"
+    },
+    {
+      "file": "vector-assets-loader.js",
+      "sha256": "f53c266c4bff3e79c0a6341b8e1c68525507199a920c7d6a97936ebc84ca6da9"
+    },
+    {
+      "file": "input.js",
+      "sha256": "a969755a39702723b35b6a1503e9b2e53a431ea91845017474c979752fdfb51f"
+    },
+    {
+      "file": "deterministic.js",
+      "sha256": "270b8124ce6c4357667592d4c497bce6a64efb1d7886171d76d2803ac91cf4fd"
+    },
+    {
+      "file": "simloop.js",
+      "sha256": "3406ead823b166fa5f2ad8e1e1d8690d893990cc1321872901daa2e9284cea66"
+    },
+    {
+      "file": "work-scheduler.js",
+      "sha256": "d3d3ba0deb261a2a17da2ef6950450d45b28bc4870208037d0833b01ad010a25"
+    },
+    {
+      "file": "behavior.js",
+      "sha256": "94c8e1f7e1e0985d073b06ca342fcb8e4a4638a609a691b578814c801a8cfebb"
+    },
+    {
+      "file": "spatial.js",
+      "sha256": "68107fede69e73a6abe9c3b6ba5f08001251dca4eae1cf8b4e036b059ee9a97a"
+    },
+    {
+      "file": "pathfield.js",
+      "sha256": "82a94a10c565853e8e639549fe49b65df14f79433c26e3977e1424fc96230580"
+    },
+    {
+      "file": "vision.js",
+      "sha256": "38cb77e835e7aad4a2d737a467e082384826a38a9739be5c8c966a4551009aa1"
+    },
+    {
+      "file": "transport.js",
+      "sha256": "883db0ae044214a9cee89adefb454d83afde004a29a3360557950856252c3868"
+    },
+    {
+      "file": "game-server.js",
+      "sha256": "c8835185776af2b52419f4eea8e773c920a57c5e3c3050386033250c2ba3302b"
+    },
+    {
+      "file": "replay.js",
+      "sha256": "c54ba031902516fc7c67aa6a140caea815c8535010ac9e289241db5e5bee9b7d"
+    },
+    {
+      "file": "rollback.js",
+      "sha256": "e99b77927953154bf10e613d3fa12faec89718cf7db7e421ac444df8c3d369c9"
+    },
+    {
+      "file": "camera.js",
+      "sha256": "99c1be43b6a38945028d029a5ecc594f7ff6dfc71075305264930748cafe88b6"
+    },
+    {
+      "file": "presentation-events.js",
+      "sha256": "ec7b4b9f92d72ada76e98e4c64179ac868c36b51012ff49c2ce608dbab4d04eb"
+    },
+    {
+      "file": "hud.js",
+      "sha256": "bff21389e30f4c89b096977a5bf06988e0c6a1a5e58b51fea69779c50def33c2"
+    },
+    {
+      "file": "debug-tools.js",
+      "sha256": "a0856426d7602ae54cbfd98923a26a03cab39009955311b9a168d27f31019373"
+    },
+    {
+      "file": "audio.js",
+      "sha256": "26fc20f2e7536efadb11f43fb03edd68d638781668576eab28da84403f2b12e6"
+    },
+    {
+      "file": "navigation.js",
+      "sha256": "89d5bdaa88775e87891e59ad02f3ba4005f3bec0739a224ea6994eb32cfcc5c6"
+    },
+    {
+      "file": "scenario.js",
+      "sha256": "396e41ccff13b09cf4405985a05ad68a8dce198f1541ce196a58a1e917a4640d"
+    },
+    {
+      "file": "object-pool.js",
+      "sha256": "4291d6d90f23b47024153e2d2db9e1af7f8b78586c8c0ee279621d42dc54f10b"
+    },
+    {
+      "file": "geometry.js",
+      "sha256": "27312d0997f521340ae2a49daee7dc22e4a8c3e5d6563df0b20fb9d6af1484fa"
+    },
+    {
+      "file": "contact-solver.js",
+      "sha256": "33ded82f094647c2fb3fbaf30fea0138c034e3cde9d46bf12b91a4e5b5648bf0"
+    },
+    {
+      "file": "pixel-physics.js",
+      "sha256": "8df724777ae1c492a0b78f1f7bfbb8bd25d8238de605960c13446bd842425fd9"
+    },
+    {
+      "file": "bm.js",
+      "sha256": "00b3ff79285fc1e3568ed2cd32a4b9065bbcf5947586763087e756f722c5440b"
+    },
+    {
+      "file": "bm-mock.js",
+      "sha256": "246c8a2227a4ca736dcc5ba6730898ba3c501d852a29269063e377da36339152"
+    },
+    {
+      "file": "bm-google-ads.js",
+      "sha256": "b9d9a4dfae777f16ccb878ad47980d89ff0bd10ad1e1db34d4b96bb4497201ab"
+    },
+    {
+      "file": "bm-ima.js",
+      "sha256": "6602a5589533b138e69c7812518c46417826c0a303ca4c47ba0b24201ba8eb97"
+    },
+    {
+      "file": "store.js",
+      "sha256": "1616e5482865e35f824f2bd854d3560dafe9b1488d08f17f58bfa1d648244a56"
+    },
+    {
+      "file": "store-mock.js",
+      "sha256": "ddd873e3b75b29dabcc31a677f39ab5d937bdde1bbde6cc1761c59ead275a4c6"
+    },
+    {
+      "file": "save.js",
+      "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
+    },
+    {
+      "file": "metrics.js",
+      "sha256": "6c64b88b29c72cd65eb3137f046174d8932ca39a0082a09645937891093499c0"
+    },
+    {
+      "file": "pwa.js",
+      "sha256": "295b5918d9c6c92d2b973496019bb4c108dd36372ea93af55d1e5eccb4259b97"
+    },
+    {
+      "file": "boot.js",
+      "sha256": "9352ec017b633be6fbdefc0a98b6cdf47f47ac99385b0277da96964215c874d9"
+    },
+    {
+      "file": "i18n.js",
+      "sha256": "e4523ccf348c313bbc9242f03dc376d79bc17940d8349494ddf35866c49bb995"
+    },
+    {
+      "file": "face.js",
+      "sha256": "d7f8330ca99a837f602535ae703a7cdd8c88a3b12862058f1c34d34dd74e78ed"
+    },
+    {
+      "file": "tech-tree.js",
+      "sha256": "6653862be39a3a399522fa43d0ca169a6eb4064f0577260d8bd0a6491d2e8c16"
+    },
+    {
+      "file": "three-kit.js",
+      "sha256": "ba9f09f2c22c31a4425611b71653f157a7408b2caf1c21a24eaf346014f4a2e4"
+    },
+    {
+      "file": "pwa-build.mjs",
+      "sha256": "f4f213c2bec77e4cce2c6fa64434d127b09d382f75b487c9a55750bac1bea80f"
+    },
+    {
+      "file": "boot-build.mjs",
+      "sha256": "3ac2f98697719c5b0e310b3032df72b8db2b5d2d4462e2382f842bf48bdf4c16"
+    },
+    {
+      "file": "debug-scene.mjs",
+      "sha256": "639d8b5f8fef382ce26d0c92485c731baf5b8212a93b4374df8f2b7ef982b90c"
+    }
+  ],
+  "assets": [
+    {
+      "file": "assets/fonts/noto-sans-kr-700-v1.json",
+      "version": "noto-sans-kr-700-v1",
+      "bytes": 514988,
+      "sha256": "d1f0d1b14015d3f417f9552d1f650c8585a71e4d67e13c667a1cca0aca3fc310"
+    }
+  ]
+}

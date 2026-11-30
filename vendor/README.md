@@ -15,6 +15,7 @@
 | `CameraViewport`, `OrthographicProjection` | 전장 표시 | 카메라와 월드·화면 좌표의 변환 |
 | `WebGLDevice`, `VectorContext`, `TextureAtlasArray` | 전장 렌더러 | WebGL 2 프레임, 버퍼·아틀라스, 인스턴스 드로우 및 장치 복구 |
 | `createNostrRoom` | 1대1 방 | 4자리 채널의 피어 발견과 WebRTC 앱 채널 |
+| `registerPwa`, `buildPwa` | `pwa.js`, `tools/pwa.mjs` | 설치 프롬프트 연동, 매니페스트·아이콘·공유 이미지·서비스 워커 생성 |
 
 수식 검증, 자원 차감, 소환, 병종 상성은 넘모리 도메인에 둔다. 공용 기능의 선택 기준은 [BLOOM Reference AI-021](https://github.com/byh-playground/bloom-reference/blob/main/rules/ai-development.md#module-first)에 따른다.
 
@@ -36,6 +37,9 @@ node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 
 전송 번들은 기존 소스 `9dd41e95f8064dc6c96f057d66f35ca9e9d690b4`의 [배포 아티팩트](https://github.com/byh-playground/bloom-gamekit/blob/10b27d8ea7f816586e41973d37d4bd2a01cc8755/transport.js)를 유지한다. 설치 및 생성 정보는 전송 어댑터와 함께 제공된다. 넘모리 0.20의 10TPS 경기 호환 식별자는 게임의 `network.js`와 `match-session.js`가 관리한다.
 
+## PWA
+
+[GameKit 0.67.3 배포 커밋 `3538dc46`](https://github.com/byh-playground/bloom-gamekit/tree/3538dc46a909c4d785464423041b72c9b797246c)의 `pwa.js`, `pwa-build.mjs`, `manifest.json`의 원본 바이트를 각각 `pwa.js`, `pwa-build.mjs`, `pwa-dist-manifest.json`에 보관한다. 생성기는 고정된 매니페스트 SHA-256과 두 번들의 SHA-256을 확인한 후 실행한다.
 
 
 ## 전장 GPU 배치

@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STYLESHEET_URL = re.compile(
     r"""\burl\(\s*(?:"([^"]+)"|'([^']+)'|([^\s)]+))\s*\)""", re.IGNORECASE
 )
+LINK_RELATIONS = {"stylesheet", "icon", "preload", "modulepreload", "manifest", "apple-touch-icon"}
 
 
 class RuntimeReferences(HTMLParser):
@@ -28,7 +29,7 @@ class RuntimeReferences(HTMLParser):
             self.urls.append(attributes["src"])
         if tag == "link" and attributes.get("href"):
             relation = (attributes.get("rel") or "").split()
-            if {"stylesheet", "icon", "preload", "modulepreload"}.intersection(relation):
+            if LINK_RELATIONS.intersection(relation):
                 self.urls.append(attributes["href"])
 
 
@@ -50,7 +51,8 @@ def runtime_files():
     html = RuntimeReferences()
     html.feed(entry.read_text(encoding="utf-8"))
     files = {entry}
-    pending = [(entry, url) for url in html.urls]
+    # These PWA files are referenced by JavaScript or an absolute share URL.
+    pending = [(entry, url) for url in (*html.urls, "sw.js", "vendor/pwa.js", "pwa/share.png")]
     while pending:
         origin, url = pending.pop()
         source = local_source(origin, url)
@@ -63,6 +65,9 @@ def runtime_files():
                 (source, next(value for value in match.groups() if value is not None))
                 for match in STYLESHEET_URL.finditer(stylesheet)
             )
+        if source.suffix.lower() == ".webmanifest":
+            manifest = json.loads(source.read_text(encoding="utf-8"))
+            pending.extend((source, icon["src"]) for icon in manifest["icons"])
     return files
 
 
