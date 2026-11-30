@@ -29,6 +29,54 @@ async function equation(page, a, op, b) {
     await page.locator('.ne-key[data-number="' + b + '"]').click();
 }
 
+async function flick(page, selector, route, type, screenshot = null) {
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box, 'missing deployment control: ' + selector);
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const dx = route === 'upper' ? -85 : route === 'supply' ? 85 : 0;
+    if (type === 'touch') {
+        const session = await page.context().newCDPSession(page);
+        await session.send('Input.dispatchTouchEvent', {
+            type: 'touchStart', touchPoints: [{ x, y, id: 0 }],
+        });
+        if (dx) await session.send('Input.dispatchTouchEvent', {
+            type: 'touchMove', touchPoints: [{ x: x + dx, y, id: 0 }],
+        });
+        if (dx) {
+            assert.equal(await page.locator('.ne-flick-cue:not([hidden]) .selected').getAttribute('data-flick'), route);
+            assert.equal(await page.evaluate(() => globalThis.Numori.routeCue?.route), route);
+        }
+        if (screenshot) await page.screenshot({ path: screenshots + '/' + screenshot + '.png' });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await session.detach();
+    } else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        if (dx) {
+            await page.mouse.move(x + dx, y, { steps: 3 });
+            assert.equal(await page.locator('.ne-flick-cue:not([hidden]) .selected').getAttribute('data-flick'), route);
+            assert.equal(await page.evaluate(() => globalThis.Numori.routeCue?.route), route);
+        }
+        if (screenshot) await page.screenshot({ path: screenshots + '/' + screenshot + '.png' });
+        await page.mouse.up();
+    }
+}
+async function expectWave(page, route, n = 24) {
+    await page.waitForFunction(({ route, n }) => {
+        const troops = globalThis.Numori?.battle?.units.filter((u) => u.side === 0 && !u.giantKind) ?? [];
+        return troops.length === n && troops.every((u) => u.route === route);
+    }, { route, n });
+    const data = await page.evaluate(() => ({
+        byRoute: globalThis.Numori.economy.sides[0].stats.byRoute,
+        troopCount: globalThis.Numori.battle.units.filter((u) => u.side === 0).length,
+        routes: Object.keys(globalThis.Battle.routes),
+        towers: globalThis.Numori.battle.towers[0],
+    }));
+    assert.equal(data.byRoute[route], n);
+    assert.deepEqual(data.routes, ['upper', 'bridge', 'supply']);
+    assert.equal(Object.keys(data.towers).length, 3);
+    return data;
+}
 async function prepareTwo(page) {
     await equation(page, '8', 'mul', '4');
     assert.match(await page.locator('.ne-result').textContent(), /32/);
@@ -113,36 +161,25 @@ async function view(page, label, type) {
     assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
-    await page.locator('#frontRoutes [data-route="supply"]').click();
-    await page.locator('[data-action="release-all"]').click();
+    assert.equal(await page.locator('#frontRoutes [data-front]').count(), 3);
+    await flick(page, '[data-action="release-all"]', 'supply', type, label + '-flick');
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() =>
         globalThis.document.querySelector('#armyHud')?.textContent.includes('48/1,000'),
     );
-    assert.equal(
-        await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'),
-        'true',
-    );
+    await expectWave(page, 'supply', 48);
     await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
 
-    // On a new same-seed match, releasing one held wave must preserve the route
-    // until the last held wave has gone.
+    // A prepared wave shares the same flick selection; no separate route card.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await startFromTitle(page);
     await prepareTwo(page);
-    await page.locator('#frontRoutes [data-route="supply"]').click();
-    await page.locator('[data-action="release-0"]').click();
+    await flick(page, '[data-action="release-0"]', 'upper', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
-    assert.equal(
-        await page.locator('#frontRoutes [data-route="supply"]').getAttribute('aria-pressed'),
-        'true',
-    );
-    await page.locator('[data-action="release-0"]').click();
+    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.byRoute.upper === 24);
+    await flick(page, '[data-action="release-0"]', 'bridge', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    assert.equal(
-        await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'),
-        'true',
-    );
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byRoute.bridge), 24);
 
     assert.deepEqual(errors, [], 'page errors in ' + label);
     results.push({
@@ -161,6 +198,15 @@ async function startFromTitle(page) {
     });
 }
 
+async function threeRoutes(page, type) {
+    for (const route of ['upper', 'bridge', 'supply']) {
+        await start(page);
+        await equation(page, '8', 'mul', '4');
+        await flick(page, '[data-action="produce"]', route, type);
+        const result = await expectWave(page, route);
+        results.push({ route, type, count: result.troopCount, clickedOnce: true });
+    }
+}
 async function regular(page) {
     await start(page);
     await equation(page, '8', 'mul', '4');
@@ -194,6 +240,8 @@ try {
     });
     await view(await small.newPage(), 'mobile-320', 'touch');
     await regular(await desktop.newPage());
+    await threeRoutes(await desktop.newPage(), 'mouse');
+    await threeRoutes(await mobile.newPage(), 'touch');
     for (const result of results) console.log('UX_RESULT ' + JSON.stringify(result));
 } finally {
     await browser.close();
