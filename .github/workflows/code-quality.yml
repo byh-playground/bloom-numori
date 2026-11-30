@@ -21,11 +21,6 @@ jobs:
                   cache: npm
             - name: Install pinned dev tools
               run: npm ci --ignore-scripts --no-audit --no-fund
-            - name: Temporary Prettier snapshot for feature branch
-              run: |
-                  node_modules/.bin/prettier --write economy.js editor.js game.js match-session.js qa/tactical-hold.test.cjs
-                  node -e 'const fs=require("node:fs"); for(const f of ["economy.js","editor.js","game.js","match-session.js","qa/tactical-hold.test.cjs"]) console.log("__FMT_FILE__|"+f+"|"+JSON.stringify(fs.readFileSync(f,"utf8")))'
-                  node --test qa/tactical-hold.test.cjs
             - name: Check changed source
               env:
                   BASE_SHA: ${{ github.event.pull_request.base.sha }}
