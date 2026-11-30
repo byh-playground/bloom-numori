@@ -1,0 +1,139 @@
+/* Repeatable browser review for Numori's main math/hold/tactical actions.
+   Start a local server first; e.g. python3 -m http.server 8765 --bind 127.0.0.1
+   Run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/ */
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
+const screenshots = process.env.NUMORI_UX_CAPTURES ?? 'qa-out/tactical-ux';
+await mkdir(screenshots, { recursive: true });
+const browser = await chromium.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
+});
+const results = [];
+
+async function start(page) {
+    await page.goto(new URL('?seed=19', origin).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-act="start"]').click();
+    await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
+        timeout: 30000,
+    });
+    assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '32');
+}
+
+async function equation(page, a, op, b) {
+    await page.locator('.ne-key[data-number="' + a + '"]').click();
+    await page.locator('.ne-key[data-op="' + op + '"]').click();
+    await page.locator('.ne-key[data-number="' + b + '"]').click();
+}
+
+async function prepareTwo(page) {
+    await equation(page, '8', 'mul', '4');
+    assert.match(await page.locator('.ne-result').textContent(), /32/);
+    const hold = page.locator('.ne-hold');
+    assert.equal((await hold.textContent())?.trim(), '병력 준비');
+    await hold.click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 1);
+    assert.match(await page.locator('#armyHud').textContent(), /대기 24/);
+    assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
+    await equation(page, '2', 'mul', '8');
+    await page.locator('.ne-hold').click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 2);
+    assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
+    assert.match(await page.locator('#armyHud').textContent(), /대기 48/);
+    assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
+}
+
+async function view(page, label, type) {
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page);
+    const initialY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
+    await prepareTwo(page);
+    const preparedY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
+    assert.ok(Math.abs(initialY - preparedY) <= 2, 'keypad moved while preparing troops');
+    const metrics = await page.evaluate(() => {
+        const rect = (selector) => {
+            const box = document.querySelector(selector)?.getBoundingClientRect();
+            return box && { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+        };
+        return {
+            width: innerWidth,
+            hold: rect('.ne-hold'),
+            firstSlot: rect('.ne-queue-button'),
+            keypad: rect('.ne-key[data-number="8"]'),
+        };
+    });
+    assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
+    assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
+    await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
+    await page.locator('#frontRoutes [data-route="supply"]').click();
+    await page.locator('[data-action="release-all"]').click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 0);
+    assert.match(await page.locator('#armyHud').textContent(), /48\/1,000/);
+    assert.equal(await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'), 'true');
+    await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
+
+    // On a new same-seed match, releasing one held wave must preserve the route
+    // until the last held wave has gone.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await startFromTitle(page);
+    await prepareTwo(page);
+    await page.locator('#frontRoutes [data-route="supply"]').click();
+    await page.locator('[data-action="release-0"]').click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 1);
+    assert.equal(await page.locator('#frontRoutes [data-route="supply"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('[data-action="release-0"]').click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 0);
+    assert.equal(await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'), 'true');
+
+    assert.deepEqual(errors, [], 'page errors in ' + label);
+    results.push({ viewport: label, device: type, keypadDelta: preparedY - initialY, ...metrics, errors: errors.length });
+}
+
+async function startFromTitle(page) {
+    await page.locator('[data-act="start"]').click();
+    await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
+        timeout: 30000,
+    });
+}
+
+async function regular(page) {
+    await start(page);
+    await equation(page, '8', 'mul', '4');
+    assert.ok(await page.locator('[data-action="produce"]').isEnabled());
+    await page.locator('[data-action="produce"]').click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 0);
+    assert.match(await page.locator('#armyHud').textContent(), /24\/1,000/);
+    results.push({ baseline: 'ordinary production', clicks: 4 });
+}
+
+try {
+    const desktop = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        serviceWorkers: 'block',
+    });
+    await view(await desktop.newPage(), 'pc', 'mouse');
+    const mobile = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+    });
+    await view(await mobile.newPage(), 'mobile-390', 'touch');
+    const small = await browser.newContext({
+        viewport: { width: 320, height: 700 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+    });
+    await view(await small.newPage(), 'mobile-320', 'touch');
+    await regular(await desktop.newPage());
+    for (const result of results) console.log('UX_RESULT ' + JSON.stringify(result));
+} finally {
+    await browser.close();
+}
