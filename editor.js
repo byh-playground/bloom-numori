@@ -89,7 +89,7 @@
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators"></div></div>
       </div>
       <div class="ne-deploy"><div class="ne-preview"></div><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span><div class="ne-notice" role="status"></div></div></div>
-      <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-actions"></div></div>`;
+      <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯"><button type="button" data-action="hold" class="ne-hold">출격 예약</button><div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
         const write = (selector, html) => {
             if (cache.get(selector) === html) return;
@@ -179,10 +179,16 @@
             return `${routeName(outcome.route)} · ${unitName(outcome)} ${decimalText(outcome.actual)}마리 출격${bonus}`;
         }
         async function action(name) {
-            if (name === 'produce') {
+            if (name === 'produce' || name === 'hold' || name.startsWith('release-')) {
                 const route = dispatchRoute();
-                if (!state.root) return;
-                let outcome = options.produce(state.root, otherCosts(), route);
+                const releasing = name.startsWith('release-');
+                if (!releasing && !state.root) return;
+                const fn = releasing
+                    ? () => options.release(Number(name.slice(8)), route)
+                    : name === 'hold'
+                      ? () => options.hold(state.root, otherCosts())
+                      : () => options.produce(state.root, otherCosts(), route);
+                let outcome = fn();
                 if (outcome && typeof outcome.then === 'function') {
                     awaitingHost = true;
                     element.setAttribute('aria-busy', 'true');
@@ -201,10 +207,14 @@
                     hint(outcome?.reason || outcome?.error || '지금은 출격할 수 없어요.');
                     return;
                 }
-                const bank = state.stored.slice();
-                state = { ...fresh(), stored: bank };
-                history = [];
-                notice = summonReceipt(outcome);
+                if (!releasing) {
+                    const bank = state.stored.slice();
+                    state = { ...fresh(), stored: bank };
+                    history = [];
+                }
+                notice = name === 'hold'
+                    ? '출격 예약 완료 · ' + (outcome.slot + 1) + '번 슬롯 · ' + outcome.prepared + '마리'
+                    : summonReceipt(outcome) + (outcome.elite ? ' · 정예!' : '') + (outcome.overclock ? ' · 오버클럭!' : '');
             } else if (name === 'undo') {
                 if (!history.length) return;
                 state = history.pop();
@@ -262,6 +272,10 @@
             const target = preview ? preview.target : options.targetGoal?.();
             const delta = complete && Number.isFinite(target) ? target - result.value : 0;
             const valid = !!preview?.ok;
+            const held = options.held?.() ?? [];
+            const accuracy = options.accuracy?.() ?? 0;
+            const eliteReady = options.eliteReady?.() ?? false;
+            const boostSeconds = Math.max(0, (options.boostUntil?.() ?? 0) - (options.matchTime?.() ?? 0));
             const base = globalThis.Economy?.config?.baseBatch ?? 8;
             const multiplier =
                 options.troopMultiplier?.() ?? globalThis.Economy?.config?.troopMultiplier ?? 3;
@@ -365,7 +379,7 @@
                 })
                 .join('');
             write('.ne-shelf', shelf ? '<span class="ne-bank-label">보관한 식</span>' + shelf : '');
-            find('.ne-foot').hidden = !(prompt || shelf || find('.ne-actions').childElementCount);
+            find('.ne-foot').hidden = !(prompt || shelf || held.length || valid || find('.ne-actions').childElementCount);
             function updateKeys(selector, keys, isOp) {
                 const attr = isOp ? 'op' : 'number';
                 write(
@@ -429,13 +443,27 @@
             } else {
                 launch.removeAttribute('aria-label');
             }
+            const heldButtons = held.map((order, i) => {
+                const count = options.heldCount?.(i) ?? order.raw;
+                const age = Math.max(0, (options.matchTime?.() ?? 0) - order.bornMs / 1000);
+                const note = age > 10 ? ' · 감소 중' : '';
+                const label = `${i + 1}번 ${unitName(order)} ${count}마리${note}`;
+                return `<button type="button" data-action="release-${i}" class="ne-queue-button" title="${escapeHtml(order.equation)} · 지금 선택한 전선으로 출격" aria-label="${escapeHtml(label)} 지금 출격">${escapeHtml(label)}</button>`;
+            });
+            write('.ne-queue', heldButtons.join(''));
+            const holdButton = find('[data-action="hold"]');
+            holdButton.disabled = !valid || held.length >= Economy.holdSlots || awaitingHost || options.active?.() === false;
+            holdButton.textContent = held.length >= Economy.holdSlots ? '대기 슬롯 가득' : '출격 예약';
+            for (const button of find('.ne-queue').children) button.disabled = awaitingHost || options.active?.() === false;
+            find('.ne-hold-actions').hidden = !held.length && !valid;
+            const comboMessage = eliteReady ? '다음 출격 정예 준비!' : accuracy ? `연속 정답 ${accuracy}/3${boostSeconds > 0 ? ' · 채집 가속 ' + Math.ceil(boostSeconds) + '초' : ''}` : '';
             const message =
                 notice ||
                 (complete && !valid
                     ? preview?.reason || preview?.error
                     : state.root && incompleteAt === null && !complete
                       ? result.error
-                      : '');
+                      : comboMessage);
             write('.ne-notice', escapeHtml(message));
         }
         function clicked(event) {
