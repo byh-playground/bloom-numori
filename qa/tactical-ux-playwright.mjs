@@ -37,14 +37,18 @@ async function prepareTwo(page) {
     await hold.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 1);
-    await page.waitForFunction(() => globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'));
+    await page.waitForFunction(() =>
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'),
+    );
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
     await equation(page, '2', 'mul', '8');
     await page.locator('.ne-hold').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 2);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
-    await page.waitForFunction(() => globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 48'));
+    await page.waitForFunction(() =>
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 48'),
+    );
     assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
 }
 
@@ -57,7 +61,10 @@ async function view(page, label, type) {
     await prepareTwo(page);
     const preparedY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
     const preparedBrandHeight = (await page.locator('.gamehead .brand').boundingBox())?.height;
-    assert.ok(preparedBrandHeight <= initialBrandHeight + 1, 'header brand wrapped after preparing troops');
+    assert.ok(
+        preparedBrandHeight <= initialBrandHeight + 1,
+        'header brand wrapped after preparing troops',
+    );
     assert.ok(Math.abs(initialY - preparedY) <= 2, 'keypad moved while preparing troops');
     const metrics = await page.evaluate(() => {
         const rect = (selector) => {
@@ -70,11 +77,18 @@ async function view(page, label, type) {
             firstSlot: rect('.ne-queue-button'),
             keypad: rect('.ne-key[data-number="8"]'),
             resultLabel: (() => {
-                const node = globalThis.document.querySelector('.ne-result-cell > span:first-child');
+                const node = globalThis.document.querySelector(
+                    '.ne-result-cell > span:first-child',
+                );
                 const range = globalThis.document.createRange();
                 range.selectNodeContents(node);
                 const bounds = range.getBoundingClientRect();
-                return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom };
+                return {
+                    left: bounds.left,
+                    right: bounds.right,
+                    top: bounds.top,
+                    bottom: bounds.bottom,
+                };
             })(),
             combo: rect('.ne-combo'),
         };
@@ -83,11 +97,16 @@ async function view(page, label, type) {
         metrics.resultLabel.right > metrics.combo.left + 1 &&
         metrics.resultLabel.bottom > metrics.combo.top + 1 &&
         metrics.resultLabel.top < metrics.combo.bottom - 1;
-    console.log('UX_LAYOUT ' + label + ' ' + JSON.stringify({
-        resultLabel: metrics.resultLabel,
-        combo: metrics.combo,
-        collision,
-    }));
+    console.log(
+        'UX_LAYOUT ' +
+            label +
+            ' ' +
+            JSON.stringify({
+                resultLabel: metrics.resultLabel,
+                combo: metrics.combo,
+                collision,
+            }),
+    );
     assert.equal(collision, false, 'combo indicator overlaps result label');
     assert.ok(metrics.combo.left - metrics.resultLabel.right >= 3, 'combo label gap is under 3px');
     assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
@@ -97,7 +116,9 @@ async function view(page, label, type) {
     await page.locator('#frontRoutes [data-route="supply"]').click();
     await page.locator('[data-action="release-all"]').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    await page.waitForFunction(() => globalThis.document.querySelector('#armyHud')?.textContent.includes('48/1,000'));
+    await page.waitForFunction(() =>
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('48/1,000'),
+    );
     assert.equal(
         await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'),
         'true',
