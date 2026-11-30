@@ -21,28 +21,6 @@ jobs:
                   cache: npm
             - name: Install pinned dev tools
               run: npm ci --ignore-scripts --no-audit --no-fund
-            - name: One-time three-lane gesture inspection and format capture
-              run: |
-                  node_modules/.bin/prettier --write battle.js economy.js match-session.js editor.js game.js world.js editor.css shell.css index.html qa/tactical-ux-playwright.mjs README.md bloom-game.json manifest.webmanifest tools/pwa.mjs
-                  node -e 'const fs=require("node:fs");for(const f of ["battle.js","economy.js","match-session.js","editor.js","game.js","world.js","editor.css","shell.css","index.html","qa/tactical-ux-playwright.mjs","README.md","bloom-game.json","manifest.webmanifest","tools/pwa.mjs"])console.log("__FMT_FILE__|"+f+"|"+JSON.stringify(fs.readFileSync(f,"utf8")))'
-                  node --test qa/tactical-hold.test.cjs
-                  sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
-                  npx playwright install chromium
-                  python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/numori-three-lane.log 2>&1 &
-                  sleep 2
-                  node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
-                  python3 -m py_compile qa/multiplayer.py qa/altar_duel.py qa/two_fronts.py qa/defense.py qa/play.py
-                  python3 -m pip install --quiet --user playwright==1.63.0
-                  NUMORI_QA_BROWSER="$(find "$HOME/.cache/ms-playwright" -path '*/chrome-linux64/chrome' -type f | head -1)" timeout 300 python3 qa/multiplayer.py index.html --local
-
-            - name: Capture three-lane visual review
-              if: always()
-              uses: actions/upload-artifact@v4
-              with:
-                  name: three-lane-ux-review
-                  path: qa-out/tactical-ux/*.png
-                  retention-days: 7
-                  if-no-files-found: warn
             - name: Check changed source
               env:
                   BASE_SHA: ${{ github.event.pull_request.base.sha }}
