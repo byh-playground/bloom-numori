@@ -208,6 +208,24 @@ async function threeRoutes(page, type) {
         results.push({ route, type, count: result.troopCount, clickedOnce: true });
     }
 }
+async function verticalDragCancels(page) {
+    await start(page);
+    await equation(page, '8', 'mul', '4');
+    const button = await page.locator('[data-action="produce"]').boundingBox();
+    const x = button.x + button.width / 2, y = button.y + button.height / 2;
+    const before = await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory['=']);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 90, { steps: 4 });
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory['=']), before);
+    assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
+    assert.equal((await page.locator('.ne-result').textContent())?.trim(), '32');
+    await flick(page, '[data-action="produce"]', 'bridge', 'mouse');
+    await expectWave(page, 'bridge');
+    results.push({ verticalCancel: true, noResourceSpend: true });
+}
+
 async function regular(page) {
     await start(page);
     await equation(page, '8', 'mul', '4');
@@ -241,6 +259,7 @@ try {
     });
     await view(await small.newPage(), 'mobile-320', 'touch');
     await regular(await desktop.newPage());
+    await verticalDragCancels(await desktop.newPage());
     await threeRoutes(await desktop.newPage(), 'mouse');
     await threeRoutes(await mobile.newPage(), 'touch');
     for (const result of results) console.log('UX_RESULT ' + JSON.stringify(result));
