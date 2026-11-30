@@ -43,6 +43,28 @@
         }
         return null;
     }
+    // Completed expressions stay on the workbench. A bare number key edits
+    // the rightmost number rather than silently shelving the entire expression.
+    function lastNumberPath(node, path = '') {
+        if (node?.type === 'num') return path;
+        if (node?.type !== 'op') return null;
+        for (let i = node.args.length - 1; i >= 0; i--) {
+            const found = lastNumberPath(node.args[i], branch(path, i));
+            if (found !== null) return found;
+        }
+        return null;
+    }
+    // Drop unfinished trailing operators when explicitly shelving an expression.
+    // The shelf never contains a dangling hole or a lone number.
+    function completedForBank(node) {
+        if (node?.type === 'num') return node;
+        if (node?.type !== 'op' || !Array.isArray(node.args)) return null;
+        const left = completedForBank(node.args[0]);
+        const right = completedForBank(node.args[1]);
+        if (!left) return right;
+        if (!right) return left;
+        return { ...node, args: [left, right] };
+    }
     function sumCosts(nodes) {
         const used = {};
         for (const node of nodes) {
@@ -80,7 +102,7 @@
         <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="계산 중인 식을 부분식으로 보관하고 새 식을 만들어요." aria-label="부분식 보관, 현재 식의 블록을 예약하고 새 식 시작">부분식 보관</button><button type="button" data-action="undo" title="마지막 식 편집을 실행 취소해요.">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" title="마지막 식 편집을 실행 취소해요.">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button></div></div>
         <div class="ne-sheet">
           <div class="ne-expression"></div>
         </div>
@@ -126,16 +148,13 @@
             );
         }
         function putNumber(key) {
-            const path = rootPath();
-            const node = M.num(key);
-            const bank = path === null && state.root ? [...state.stored, state.root] : state.stored;
-            const updated = path === null ? node : replace(state.root, path, node);
-            if (!canPay([updated, ...bank])) {
+            const path = rootPath() ?? lastNumberPath(state.root) ?? '';
+            const updated = replace(state.root, path, M.num(key));
+            if (!canPay([updated, ...state.stored])) {
                 hint('사용할 수 있는 숫자 블록이 부족해요.');
                 return;
             }
             snapshot();
-            state.stored = bank;
             state.root = updated;
             state.selected = nextHole(updated);
             render();
@@ -156,18 +175,20 @@
             render();
         }
         function takeStored(i) {
-            const path = rootPath();
+            const path = rootPath() ?? lastNumberPath(state.root) ?? '';
             const selected = state.stored[i];
             if (!selected) return;
-            snapshot();
             const bank = state.stored.slice();
             bank.splice(i, 1);
-            if (path === null) {
-                if (state.root) bank.push(state.root);
-                state.root = selected;
-            } else setNode(path, selected);
+            const updated = replace(state.root, path, selected);
+            if (!canPay([updated, ...bank])) {
+                hint('사용할 수 있는 블록이 부족해요.');
+                return;
+            }
+            snapshot();
+            state.root = updated;
             state.stored = bank;
-            state.selected = nextHole(state.root);
+            state.selected = nextHole(updated);
             render();
         }
         function unitName(preview) {
@@ -251,9 +272,10 @@
                 state = history.pop();
                 notice = '';
             } else if (name === 'new') {
-                if (!state.root) return;
+                const saved = completedForBank(state.root);
+                if (!saved || saved.type !== 'op' || !M.evaluate(saved).ok) return;
                 snapshot();
-                state = { ...fresh(), stored: [...state.stored, state.root] };
+                state = { ...fresh(), stored: [...state.stored, saved] };
             } else if (name === 'clear') {
                 snapshot();
                 state = fresh();
@@ -407,7 +429,9 @@
             }
             write('.ne-rule', rule);
             find('.ne-score').classList.toggle('is-qualified', qualified);
-            find('[data-action="new"]').disabled = !state.root;
+            const bankCandidate = completedForBank(state.root);
+            find('[data-action="new"]').disabled =
+                !bankCandidate || bankCandidate.type !== 'op' || !M.evaluate(bankCandidate).ok;
             find('[data-action="undo"]').disabled = !history.length;
             find('[data-action="clear"]').disabled = !state.root && !state.stored.length;
             write(
@@ -433,11 +457,13 @@
             );
             const shelf = state.stored
                 .map((n, i) => {
-                    const r = M.evaluate(n);
-                    return `<button type="button" class="ne-bank" data-stored="${i}" title="${escapeHtml(M.format(n))}">${escapeHtml(r.ok ? resultText(r) : '□')}</button>`;
+                    const formula = M.format(n);
+                    const outcome = M.evaluate(n);
+                    const value = outcome.ok ? resultText(outcome) : '□';
+                    return `<button type="button" class="ne-bank" data-stored="${i}" title="${escapeHtml(formula + ' = ' + value + ' · 눌러서 삽입')}" aria-label="${escapeHtml('보관식 ' + formula + ', 결과 ' + value + ', 현재 식에 삽입')}"><span class="ne-bank-formula">${escapeHtml(formula)}</span><small class="ne-bank-value">= ${escapeHtml(value)}</small></button>`;
                 })
                 .join('');
-            write('.ne-shelf', shelf ? '<span class="ne-bank-label">보관한 식</span>' + shelf : '');
+            write('.ne-shelf', shelf ? '<span class="ne-bank-label">보관식</span>' + shelf : '');
             find('.ne-foot').hidden = !(
                 prompt ||
                 shelf ||

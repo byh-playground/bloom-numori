@@ -1237,3 +1237,68 @@
     background: #446e9b;
     color: #fff;
 }
+
+/* Explicitly stored expressions are reusable, finger-sized formula cards.
+   Do not grow the portrait desk: its existing shelf row is 44px tall. */
+.ne-shelf {
+    gap: 6px;
+    padding-top: 0;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 4px;
+}
+.numori-editor .ne-shelf .ne-bank {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    min-width: 92px;
+    max-width: 160px;
+    min-height: 44px;
+    padding: 5px 10px;
+    border: 1px solid #789b70;
+    border-radius: 8px;
+    background: #dbeacf;
+    color: #27472c;
+    text-align: left;
+    touch-action: manipulation;
+}
+.ne-bank-formula {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.ne-bank-value {
+    display: block;
+    color: #476c48;
+    font-size: 11px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+    .ne-shelf .ne-bank-label {
+        display: none;
+    }
+    .numori-editor .ne-shelf .ne-bank {
+        min-width: 88px;
+        height: 44px;
+        min-height: 44px;
+        padding: 4px 9px;
+    }
+}
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .numori-editor .ne-shelf .ne-bank {
+        min-width: 80px;
+        min-height: 34px;
+        padding: 2px 8px;
+    }
+    .ne-shelf .ne-bank-value {
+        display: none;
+    }
+}
