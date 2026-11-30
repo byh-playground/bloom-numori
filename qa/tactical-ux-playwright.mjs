@@ -277,7 +277,7 @@ async function automaticParentheses(page) {
     assert.equal((await page.locator('.ne-result').textContent())?.trim(), '10');
     await operator('mul').click();
     const grouping = await page.locator('.ne-expression').textContent();
-    assert.equal(grouping?.replace(/\\s/g, ''), '(5+5)×□');
+    assert.equal(grouping?.replace(/\s/g, ''), '(5+5)×□');
     assert.equal(await page.locator('.ne-bank').count(), 0, 'should not need partial storage');
     assert.equal(await page.locator('.ne-hole').count(), 1);
     await numeral('9').click();
