@@ -36,13 +36,15 @@ async function prepareTwo(page) {
     assert.equal((await hold.textContent())?.trim(), '병력 준비');
     await hold.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
-    assert.match(await page.locator('#armyHud').textContent(), /대기 24/);
+    assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 1);
+    await page.waitForFunction(() => globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'));
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
     await equation(page, '2', 'mul', '8');
     await page.locator('.ne-hold').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 2);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
-    assert.match(await page.locator('#armyHud').textContent(), /대기 48/);
+    assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
+    await page.waitForFunction(() => globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 48'));
     assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
 }
 
@@ -56,23 +58,24 @@ async function view(page, label, type) {
     assert.ok(Math.abs(initialY - preparedY) <= 2, 'keypad moved while preparing troops');
     const metrics = await page.evaluate(() => {
         const rect = (selector) => {
-            const box = document.querySelector(selector)?.getBoundingClientRect();
+            const box = globalThis.document.querySelector(selector)?.getBoundingClientRect();
             return box && { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
         };
         return {
-            width: innerWidth,
+            width: globalThis.innerWidth,
             hold: rect('.ne-hold'),
             firstSlot: rect('.ne-queue-button'),
             keypad: rect('.ne-key[data-number="8"]'),
         };
     });
     assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
+    assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
     await page.locator('#frontRoutes [data-route="supply"]').click();
     await page.locator('[data-action="release-all"]').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    assert.match(await page.locator('#armyHud').textContent(), /48\/1,000/);
+    await page.waitForFunction(() => globalThis.document.querySelector('#armyHud')?.textContent.includes('48/1,000'));
     assert.equal(
         await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'),
         'true',
