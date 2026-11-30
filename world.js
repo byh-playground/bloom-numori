@@ -1236,7 +1236,6 @@
         }
         const ground = terrainLayer.getContext('2d', { alpha: false });
         let terrainDirty = true;
-        const formationCells = new Map();
         const combatFx = globalThis.NumoriCombatFx?.create(localSide);
         const projectileArt = getProjectileArt();
         const towersArt = turretArt(),
@@ -2705,6 +2704,9 @@
         // Roughly a quarter of the presentation attack meter remains when windup ends.
         const recoveryMeter = 0.25;
         const rigStats = { direct: 0, lod: 0 };
+        // Only optional effects switch off at large populations, with hysteresis
+        // to prevent visible effect flicker as casualties fluctuate near a cutoff.
+        let crowdEffects = false;
         function drawAnimated(u, type, facing, x, y, scale, time, near) {
             const worker = type === 'worker',
                 moving = worker ? u.phase === 'out' || u.phase === 'back' : u.moving;
@@ -2975,36 +2977,16 @@
                     if (visible(obj.x, obj.y)) drawables.push({ kind: 'worker', obj });
                 }
             const soldiers = b?.units ?? [];
-            const dense = soldiers.length > 450;
-            if (dense) {
-                // Preserve every simulated agent. A screen-space cell draws its frontmost
-                // soldier for each faction where individual silhouettes overlap.
-                const spacing =
-                    Math.max(18, Math.min(46, Math.sqrt(soldiers.length) * 0.68)) /
-                    Math.min(1.6, zoom);
-                formationCells.clear();
-                for (const obj of soldiers) {
-                    if (!visible(obj.x, obj.y)) continue;
-                    if (obj.giantKind) {
-                        drawables.push({ kind: 'unit', obj });
-                        continue;
-                    }
-                    const key =
-                        (Math.floor(obj.x / spacing) * 4096 + Math.floor((obj.y * K) / spacing)) *
-                            2 +
-                        obj.side;
-                    const cell = formationCells.get(key);
-                    if (!cell) formationCells.set(key, { kind: 'unit', obj, count: 1 });
-                    else {
-                        cell.count++;
-                        if (cell.obj.y < obj.y) cell.obj = obj;
-                    }
-                }
-                for (const cell of formationCells.values()) drawables.push(cell);
-            } else
-                for (const obj of soldiers)
-                    if (visible(obj.x, obj.y)) drawables.push({ kind: 'unit', obj });
-            const articulateAll = !dense && drawables.length <= 105;
+            // Draw every visible living soldier, even when sprites overlap.
+            // The old 450-unit formationCells path silently dropped most soldiers
+            // and abruptly changed the picture as armies crossed that threshold.
+            // Baked LOD poses and instanced GPU quads already handle large armies.
+            for (const obj of soldiers)
+                if (visible(obj.x, obj.y)) drawables.push({ kind: 'unit', obj });
+            if (soldiers.length >= 540) crowdEffects = true;
+            else if (soldiers.length <= 380) crowdEffects = false;
+            const dense = crowdEffects;
+            const articulateAll = drawables.length <= 105;
             rigStats.direct = rigStats.lod = 0;
             for (const launch of launches) if (launch) drawLaunchRings(launch);
             drawables.sort((i, j) => i.obj.y - j.obj.y);
