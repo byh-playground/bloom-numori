@@ -487,10 +487,11 @@
         };
         editor = NumoriEditor.mount($('#editor'), {
             inventory: () => economy.sides[localSide].inventory,
-            selectedRoute: () => selectedRoute,
+            selectedRoute: () => aimRoute ?? selectedRoute,
             routeName: (route) => routeNames[route],
             onAim(route) {
                 aimRoute = route;
+                editor?.refresh();
             },
             payable(payable) {
                 routePayable = payable;
