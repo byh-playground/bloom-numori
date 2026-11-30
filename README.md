@@ -10,6 +10,23 @@
 
 GitHub Actions가 `main`의 브라우저 원본을 Pages에 게시한다. BLOOM PLAYGROUND 메타데이터는 `bloom-game.json`에 있다. Nightly 태그는 `main` 푸시마다 발행된다. 검증한 커밋을 Stable로 승격할 때는 Actions의 태그 발행 워크플로에서 커밋 SHA, 제품 버전, 검증 승인을 입력한다.
 
+### 앱 설치와 오프라인 플레이
+
+브라우저에서 설치가 가능해지면 제목 화면에 **앱 설치**가 표시된다. iPhone Safari에서는 공유 메뉴에서 **홈 화면에 추가**를 선택할 수 있다.
+
+오프라인에서 **AI 대전**을 시작하려면 온라인 상태에서 넘모리를 한 번 열고, 다시 방문하거나 새로고침해 제목 화면을 불러온다. 서비스 워커가 제어하는 상태에서 모두 내려받은 파일은 이후 네트워크 연결이 끊겨도 열린다. 온라인에서 게임을 다시 열면 서비스 워커를 거치는 요청은 서버에서 재확인한다.
+
+`assets/pwa-icon.svg`와 `assets/pwa-share.svg`를 수정하면 아래 명령으로 매니페스트, 아이콘, 공유 이미지, 서비스 워커와 `index.html`의 PWA 태그를 다시 만든다. 생성 파일을 원본과 함께 커밋하면 Pages가 그대로 게시한다. `--check`는 생성물이 최신인지 확인한다.
+
+```sh
+npm ci
+npx playwright install chromium
+node tools/pwa.mjs
+node tools/pwa.mjs --check
+```
+
+이미 설치한 Chromium을 사용하려면 `NUMORI_PWA_CHROMIUM`에 실행 파일의 절대 경로를 지정한다. PNG의 바이트 비교는 같은 Chromium 빌드에서 수행한다.
+
 ## 경기 구조
 
 - 기본 전선은 중앙 다리다. 경기 시작부터 전선 카드를 눌러 이번 부대를 보낼 곳을 고를 수 있다. 식 입력과 모두 지우기 중에도 선택이 유지되며, 출격을 마치면 다음 부대의 경로가 중앙 다리로 돌아온다.

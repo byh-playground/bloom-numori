@@ -148,6 +148,12 @@ p {
         850 20px/1 system-ui,
         sans-serif;
 }
+.title-tools .pwa-install {
+    width: auto;
+    border-radius: 8px;
+    padding-inline: 10px;
+    font-size: 13px;
+}
 .title-stack {
     align-self: center;
     justify-self: start;

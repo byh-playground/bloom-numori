@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parent
 STYLESHEET = re.compile(r'<link rel="stylesheet" href="([^"]+)"\s*/?>')
 SCRIPT = re.compile(r'<script src="([^"]+)"></script>')
 IMAGE = re.compile(r"""(["'])(assets/[^"']+\.webp)\1""")
+PWA_HEAD = re.compile(r"(?m)^ +<!-- bloom-pwa:start -->.*?<!-- bloom-pwa:end -->\n", re.DOTALL)
+PWA_SCRIPT = re.compile(r'^ +<script type="module" src="pwa\.js"></script>\n', re.MULTILINE)
 
 
 def source(name):
@@ -21,6 +23,8 @@ def pack():
         return quote + "data:image/webp;base64," + payload + quote
 
     body = source("index.html")
+    body = PWA_HEAD.sub("", body)
+    body = PWA_SCRIPT.sub("", body)
     body = STYLESHEET.sub(lambda match: "<style>\n" + source(match[1]) + "</style>", body)
     body = IMAGE.sub(embed_image, body)
     body = SCRIPT.sub(lambda match: "<script>\n" + source(match[1]) + "</script>", body)

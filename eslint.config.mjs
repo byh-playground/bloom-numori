@@ -30,6 +30,7 @@ export default [
     {
         ignores: [
             'vendor/**',
+            'sw.js',
             'rig-data.js',
             'numori-beta.html',
             'qa/**/*.{html,htm}',
@@ -51,6 +52,10 @@ export default [
     {
         files: ['*.js', '**/*.{html,htm}'],
         languageOptions: { sourceType: 'script' },
+    },
+    {
+        files: ['pwa.js'],
+        languageOptions: { sourceType: 'module' },
     },
     {
         files: ['**/*.{html,htm}'],

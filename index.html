@@ -3,7 +3,31 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+        <!-- bloom-pwa:start -->
+        <link rel="manifest" href="manifest.webmanifest" />
         <meta name="theme-color" content="#173b30" />
+        <meta
+            name="description"
+            content="사칙연산으로 목표 수를 맞혀 도형 병력을 소환하고 두 전선에서 싸우는 실시간 전략 게임입니다."
+        />
+        <link rel="icon" type="image/png" sizes="192x192" href="pwa/icon-192.png" />
+        <link rel="apple-touch-icon" href="pwa/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-title" content="넘모리" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://byh-playground.github.io/bloom-numori/" />
+        <meta property="og:title" content="넘모리" />
+        <meta
+            property="og:description"
+            content="사칙연산으로 목표 수를 맞혀 도형 병력을 소환하고 두 전선에서 싸우는 실시간 전략 게임입니다."
+        />
+        <meta
+            property="og:image"
+            content="https://byh-playground.github.io/bloom-numori/pwa/share.png"
+        />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <!-- bloom-pwa:end -->
         <title>BLOOM · 넘모리</title>
         <link rel="stylesheet" href="shell.css" />
         <link rel="stylesheet" href="world.css" />
@@ -18,6 +42,9 @@
                     ><i class="studio-mark" aria-hidden="true"></i>BLOOM</span
                 >
                 <div class="title-tools">
+                    <button type="button" id="installGame" class="pwa-install" hidden>
+                        앱 설치
+                    </button>
                     <button
                         type="button"
                         data-act="audio"
@@ -232,5 +259,6 @@
         <script src="audio.js"></script>
         <script src="lobby.js"></script>
         <script src="game.js"></script>
+        <script type="module" src="pwa.js"></script>
     </body>
 </html>
