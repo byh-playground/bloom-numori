@@ -213,12 +213,12 @@ async function verticalDragCancels(page) {
     await equation(page, '8', 'mul', '4');
     const button = await page.locator('[data-action="produce"]').boundingBox();
     const x = button.x + button.width / 2, y = button.y + button.height / 2;
-    const before = await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory['=']);
+    const before = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y - 90, { steps: 4 });
     await page.mouse.up();
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory['=']), before);
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0), before);
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
     assert.equal((await page.locator('.ne-result').textContent())?.trim(), '32');
     await flick(page, '[data-action="produce"]', 'bridge', 'mouse');
