@@ -2,6 +2,8 @@ name: Auto-parentheses UI regression (temporary)
 on:
     push:
         branches: [qa/auto-parentheses-typing]
+    pull_request:
+        branches: [main]
 permissions:
     contents: read
 jobs:
