@@ -73,13 +73,9 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
         ast = page.evaluate("() => Numori.economy.summonHint(0,{})")
         if not ast or not page.evaluate("() => Numori.economy.sides[0].inventory['=']>0"):
             return None
-        if baseline and lane=='supply':
-            press('[data-route="supply"]')
         type_tree(press,ast)
         assert page.locator(".ne-unit-count").inner_text().strip().startswith('24')
-        if not baseline:
-            choose_route(page, press, lane)
-        press('[data-action="produce"]')
+        choose_route(page, press, lane)
         return ast
 
     press('[data-level="normal"]')
@@ -95,7 +91,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
     assert hq==([14000]*2 if baseline else [1400]*2),hq
     if not baseline:
         towers = page.evaluate("Numori.battle.towers.map(side=>Object.keys(side).sort())")
-        assert towers==[['bridge','supply']]*2,towers
+        assert towers==[['bridge','supply','upper']]*2,towers
     if weak:
         x,y=page.evaluate("""weak => {
             const {battle:b,economy:e}=Numori;
@@ -203,7 +199,7 @@ def main():
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--baseline',action='store_true')
     parser.add_argument('--views',nargs='+',choices=SCREENS,default=['portrait','landscape','desktop'])
-    parser.add_argument('--routes',nargs='+',choices=['bridge','supply'],default=['bridge','supply'])
+    parser.add_argument('--routes',nargs='+',choices=['upper','bridge','supply'],default=['bridge','supply','upper'])
     parser.add_argument('--weak',nargs='+',choices=['bridge','supply','base'])
     args=parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)

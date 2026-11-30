@@ -1175,3 +1175,60 @@
 .ne-combo-short {
     display: inline;
 }
+
+/* Pointer-only navigation: the button itself remains a single regular click. */
+.numori-editor .ne-produce,
+.numori-editor .ne-queue-button,
+.numori-editor .ne-hold[data-action='release-all'] {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.ne-flick-cue {
+    position: fixed;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid #779985;
+    border-radius: 10px;
+    background: #f8fcf1;
+    color: #264834;
+    box-shadow: 0 5px 22px #112d2740;
+    pointer-events: none;
+    font:
+        750 12px/1.15 system-ui,
+        sans-serif;
+}
+.ne-flick-cue[hidden] {
+    display: none;
+}
+.ne-flick-cue span {
+    display: grid;
+    place-items: center;
+    padding: 8px 3px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+.ne-flick-cue [data-flick='upper'] {
+    color: #355e89;
+}
+.ne-flick-cue [data-flick='supply'] {
+    color: #815522;
+}
+.ne-flick-cue span.selected {
+    background: #22634d;
+    color: #fff;
+    border-color: #194734;
+}
+.ne-pair .ne-dispatch-cell.ready[data-destination='upper'] {
+    background: #e5eff9;
+    color: #355e89;
+    border-color: #446e9b;
+}
+.numori-editor .ne-produce[data-destination='upper']:not(:disabled) {
+    background: #446e9b;
+    color: #fff;
+}

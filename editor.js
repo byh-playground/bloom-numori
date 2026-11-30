@@ -66,7 +66,8 @@
         let lastPayable = null;
         const cache = new Map();
         const M = globalThis.MathCore;
-        const dispatchHelp = '출격 시 등호 1개 소모 (단축키: Enter)';
+        const dispatchHelp =
+            '짧게 누르면 중앙 출격 · 왼쪽으로 밀면 상단 · 오른쪽으로 밀면 하단 (Enter: 중앙)';
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
@@ -101,7 +102,9 @@
         const otherCosts = () => sumCosts(state.stored);
         const dispatchRoute = () => options.selectedRoute?.() ?? 'bridge';
         const routeName = (route) =>
-            options.routeName?.(route) ?? (route === 'supply' ? '거인 전선' : '중앙 다리');
+            options.routeName?.(route) ??
+            { upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' }[route] ??
+            '중앙 다리';
         const snapshot = () => {
             history.push({ ...state, stored: state.stored.slice() });
             if (history.length > 80) history.shift();
@@ -178,14 +181,14 @@
                 : '';
             return `${routeName(outcome.route)} · ${unitName(outcome)} ${decimalText(outcome.actual)}마리 출격${bonus}`;
         }
-        async function action(name) {
+        async function action(name, directRoute = null) {
             if (
                 name === 'produce' ||
                 name === 'hold' ||
                 name === 'release-all' ||
                 name.startsWith('release-')
             ) {
-                const route = dispatchRoute();
+                const route = directRoute ?? dispatchRoute();
                 const allReleasing = name === 'release-all';
                 const releasing = name.startsWith('release-');
                 if (!releasing && !allReleasing && !state.root) return;
@@ -480,7 +483,7 @@
             const launch = find('[data-action="produce"]');
             launch.disabled = !valid || awaitingHost || options.active?.() === false;
             launch.dataset.destination = valid ? route : '';
-            write('.ne-produce-arrow', route === 'supply' ? '↓' : '↑');
+            write('.ne-produce-arrow', route === 'supply' ? '→' : route === 'upper' ? '←' : '↑');
             write(
                 '.ne-produce-label',
                 valid
@@ -494,7 +497,7 @@
                 awaitingHost
                     ? '출격 확인 중'
                     : valid
-                      ? `${decimalText(actual)}마리 · 등호 1개 사용`
+                      ? `${decimalText(actual)}마리 · ←상단 / 하단→`
                       : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
@@ -543,8 +546,113 @@
                       : '');
             write('.ne-notice', escapeHtml(message));
         }
+        // One pointer gesture owns one action. A synthesized click after release
+        // is ignored so a swipe can never deploy twice.
+        const flickThresholdPx = 30;
+        let gesture = null;
+        let suppressedPointerClick = null;
+        const flickCue = document.createElement('div');
+        flickCue.className = 'ne-flick-cue';
+        flickCue.hidden = true;
+        flickCue.setAttribute('aria-hidden', 'true');
+        flickCue.innerHTML =
+            '<span data-flick="upper">← 상단</span>' +
+            '<span data-flick="bridge">중앙</span>' +
+            '<span data-flick="supply">하단 →</span>';
+        document.body.append(flickCue);
+        function routeFromFlick(dx) {
+            return dx <= -flickThresholdPx ? 'upper' : dx >= flickThresholdPx ? 'supply' : 'bridge';
+        }
+        function routeCue(route, visible) {
+            flickCue.hidden = !visible;
+            if (visible) {
+                for (const child of flickCue.children)
+                    child.classList.toggle('selected', child.dataset.flick === route);
+            }
+            options.onAim?.(visible ? route : null);
+        }
+        function pointerStarted(event) {
+            if (gesture || awaitingHost || options.active?.() === false) return;
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            const button = event.target.closest('button[data-action]');
+            if (!button || button.disabled || !element.contains(button)) return;
+            const command = button.dataset.action;
+            if (
+                command !== 'produce' &&
+                command !== 'release-all' &&
+                !command.startsWith('release-')
+            )
+                return;
+            gesture = {
+                id: event.pointerId,
+                button,
+                command,
+                x: event.clientX,
+                y: event.clientY,
+                route: 'bridge',
+                moved: false,
+            };
+            const rect = button.getBoundingClientRect();
+            const width = Math.min(254, Math.max(180, window.innerWidth - 16));
+            flickCue.style.width = width + 'px';
+            const desk = element.getBoundingClientRect();
+            flickCue.style.left =
+                Math.max(
+                    8,
+                    Math.min(
+                        window.innerWidth - width - 8,
+                        Math.max(
+                            desk.left + 4,
+                            Math.min(
+                                desk.right - width - 4,
+                                rect.left + rect.width / 2 - width / 2,
+                            ),
+                        ),
+                    ),
+                ) + 'px';
+            flickCue.style.top = Math.max(8, rect.top - 51) + 'px';
+            button.setPointerCapture(event.pointerId);
+            event.preventDefault();
+        }
+        function pointerMoved(event) {
+            if (!gesture || gesture.id !== event.pointerId) return;
+            const dx = event.clientX - gesture.x;
+            const dy = event.clientY - gesture.y;
+            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
+            const route = routeFromFlick(dx);
+            if (gesture.moved && (route !== gesture.route || flickCue.hidden)) {
+                gesture.route = route;
+                routeCue(route, true);
+            }
+        }
+        function pointerFinished(event, cancelled = false) {
+            if (!gesture || gesture.id !== event.pointerId) return;
+            const current = gesture;
+            gesture = null;
+            const dx = event.clientX - current.x;
+            const dy = event.clientY - current.y;
+            const accidentalVerticalDrag = Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.5;
+            const route = routeFromFlick(dx);
+            routeCue(route, false);
+            suppressedPointerClick = current.button;
+            if (!cancelled && !accidentalVerticalDrag && !destroyed && !awaitingHost)
+                void action(current.command, route);
+            event.preventDefault();
+        }
+        function pointerCancelled(event) {
+            pointerFinished(event, true);
+        }
+        element.addEventListener('pointerdown', pointerStarted);
+        element.addEventListener('pointermove', pointerMoved);
+        element.addEventListener('pointerup', pointerFinished);
+        element.addEventListener('pointercancel', pointerCancelled);
         function clicked(event) {
             const b = event.target.closest('button');
+            if (b && b === suppressedPointerClick && event.detail !== 0) {
+                suppressedPointerClick = null;
+                return;
+            }
+            suppressedPointerClick = null;
             if (
                 awaitingHost ||
                 !b ||
@@ -599,6 +707,11 @@
                 destroyed = true;
                 element.removeAttribute('aria-busy');
                 element.removeEventListener('click', clicked);
+                element.removeEventListener('pointerdown', pointerStarted);
+                element.removeEventListener('pointermove', pointerMoved);
+                element.removeEventListener('pointerup', pointerFinished);
+                element.removeEventListener('pointercancel', pointerCancelled);
+                flickCue.remove();
                 element.replaceChildren();
                 element.classList.remove('numori-editor');
             },

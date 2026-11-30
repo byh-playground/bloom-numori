@@ -48,6 +48,15 @@ globalThis.Battle = (() => {
     const mortar = { interval: 5, radius: 38, arcHeight: 72, minFlight: 0.48, flightSpeed: 380 };
     // Both the map painter and movement use the same west-to-east road centers.
     const routes = {
+        upper: [
+            { x: 360, y: 900 },
+            { x: 475, y: 900 },
+            { x: 960, y: 580 },
+            { x: 1500, y: 580 },
+            { x: 2040, y: 580 },
+            { x: 2525, y: 900 },
+            { x: 2640, y: 900 },
+        ],
         bridge: [
             { x: 360, y: 900 },
             { x: 1500, y: 900 },
@@ -241,11 +250,30 @@ globalThis.Battle = (() => {
                 structure(this.tickTime, 'base', -1 - side, x, 900, side),
             );
             const towerX = 875;
-            const [, fork, bend] = routes.supply;
-            const towerY = fork.y + ((bend.y - fork.y) * (towerX - fork.x)) / (bend.x - fork.x);
+            const routeTowerY = (route) => {
+                const [, fork, bend] = routes[route];
+                return fork.y + ((bend.y - fork.y) * (towerX - fork.x)) / (bend.x - fork.x);
+            };
             this.towers = [towerX, settings.width - towerX].map((x, side) => ({
+                upper: structure(
+                    this.tickTime,
+                    'tower',
+                    -7 - side,
+                    x,
+                    routeTowerY('upper'),
+                    side,
+                    'upper',
+                ),
                 bridge: structure(this.tickTime, 'tower', -3 - 2 * side, x, 900, side, 'bridge'),
-                supply: structure(this.tickTime, 'tower', -4 - 2 * side, x, towerY, side, 'supply'),
+                supply: structure(
+                    this.tickTime,
+                    'tower',
+                    -4 - 2 * side,
+                    x,
+                    routeTowerY('supply'),
+                    side,
+                    'supply',
+                ),
             }));
             this.defenders = [...this.bases, ...this.towers.flatMap(Object.values)];
             this.station = {
@@ -422,7 +450,7 @@ globalThis.Battle = (() => {
                 sin = Math.sin(angle);
             let launchX = base.x + facing * 115,
                 launchY = base.y;
-            let waypoint = route === 'supply' ? (side === 0 ? 2 : 4) : 1;
+            let waypoint = route === 'bridge' ? 1 : side === 0 ? 2 : 4;
             if (opening) {
                 // A late first deployment defends from its own side of the approaching front.
                 const halfDepth = (spacing * ((rows - 1) * cos + (cols - 1) * Math.abs(sin))) / 2;
@@ -436,9 +464,9 @@ globalThis.Battle = (() => {
                     20 + halfDepth,
                     settings.width - 20 - halfDepth,
                 );
-                if (route === 'supply') {
-                    const fork = routes.supply[waypoint - facing],
-                        bend = routes.supply[waypoint];
+                if (route !== 'bridge') {
+                    const fork = routes[route][waypoint - facing],
+                        bend = routes[route][waypoint];
                     const progress = (launchX - fork.x) / (bend.x - fork.x);
                     launchY = fork.y + (bend.y - fork.y) * clamp(progress, 0, 1);
                     if (progress > 1) waypoint += facing;

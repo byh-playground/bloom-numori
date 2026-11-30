@@ -6,7 +6,7 @@
         modal = $('#modal'),
         params = new URLSearchParams(location.search);
     const mines = { mineral: '미네랄', gas: '가스' };
-    const routeNames = { bridge: '중앙 다리', supply: '거인 전선' };
+    const routeNames = { upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' };
     const lessons = [
         () =>
             `이번 목표는 ${economy.sides[localSide].targets.summon}이에요. 숫자 광석을 하나 눌러 식을 시작하세요.`,
@@ -21,7 +21,7 @@
         () =>
             '정확히 맞혀 출격하면 다음 목표가 열려요. 일꾼이 본진에 가져온 숫자와 기호로 새 식을 만들어 보세요.',
         () =>
-            '기본 전선은 중앙 다리예요. 거인 전선으로 보내려면 식을 만들기 전에도 그 카드를 눌러 먼저 고를 수 있어요.',
+            '출격 버튼을 짧게 누르면 중앙 다리예요. 왼쪽으로 밀면 상단 우회로, 오른쪽으로 밀면 하단 거인 전선으로 출격해요.',
         () =>
             '완성한 식은 병력 준비로 2개까지 저장하고, 함께 출격하거나 개별 출격할 수 있어요. 정확히 3번 연속 맞히면 다음 부대에 정예 보너스가 붙어요.',
     ];
@@ -45,6 +45,7 @@
         receiptUntil = 0;
     let selectedRoute = 'bridge',
         routePreselected = false,
+        aimRoute = null,
         routePayable = false,
         dispatched = null;
     let meterEnabled = params.get('perf') === '1';
@@ -163,7 +164,7 @@
         openPanel(
             '조작법 · 연산자',
             '<p>숫자 → 연산자 → 숫자를 눌러 식을 만든 뒤 출격 버튼을 누르세요. 출격하면 등호 1개를 사용해요. ‘부분식 보관’은 블록을 임시 예약해 새 식을 만드는 기능이고, ‘병력 준비’는 블록과 등호를 먼저 사용해 병력을 최대 2부대까지 대기시키는 기능이에요. 대기 중 병력 수는 줄지 않아요. 한 부대씩 누르거나 ‘함께 출격’을 누르면 선택한 전선으로 보낼 수 있고, 같은 병종을 연속 출격하면 오버클럭 보너스가 자동으로 붙어요. 정확히 2번 연속 맞히면 채집이 잠깐 빨라지고, 3번 연속 맞히면 다음 출격이 정예로 강화돼요. 보관한 식을 누르면 다시 쓸 수 있어요. 가진 블록으로 목표 숫자를 만들어 보세요. 계산 결과가 1 이상의 자연수이고 목표와 2 이내로 차이 나면 출격할 수 있어요. 차이가 2면 8마리, 1이면 16마리, 정확히 맞추면 24마리예요. 병종은 계산 결과로 정해져요.</p>' +
-                '<p>기본 전선은 중앙 다리예요. 식을 만들기 전이나 도중에도 전선 카드를 눌러 이번 출격로를 고를 수 있어요. 출격하면 다음 부대의 경로가 중앙 다리로 돌아와요. 제단에서 30초 동안 병력 우세를 유지하면 거인이 아군에 합류해요. 병력이 같으면 제단 점령이 멈추고 우세한 진영이 바뀌면 새 진영이 다시 30초를 채워야 해요. 확보한 지 28초 뒤 다른 거인이 나타나요.</p><p>' +
+                '<p>출격 버튼을 짧게 누르면 중앙 다리, 왼쪽으로 밀면 상단 우회로, 오른쪽으로 밀면 하단 거인 전선에 출격시켜요. 준비한 병력과 함께 출격에도 같은 조작이 적용돼요. 전선 카드는 현재 타워와 제단 상황만 보여 줘요. 제단에서 30초 동안 병력 우세를 유지하면 거인이 아군에 합류해요. 병력이 같으면 제단 점령이 멈추고 우세한 진영이 바뀌면 새 진영이 다시 30초를 채워야 해요. 확보한 지 28초 뒤 다른 거인이 나타나요.</p><p>' +
                 giants +
                 '</p>' +
                 '<p>전선마다 방어 타워가 하나씩 있어요. 한 전선의 타워를 부수면 그 길로 적 본진까지 갈 수 있어요. 타워와 본진은 사거리 안의 적에게 0.2초마다 쏴요. 다섯 번째 탄은 곡사로 날아가 착탄 지점 주변의 적을 함께 때려요.</p>' +
@@ -432,6 +433,7 @@
         lastSound = {};
         selectedRoute = 'bridge';
         routePreselected = false;
+        aimRoute = null;
         dispatched = null;
         routePayable = false;
         $('#titleScreen').hidden = true;
@@ -469,6 +471,10 @@
             inventory: () => economy.sides[localSide].inventory,
             selectedRoute: () => selectedRoute,
             routeName: (route) => routeNames[route],
+            onAim(route) {
+                aimRoute = route;
+                showRoutes();
+            },
             payable(payable) {
                 routePayable = payable;
             },
@@ -693,29 +699,11 @@
     }
     function currentRouteCue() {
         if (!battle) return null;
-        if (routePreselected || routePayable) return { route: selectedRoute, state: 'selected' };
+        if (aimRoute) return { route: aimRoute, state: 'selected' };
+        if (routePayable) return { route: 'bridge', state: 'selected' };
         if (dispatched && battle.time - dispatched.time < 5.4)
             return { route: dispatched.route, state: 'dispatched' };
         return null;
-    }
-    function selectRoute(route, keyboard) {
-        if (
-            !active() ||
-            !['bridge', 'supply'].includes(route) ||
-            $('#editor').hasAttribute('aria-busy')
-        )
-            return;
-        selectedRoute = route;
-        routePreselected = true;
-        const receipt = $('#launchReceipt');
-        if (!receipt.hidden && receipt.dataset.kind !== 'capture') {
-            receipt.hidden = true;
-            receiptUntil = 0;
-        }
-        world.route(route);
-        showRoutes();
-        editor.refresh();
-        if (keyboard) (routePayable ? $('[data-action="produce"]') : $('#editor')).focus();
     }
     function routeDefense(route) {
         const own = battle.towers[localSide][route];
@@ -725,14 +713,12 @@
         return '아군 타워 ' + condition(own) + ' · 적 타워 ' + condition(enemy);
     }
     function showRoutes() {
-        const station = battle.station;
-        const bridge = $('[data-route="bridge"]');
-        const supply = $('[data-route="supply"]');
-        bridge.setAttribute('aria-pressed', String(selectedRoute === 'bridge'));
-        supply.setAttribute('aria-pressed', String(selectedRoute === 'supply'));
-        bridge.title = routeNames.bridge + ' 선택 · ' + routeDefense('bridge');
-        supply.title = routeNames.supply + ' 선택 · ' + routeDefense('supply');
-        showGiantStatus(station);
+        for (const route of Object.keys(routeNames)) {
+            const card = document.querySelector('[data-front="' + route + '"]');
+            card.dataset.active = String(aimRoute === route);
+            card.title = routeNames[route] + ' · ' + routeDefense(route);
+        }
+        showGiantStatus(battle.station);
     }
     function showGiantStatus(station) {
         const giant = Battle.giants[station.giantKind];
@@ -849,10 +835,6 @@
         const b = e.target.closest('button');
         if (!b) return;
         audio.unlock();
-        if (b.dataset.route) {
-            selectRoute(b.dataset.route, e.detail === 0);
-            return;
-        }
         if (b.dataset.level) {
             level = b.dataset.level;
             document
@@ -992,8 +974,7 @@
                 '[data-op="' + { '+': 'add', '-': 'sub', '*': 'mul', '/': 'div' }[e.key] + '"]',
             );
         } else if (e.key === 'Enter' || e.key === '=') {
-            if (e.key === 'Enter' && e.target.matches('[data-route], [data-action="produce"]'))
-                return;
+            if (e.key === 'Enter' && e.target.matches('[data-action="produce"]')) return;
             node = $('[data-action="produce"]');
         } else if (e.key === 'Backspace' || (e.ctrlKey && e.key.toLowerCase() === 'z'))
             node = document.querySelector('[data-action="undo"]');

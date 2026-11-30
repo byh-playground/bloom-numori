@@ -24,7 +24,7 @@ SNAPSHOT = """() => {
   return {
     tick:b.tick,winner:b.winner,units:b.units.map(u=>[u.id,u.side,u.type,u.giantKind,u.route,u.waypoint,u.x,u.y,u.hp]),
     station:b.station,
-    towers:b.towers.map(side=>[side.bridge.hp,side.supply.hp]),
+    towers:b.towers.map(side=>[side.upper.hp,side.bridge.hp,side.supply.hp]),
     defense:b.defenders.map(s=>[s.id,s.shotCount,s.lastShotKind]),
     caps:b.bases.map(q=>q.hp), math:e.sides.map(s=>s.targets.summon),
     spent:e.sides.map(s=>s.stats.spent),produced:e.sides.map(s=>s.stats.produced),
@@ -87,6 +87,33 @@ async def press(page, selector, touch=False):
         await loc.click()
 
 
+async def flick_dispatch(page, route='bridge', touch=False, selector='[data-action="produce"]'):
+    """One pointer gesture is one authoritative dispatch; no separate lane selection."""
+    assert route in ('upper', 'bridge', 'supply')
+    button = page.locator(selector)
+    box = await button.bounding_box()
+    assert box, selector
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    distance = min(55, x - 9) if route == 'upper' else min(55, page.viewport_size['width'] - x - 9)
+    dx = 0 if route == 'bridge' else -distance if route == 'upper' else distance
+    assert route == 'bridge' or abs(dx) > 30, (route, box)
+    if touch:
+        session = await page.context.new_cdp_session(page)
+        await session.send('Input.dispatchTouchEvent',
+                           {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'id': 0}]})
+        if dx:
+            await session.send('Input.dispatchTouchEvent',
+                               {'type': 'touchMove', 'touchPoints': [{'x': x + dx, 'y': y, 'id': 0}]})
+        await session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        await session.detach()
+    else:
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        if dx:
+            await page.mouse.move(x + dx, y, steps=3)
+        await page.mouse.up()
+
+
 async def initialize(page, url, errors):
     page.on('pageerror', lambda error: errors.append(str(error)))
     await page.add_init_script("""{
@@ -130,25 +157,14 @@ async def put_ast(page, ast, touch, shelf):
 async def summon(page, side, touch, route='bridge'):
     ast = await page.evaluate("s=>Numori.economy.summonHint(s,{})", side)
     assert ast, f'no payable exact opening on side {side}'
-    if route == 'supply':
-        selector = '[data-route="supply"]'
-        await press(page, selector, touch)
-        await expect(page.locator(selector)).to_have_attribute('aria-pressed', 'true')
     await put_ast(page, ast, touch, [])
     await expect(page.locator('.ne-dispatch-count')).to_have_text('24마리')
-    await expect(page.locator('[data-action="produce"]')).to_have_attribute(
-        'data-destination', route,
-    )
-    await press(page, '[data-action="produce"]', touch)
+    await flick_dispatch(page, route, touch)
 
 
 async def choose_route(page, route, touch):
-    selector = f'[data-route="{route}"]'
-    await press(page, selector, touch)
-    await expect(page.locator(selector)).to_have_attribute('aria-pressed', 'true')
-    launch = page.locator('[data-action="produce"]')
-    await expect(launch).to_be_enabled()
-    await expect(launch).to_have_attribute('data-destination', route)
+    """Legacy test name retained for altar_duel: now this call deploys the wave."""
+    await flick_dispatch(page, route, touch)
 
 
 async def pump(host, guest, ticks):
@@ -299,7 +315,7 @@ async def run(url, local, archive, disconnect_only=False):
                 await pump_ms(host,guest,8000)
             state=await host.evaluate(SNAPSHOT)
             assert state['winner']==0, (state['winner'],state['caps'],state['tick'])
-            assert state['towers'][1][0]==0, state['towers']
+            assert state['towers'][1][1]==0, state['towers']
             assert state['station']['recruits'][1] > 0, state['station']
             assert state==await guest.evaluate(SNAPSHOT)
             await expect(host.locator('#modalTitle')).to_contain_text('승리')
