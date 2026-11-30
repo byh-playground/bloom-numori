@@ -317,10 +317,14 @@
                 { length: 3 },
                 (_, i) => '<i class="' + (eliteReady || i < accuracy ? 'is-lit' : '') + '"></i>',
             ).join('');
+            const shortComboText = eliteReady ? '★' : accuracy + '/3';
             write(
                 '.ne-combo',
                 '<span class="ne-combo-label">' +
                     escapeHtml(comboText) +
+                    '</span>' +
+                    '<span class="ne-combo-short" aria-hidden="true">' +
+                    escapeHtml(shortComboText) +
                     '</span>' +
                     '<span class="ne-combo-bars" aria-hidden="true">' +
                     comboBars +
