@@ -621,16 +621,16 @@
 
     const sheetRoles = ['shield', 'archer', 'spear', 'charger', 'thrower', 'worker'];
     const actorHeight = { shield: 48, archer: 41, spear: 54, charger: 38, thrower: 46, worker: 38 };
-    const lodSamples = [
-        ['still', 0],
-        ['walk', 0],
-        ['walk', 0.5],
-        ['attack', 0.4],
-        ['attack', 0.55],
-        ['hurt', 0.15],
-        ['brace', 0.5],
-        ['dig', 0.55],
-    ];
+    const locomotionSampleCount = 10;
+    const locomotionSamples = Array.from(
+        { length: locomotionSampleCount },
+        (_, index) => index / locomotionSampleCount,
+    );
+    const extraLodSamples = {
+        shield: { block: [0.2] },
+        spear: { brace: [0.5] },
+        charger: { charge: locomotionSamples },
+    };
     // Uniform trim is painted into the part textures once. Its pixels inherit the
     // same pivots, protection from occlusion and shading as the underlying gear.
     const uniformBand = {
@@ -656,7 +656,6 @@
                 const [bandY, slope] = uniformBand[type];
                 for (const part of parts) {
                     if (part.id !== 'body' && part.id !== 'weapon') continue;
-                    // The bow release artwork has a clean underlying bowstring.
                     for (const rect of [part.rect, ...Object.values(part.variants ?? {})]) {
                         const [left, top, w, h] = rect;
                         for (let row = 0; row < h; row++)
@@ -731,7 +730,7 @@
         };
         return cachedActorSheet;
     }
-    // Near actors evaluate the rig directly. Only distant silhouettes use these shared LOD samples.
+    // Near actors evaluate the rig directly. Distant and dense groups share baked poses.
     function drawArt(c, art, type, side, clip, phase, facing, x, y, scale) {
         c.save();
         c.translate(x, y);
@@ -746,50 +745,72 @@
         const width = 94,
             height = 76,
             ox = 46,
-            oy = 63,
-            density = 1.5;
-        const tileW = width * density,
-            tileH = height * density,
-            // Keep all six roles' tinted LODs on one 2048px GameKit atlas page.
-            columns = 12;
-        const atlas = surface(
-            columns * tileW,
-            Math.ceil((sheetRoles.length * lodSamples.length * 2) / columns) * tileH,
+            oy = 63;
+        const columns = 20;
+        const samples = sheetRoles.map((type) => ({
+            still: [0],
+            walk: locomotionSamples,
+            attack: NumoriActorRig.attackPhases,
+            hurt: [0.15],
+            ...extraLodSamples[type],
+        }));
+        const slots = samples.reduce(
+            (size, clips) =>
+                size + Object.values(clips).reduce((count, phases) => count + phases.length, 0),
+            0,
         );
+        // World pixel resolution keeps all moving silhouettes and both teams on one atlas page.
+        const atlas = surface(columns * width, Math.ceil((2 * slots) / columns) * height);
         const context = atlas.getContext('2d');
-        const chars = {};
+        const poses = {};
         let slot = 0;
-        for (const type of sheetRoles) {
-            chars[type] = [0, 1].map((side) =>
-                lodSamples.map(([clip, phase]) => {
-                    const x = (slot % columns) * tileW,
-                        y = Math.floor(slot++ / columns) * tileH;
-                    context.save();
-                    context.beginPath();
-                    context.rect(x, y, tileW, tileH);
-                    context.clip();
-                    context.translate(x + ox * density, y + oy * density);
-                    context.scale(density, density);
-                    drawArt(context, art, type, side, clip, phase, 1, 0, 0, 1);
-                    context.restore();
-                    const sprite = {
-                        img: atlas,
-                        w: width,
-                        h: height,
-                        ox,
-                        oy,
-                        source: { x, y, w: tileW, h: tileH },
-                    };
-                    return [sprite, sprite];
-                }),
+        for (const [index, type] of sheetRoles.entries()) {
+            poses[type] = [0, 1].map((side) =>
+                Object.fromEntries(
+                    Object.entries(samples[index]).map(([clip, phases]) => [
+                        clip,
+                        phases.map((phase) => {
+                            const x = (slot % columns) * width,
+                                y = Math.floor(slot++ / columns) * height;
+                            context.save();
+                            context.beginPath();
+                            context.rect(x, y, width, height);
+                            context.clip();
+                            drawArt(context, art, type, side, clip, phase, 1, x + ox, y + oy, 1);
+                            context.restore();
+                            return {
+                                img: atlas,
+                                w: width,
+                                h: height,
+                                ox,
+                                oy,
+                                source: { x, y, w: width, h: height },
+                            };
+                        }),
+                    ]),
+                ),
             );
         }
         return {
-            chars,
             art,
+            poses,
+            lodAtlas: atlas,
             bases: [baseArt(0), baseArt(1)],
             mine: [mineArt(false), mineArt(true)],
         };
+    }
+    function lodSprite(poses, clip, phase) {
+        if (clip === 'walk' || clip === 'charge') {
+            const frames = poses[clip] ?? poses.walk;
+            return frames[Math.round(phase * frames.length) % frames.length];
+        }
+        if (clip === 'attack' || clip === 'dig') {
+            const [prepare, impact, follow] = NumoriActorRig.attackPhases;
+            if (phase < prepare * 0.5) return poses.still[0];
+            if (phase < impact) return poses.attack[0];
+            return poses.attack[phase < (impact + follow) * 0.5 ? 1 : 2];
+        }
+        return (poses[clip] ?? poses.still)[0];
     }
     function creature(type, side, pose, face) {
         const t = teams[side];
@@ -1081,7 +1102,7 @@
         const c = canvas.getContext('2d'),
             a = sprites();
         c.clearRect(0, 0, size, size);
-        const sprite = a.chars[type]?.[side]?.[0]?.[1];
+        const sprite = a.art ? a.poses[type]?.[side]?.still[0] : a.chars[type]?.[side]?.[0]?.[1];
         if (sprite) blit(c, sprite, size * 0.5, size * 0.86, 1.04);
     }
     function giantPortrait(canvas, kind, side = -1) {
@@ -1435,7 +1456,7 @@
             }
             if (a.art) {
                 a.art.materials.forEach((material) => backend.register(material));
-                backend.register(a.chars.archer[0][0][0].img);
+                backend.register(a.lodAtlas);
             }
             backend.register(a.bases[0].img);
             combatFx?.prewarm(backend);
@@ -2650,18 +2671,18 @@
             }
         }
         const stride = { charger: 42, worker: 35, shield: 26, spear: 33, archer: 35, thrower: 29 };
+        // Roughly a quarter of the presentation attack meter remains when windup ends.
+        const recoveryMeter = 0.25;
         const rigStats = { direct: 0, lod: 0 };
         function drawAnimated(u, type, facing, x, y, scale, time, near) {
             const worker = type === 'worker',
                 moving = worker ? u.phase === 'out' || u.phase === 'back' : u.moving;
             let clip = 'idle',
-                phase = (time / 1.2 + u.id * 0.123) % 1,
-                bin = 0;
+                phase = (time / 1.2 + u.id * 0.123) % 1;
             if (worker && u.phase === 'dig') {
                 const elapsed = Math.max(0, scene.economy.config.digSeconds - u.wait);
                 clip = 'dig';
                 phase = (elapsed / 0.58) % 1;
-                bin = phase < 0.5 ? 3 : 7;
             } else if (
                 type === 'shield' &&
                 Number.isFinite(u.lastBlockTime) &&
@@ -2669,36 +2690,31 @@
             ) {
                 clip = 'block';
                 phase = (time - u.lastBlockTime) / 0.24;
-                bin = 4;
             } else if (u.recoil > 0.06 || u.hit > 0.05) {
                 clip = 'hurt';
                 phase = Math.max(0.15, 1 - Math.max(u.hit || 0, (u.recoil || 0) / 0.54));
-                bin = 5;
             } else if (u.windup > 0 || u.attack > 0) {
                 clip = 'attack';
                 const impact = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
                 phase =
                     u.windup > 0
                         ? impact * (1 - Math.min(1, u.windup / (Battle.settings.windupMs / 1000)))
-                        : impact + (1 - impact) * (1 - Math.min(1, u.attack / 0.5));
-                bin = phase < impact ? 3 : 4;
+                        : impact + (1 - impact) * (1 - Math.min(1, u.attack / recoveryMeter));
             } else if (u.braced) {
                 clip = 'brace';
                 phase = 0.5;
-                bin = 6;
             } else if (moving) {
                 clip = u.chargeReady ? 'charge' : 'walk';
                 phase = ((u.walkDistance || 0) / stride[type] + u.id * 0.127) % 1;
-                bin = phase < 0.5 ? 1 : 2;
             }
             if (reducedMotion.matches) {
                 if (clip === 'walk' || clip === 'charge' || clip === 'idle' || clip === 'hurt') {
                     clip = 'still';
                     phase = 0;
-                    bin = 0;
+                } else if (clip === 'attack' && u.windup > 0) {
+                    phase = globalThis.NumoriActorRig?.attackPhases[0] ?? 0;
                 } else if (clip === 'attack' || clip === 'dig') {
-                    phase = 0.55;
-                    bin = clip === 'dig' ? 7 : 4;
+                    phase = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
                 }
             }
             const side = relativeSide(worker ? u.team : u.side);
@@ -2727,14 +2743,17 @@
                 } else drawArt(c, a.art, type, side, clip, phase, facing, x, y, scale);
                 rigStats.direct++;
             } else {
-                const frame = a.art
-                    ? bin
-                    : clip === 'walk'
-                      ? bin
-                      : ['attack', 'dig', 'brace'].includes(clip)
-                        ? 3
-                        : 0;
-                const sp = a.chars[type]?.[side]?.[frame]?.[facing < 0 ? 0 : 1];
+                const frame =
+                    clip === 'walk'
+                        ? phase < 0.5
+                            ? 1
+                            : 2
+                        : ['attack', 'dig', 'brace'].includes(clip)
+                          ? 3
+                          : 0;
+                const sp = a.art
+                    ? lodSprite(a.poses[type][side], clip, phase)
+                    : a.chars[type]?.[side]?.[frame]?.[facing < 0 ? 0 : 1];
                 if (sp && gpu) {
                     gpuSprite(sp, x, y, scale, a.art ? facing : 1);
                 } else if (sp && a.art && facing < 0) {
