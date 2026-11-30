@@ -78,9 +78,12 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
         choose_route(page, press, lane)
         return ast
 
-    press('[data-level="normal"]')
+    if baseline:
+        press('[data-level="normal"]')
+    else:
+        press('[data-act="chooseAi"]')
     page.evaluate(CLOCK)
-    start=page.locator('[data-act="start"]').first
+    start=page.locator('[data-act="start"]' if baseline else '#difficulty [data-level="normal"]').first
     (start.tap if touch else start.click)(force=True)
     page.wait_for_function("!!window.Numori?.world",polling=40)
     page.evaluate("restoreOpeningRaf()")
