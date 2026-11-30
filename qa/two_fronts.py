@@ -58,12 +58,22 @@ def type_tree(press, ast):
 
 
 def choose_route(page, press, route):
-    selector = f'[data-route="{route}"]'
-    press(selector)
-    assert page.locator(selector).get_attribute('aria-pressed') == 'true'
-    launch = page.locator('[data-action="produce"]')
-    assert launch.is_enabled() and launch.get_attribute('data-destination') == route
-    assert ('중앙 다리' if route == 'bridge' else '거인 전선') in launch.inner_text()
+    """A single click/left/right flick commits a wave to the requested lane."""
+    assert route in ('upper', 'bridge', 'supply')
+    if route == 'bridge':
+        press('[data-action="produce"]')
+        return
+    box = page.locator('[data-action="produce"]').bounding_box()
+    assert box, route
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    distance = min(55, x - 8) if route == 'upper' else min(55, page.viewport_size['width'] - x - 8)
+    dx = -distance if route == 'upper' else distance
+    assert abs(dx) > 30, (route, box)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y, steps=3)
+    page.mouse.up()
+
 
 
 def trial(browser, source, out, view, route, baseline):
@@ -120,32 +130,20 @@ def trial(browser, source, out, view, route, baseline):
     type_tree(press,witness)
     assert page.locator(".ne-unit-count").inner_text().strip().startswith("24"), page.locator('#editor').inner_text()
     if not baseline:
-        assert launch.is_enabled() and launch.get_attribute('data-destination') == 'bridge'
-        assert page.locator('[data-route="bridge"]').get_attribute('aria-pressed') == 'true'
-        assert page.evaluate('Numori.routeCue') == {'route':'bridge','state':'selected'}
-        ready=page.evaluate("""() => JSON.stringify({
-            draft:Numori.editor.ast(), bank:Numori.economy.sides[0].inventory,
-            produced:Numori.economy.sides[0].stats.produced
-        })""")
-        for chosen in (('supply', 'bridge', 'supply') if route == 'supply' else ()):
-            choose_route(page, press, chosen)
-            assert page.evaluate('Numori.routeCue') == {'route':chosen,'state':'selected'}
-            assert page.evaluate("""() => JSON.stringify({
-                draft:Numori.editor.ast(), bank:Numori.economy.sides[0].inventory,
-                produced:Numori.economy.sides[0].stats.produced
-            })""")==ready
+        assert launch.is_enabled()
+        assert page.locator('#frontRoutes [data-front]').count() == 3
     assert page.evaluate("!document.documentElement.scrollLeft && document.documentElement.scrollWidth<=innerWidth")
     page.evaluate("window.waveFirst=Numori.battle.nextId")
     def box(sel):
         return page.locator(sel).first.bounding_box()
     boxes={key:box(key) for key in ['.nr-field','.ne-goal','.ne-unit-count','[data-number="1"]','[data-number="9"]','[data-action="produce"]']}
     if not baseline:
-        for key in ['[data-route="supply"]','[data-route="bridge"]']:
+        for key in ['[data-front="upper"]','[data-front="bridge"]','[data-front="supply"]']:
             boxes[key]=box(key)
         assert all(r and r['height'] and r['x']>=-1 and r['x']+r['width']<=width+1 and
                    r['y']>=-1 and r['y']+r['height']<=height+1 for r in boxes.values()), boxes
     shot('ready')
-    press('[data-action="produce"]')
+    choose_route(page, press, route)
     sample=page.evaluate("""() => {
         window.waveIds=new Set(Numori.battle.units.filter(u=>u.id>=waveFirst&&u.side===0).map(u=>u.id));
         return roadSample();
@@ -155,7 +153,6 @@ def trial(browser, source, out, view, route, baseline):
         assert sample['route']==route, sample
         assert page.evaluate('Numori.routeCue') == {'route':route,'state':'dispatched'}
         assert launch.is_disabled()
-        assert page.locator('[data-route="bridge"]').get_attribute('aria-pressed') == 'true'
     frame(345)
     if route=='supply':
         visible_wave=page.evaluate("""() => {
@@ -192,7 +189,6 @@ def trial(browser, source, out, view, route, baseline):
         if reinforcement and page.evaluate("Numori.economy.sides[0].inventory['=']>0"):
             type_tree(press,reinforcement)
             choose_route(page, press, route)
-            press('[data-action="produce"]')
     if recruitment:
         result['recruitment']=recruitment
         frame(page.evaluate('Numori.battle.tick')+8)
