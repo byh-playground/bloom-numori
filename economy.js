@@ -528,7 +528,10 @@
                 s = this.sides[side];
             const result = M.evaluate(ast),
                 target = s.targets[type] ?? null,
-                room = this.config.armyLimit - this.battle.count(side) - s.held.reduce((n, order) => n + order.raw, 0);
+                room =
+                    this.config.armyLimit -
+                    this.battle.count(side) -
+                    s.held.reduce((n, order) => n + order.raw, 0);
             const preview = {
                 ok: false,
                 reason: '',
@@ -640,14 +643,24 @@
                 s.stats.hits++;
                 this.refreshTarget(side, reserved);
             }
-            return { ...p, ok: true, held: true, slot: s.held.length - 1, actual: 0, prepared: order.raw };
+            return {
+                ...p,
+                ok: true,
+                held: true,
+                slot: s.held.length - 1,
+                actual: 0,
+                prepared: order.raw,
+            };
         }
         // Hold penalties are evaluated from fixed-tick time; no timer or client clock.
         heldCount(side, slot) {
             const order = this.sides[side].held[slot];
             if (!order) return 0;
             const elapsedMs = Math.max(0, Math.round(this.time * 1000) - order.bornMs);
-            const penalty = Math.min(Math.floor(order.raw / 2), Math.floor(Math.max(0, elapsedMs - 10000) / 5000));
+            const penalty = Math.min(
+                Math.floor(order.raw / 2),
+                Math.floor(Math.max(0, elapsedMs - 10000) / 5000),
+            );
             return Math.max(1, order.raw - penalty);
         }
         release(side, slot, route = 'bridge') {
@@ -662,17 +675,30 @@
             if (actual <= 0) return { ok: false, reason: '병력 상한에 도달했어요.' };
             const bonus = waveBonus(s, order.unitType, this.time, true);
             const outcome = {
-                ...order, ...bonus, ok: true, held: false, route,
-                actual, raw: order.raw, waste: order.raw - actual, cost: {},
+                ...order,
+                ...bonus,
+                ok: true,
+                held: false,
+                route,
+                actual,
+                raw: order.raw,
+                waste: order.raw - actual,
+                cost: {},
             };
             const opening = s.stats.firstProduction === null;
-            this.battle.spawn(side, order.unitType, actual, order.matched || bonus.elite || bonus.overclock, {
-                opening,
-                route,
-                hpMultiplier: (bonus.elite ? 1.12 : 1) * (bonus.overclock ? 1.06 : 1),
-                attackMultiplier: (bonus.elite ? 1.08 : 1) * (bonus.overclock ? 1.06 : 1),
-                equation: side === 0 && order.matched ? order.equation : null,
-            });
+            this.battle.spawn(
+                side,
+                order.unitType,
+                actual,
+                order.matched || bonus.elite || bonus.overclock,
+                {
+                    opening,
+                    route,
+                    hpMultiplier: (bonus.elite ? 1.12 : 1) * (bonus.overclock ? 1.06 : 1),
+                    attackMultiplier: (bonus.elite ? 1.08 : 1) * (bonus.overclock ? 1.06 : 1),
+                    equation: side === 0 && order.matched ? order.equation : null,
+                },
+            );
             s.held.splice(slot, 1);
             const st = s.stats;
             st.firstProduction ??= this.time;
