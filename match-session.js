@@ -29,7 +29,11 @@ globalThis.NumoriMatch = (() => {
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
         if (command.kind === 'release')
-            return ['bridge', 'supply'].includes(command.route) && whole(command.slot) && command.slot < Economy.holdSlots;
+            return (
+                ['bridge', 'supply'].includes(command.route) &&
+                whole(command.slot) &&
+                command.slot < Economy.holdSlots
+            );
         if (
             !['produce', 'hold'].includes(command.kind) ||
             !['bridge', 'supply'].includes(command.route) ||
@@ -232,12 +236,20 @@ globalThis.NumoriMatch = (() => {
                     ? { ok: true }
                     : failed('일꾼을 배정할 수 없습니다.');
             }
-            if (command.kind === 'release') return economy.release(actor, command.slot, command.route);
+            if (command.kind === 'release')
+                return economy.release(actor, command.slot, command.route);
             if (economy.sides[actor].targets.summon !== command.goal)
                 return failed('소환 목표가 바뀌었습니다. 새 목표를 확인하세요.');
-            const result = command.kind === 'hold'
-                ? economy.hold(actor, 'summon', command.ast, command.reserved)
-                : economy.produce(actor, 'summon', command.ast, command.reserved, command.route);
+            const result =
+                command.kind === 'hold'
+                    ? economy.hold(actor, 'summon', command.ast, command.reserved)
+                    : economy.produce(
+                          actor,
+                          'summon',
+                          command.ast,
+                          command.reserved,
+                          command.route,
+                      );
             if (result.ok && role !== 'solo') paidReservations[actor] = { ...command.reserved };
             return result;
         }
@@ -459,10 +471,14 @@ globalThis.NumoriMatch = (() => {
                     route,
                     goal: economy?.sides[side].targets.summon,
                 }),
-            hold: (ast, reserved = {}) => submit({
-                kind: 'hold', ast, reserved, route: 'bridge',
-                goal: economy?.sides[side].targets.summon,
-            }),
+            hold: (ast, reserved = {}) =>
+                submit({
+                    kind: 'hold',
+                    ast,
+                    reserved,
+                    route: 'bridge',
+                    goal: economy?.sides[side].targets.summon,
+                }),
             release: (slot, route = 'bridge') => submit({ kind: 'release', slot, route }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
             surrender: () => submit({ kind: 'surrender' }),
