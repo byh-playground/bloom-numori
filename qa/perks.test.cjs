@@ -167,3 +167,15 @@ test('first solo victory guarantees a new perk; bad luck gets a pity reward', ()
     fake.setItem(Perks.storageKey, '{bad-json');
     assert.equal(Perks.load(fake).unlocked.length, 0);
 });
+test('only two collected perks can be equipped at once', () => {
+    const profile = Perks.normalize({
+        unlocked: ['artisan', 'division', 'even'],
+        equipped: ['artisan', 'division'],
+    });
+    const full = Perks.equip(profile, 'even');
+    assert.deepEqual([...full.equipped], ['artisan', 'division']);
+    const reduced = Perks.equip(profile, 'artisan');
+    assert.deepEqual([...reduced.equipped], ['division']);
+    const changed = Perks.equip(reduced, 'even');
+    assert.deepEqual([...changed.equipped], ['division', 'even']);
+});
