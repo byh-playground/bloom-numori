@@ -31,6 +31,10 @@ jobs:
                   python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/numori-three-lane.log 2>&1 &
                   sleep 2
                   node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
+                  python3 -m py_compile qa/multiplayer.py qa/altar_duel.py qa/two_fronts.py qa/defense.py qa/play.py
+                  python3 -m pip install --quiet --user playwright==1.63.0
+                  NUMORI_QA_BROWSER="$(find "$HOME/.cache/ms-playwright" -path '*/chrome-linux64/chrome' -type f | head -1)" timeout 300 python3 qa/multiplayer.py index.html --local
+
             - name: Capture three-lane visual review
               if: always()
               uses: actions/upload-artifact@v4
