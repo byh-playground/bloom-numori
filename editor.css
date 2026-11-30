@@ -1242,6 +1242,7 @@
    Do not grow the portrait desk: its existing shelf row is 44px tall. */
 .ne-shelf {
     gap: 6px;
+    padding-top: 0;
     overscroll-behavior-x: contain;
     scroll-padding-inline: 4px;
 }
