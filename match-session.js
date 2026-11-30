@@ -28,8 +28,7 @@ globalThis.NumoriMatch = (() => {
         if (command.kind === 'surrender') return true;
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
-        if (command.kind === 'releaseAll')
-            return ['bridge', 'supply'].includes(command.route);
+        if (command.kind === 'releaseAll') return ['bridge', 'supply'].includes(command.route);
         if (command.kind === 'release')
             return (
                 ['bridge', 'supply'].includes(command.route) &&
