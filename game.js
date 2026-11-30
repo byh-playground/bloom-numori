@@ -516,8 +516,7 @@
                 aimRoute = route;
                 editor?.refresh();
             },
-            payable(payable) {
-            },
+            payable(payable) {},
             targetGoal: () => economy.sides[localSide].targets.summon,
             held: () => economy.sides[localSide].held,
             heldCount: (slot) => economy.heldCount(localSide, slot),
