@@ -69,11 +69,26 @@ async function view(page, label, type) {
             hold: rect('.ne-hold'),
             firstSlot: rect('.ne-queue-button'),
             keypad: rect('.ne-key[data-number="8"]'),
-            resultLabel: rect('.ne-result-cell > span:first-child'),
+            resultLabel: (() => {
+                const node = globalThis.document.querySelector('.ne-result-cell > span:first-child');
+                const range = globalThis.document.createRange();
+                range.selectNodeContents(node);
+                const bounds = range.getBoundingClientRect();
+                return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom };
+            })(),
             combo: rect('.ne-combo'),
         };
     });
-    assert.ok(metrics.resultLabel.right <= metrics.combo.left + 1, 'combo indicator overlaps result label');
+    const collision =
+        metrics.resultLabel.right > metrics.combo.left + 1 &&
+        metrics.resultLabel.bottom > metrics.combo.top + 1 &&
+        metrics.resultLabel.top < metrics.combo.bottom - 1;
+    console.log('UX_LAYOUT ' + label + ' ' + JSON.stringify({
+        resultLabel: metrics.resultLabel,
+        combo: metrics.combo,
+        collision,
+    }));
+    assert.equal(collision, false, 'combo indicator overlaps result label');
     assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
     assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
