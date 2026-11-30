@@ -1,0 +1,48 @@
+name: Dense army rendering regression (temporary)
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: write
+jobs:
+    browser:
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+                  ref: ${{ github.event.pull_request.head.ref }}
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format and verify regression test
+              run: |
+                  npx prettier --write world.js qa/dense-army-render-playwright.mjs
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add world.js qa/dense-army-render-playwright.mjs
+                  if ! git diff --cached --quiet; then
+                    git commit -m "style: format dense-army renderer fix"
+                    git push origin HEAD:refs/heads/fix/dense-army-render-flicker
+                  fi
+                  npx eslint world.js qa/dense-army-render-playwright.mjs
+                  npx prettier --check world.js qa/dense-army-render-playwright.mjs
+            - run: node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
+            - run: npx playwright install --with-deps chromium
+            - name: Local static Pages server
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-log.txt 2>&1 &
+                  sleep 2
+            - name: Verify 449-2000 troops on WebGL and Canvas
+              run: node qa/dense-army-render-playwright.mjs http://127.0.0.1:8765/
+            - name: Existing tactical UX regression
+              run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: numori-dense-army-screens
+                  path: qa-out/dense-army/
