@@ -22,7 +22,8 @@
             '정확히 맞혀 출격하면 다음 목표가 열려요. 일꾼이 본진에 가져온 숫자와 기호로 새 식을 만들어 보세요.',
         () =>
             '기본 전선은 중앙 다리예요. 거인 전선으로 보내려면 식을 만들기 전에도 그 카드를 눌러 먼저 고를 수 있어요.',
-        () => '완성한 식은 출격 예약으로 2개까지 대기시킬 수 있어요. 슬롯을 눌러 고른 전선에 출격시키고, 정확히 3번 연속 맞혀 다음 부대 정예 보너스를 얻어 보세요.',
+        () =>
+            '완성한 식은 출격 예약으로 2개까지 대기시킬 수 있어요. 슬롯을 눌러 고른 전선에 출격시키고, 정확히 3번 연속 맞혀 다음 부대 정예 보너스를 얻어 보세요.',
     ];
     let match,
         series,
@@ -253,7 +254,12 @@
     function showLaunchReceipt(outcome) {
         showFieldReceipt(
             routeNames[outcome.route] + ' · 이동 중',
-            Battle.types[outcome.unitType].name + ' ' + outcome.actual + '마리 출격' + (outcome.elite ? ' · 정예' : '') + (outcome.overclock ? ' · 오버클럭' : ''),
+            Battle.types[outcome.unitType].name +
+                ' ' +
+                outcome.actual +
+                '마리 출격' +
+                (outcome.elite ? ' · 정예' : '') +
+                (outcome.overclock ? ' · 오버클럭' : ''),
             outcome.route,
         );
     }
@@ -461,7 +467,8 @@
             preview: (ast, res) => economy.preview(localSide, 'summon', ast, res),
             produce: (ast, res, route) => {
                 if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening = economy.sides[localSide].stats.firstProduction === null && !routePreselected;
+                const followOpening =
+                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
                 const finish = (p) => {
                     if (p?.ok && match === instance) {
                         dispatched = { route: p.route, time: battle.time };
@@ -496,7 +503,8 @@
             },
             release: (slot, route) => {
                 if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening = economy.sides[localSide].stats.firstProduction === null && !routePreselected;
+                const followOpening =
+                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
                 const finish = (p) => {
                     if (p?.ok && match === instance) {
                         dispatched = { route: p.route, time: battle.time };
