@@ -1147,7 +1147,7 @@
         height: 5px;
     }
     .numori-editor .ne-hold-actions button {
-        min-height: 40px;
+        min-height: 44px;
         padding: 2px 5px;
         font-size: 11px;
     }
@@ -1162,4 +1162,8 @@
         min-height: 30px;
         padding: 2px 4px;
     }
+}
+
+.numori-editor .ne-hold-actions .ne-hold {
+    min-width: 64px;
 }
