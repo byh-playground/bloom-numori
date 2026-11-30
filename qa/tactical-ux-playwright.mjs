@@ -53,8 +53,11 @@ async function view(page, label, type) {
     page.on('pageerror', (error) => errors.push(error.message));
     await start(page);
     const initialY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
+    const initialBrandHeight = (await page.locator('.gamehead .brand').boundingBox())?.height;
     await prepareTwo(page);
     const preparedY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
+    const preparedBrandHeight = (await page.locator('.gamehead .brand').boundingBox())?.height;
+    assert.ok(preparedBrandHeight <= initialBrandHeight + 1, 'header brand wrapped after preparing troops');
     assert.ok(Math.abs(initialY - preparedY) <= 2, 'keypad moved while preparing troops');
     const metrics = await page.evaluate(() => {
         const rect = (selector) => {
@@ -66,8 +69,11 @@ async function view(page, label, type) {
             hold: rect('.ne-hold'),
             firstSlot: rect('.ne-queue-button'),
             keypad: rect('.ne-key[data-number="8"]'),
+            resultLabel: rect('.ne-result-cell > span:first-child'),
+            combo: rect('.ne-combo'),
         };
     });
+    assert.ok(metrics.resultLabel.right <= metrics.combo.left + 1, 'combo indicator overlaps result label');
     assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
     assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
