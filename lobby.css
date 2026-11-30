@@ -116,6 +116,8 @@
 
 /* AI-only difficulty selection lives behind the title's AI battle choice. */
 #aiDifficultyDialog {
+    --cover-ink: #422f24;
+    --cover-paper: #fff8df;
     width: min(380px, calc(100vw - 28px));
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
