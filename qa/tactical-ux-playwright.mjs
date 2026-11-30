@@ -32,19 +32,32 @@ async function equation(page, a, op, b) {
 async function flick(page, selector, route, type, screenshot = null) {
     const box = await page.locator(selector).boundingBox();
     assert.ok(box, 'missing deployment control: ' + selector);
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    const dx = route === 'upper' ? -Math.min(60, x - 10) :
-        route === 'supply' ? Math.min(60, (page.viewportSize()?.width ?? 390) - x - 10) : 0;
+    const x = box.x + box.width / 2,
+        y = box.y + box.height / 2;
+    const dx =
+        route === 'upper'
+            ? -Math.min(60, x - 10)
+            : route === 'supply'
+              ? Math.min(60, (page.viewportSize()?.width ?? 390) - x - 10)
+              : 0;
     if (type === 'touch') {
         const session = await page.context().newCDPSession(page);
         await session.send('Input.dispatchTouchEvent', {
-            type: 'touchStart', touchPoints: [{ x, y, id: 0 }],
+            type: 'touchStart',
+            touchPoints: [{ x, y, id: 0 }],
         });
-        if (dx) await session.send('Input.dispatchTouchEvent', {
-            type: 'touchMove', touchPoints: [{ x: x + dx, y, id: 0 }],
-        });
+        if (dx)
+            await session.send('Input.dispatchTouchEvent', {
+                type: 'touchMove',
+                touchPoints: [{ x: x + dx, y, id: 0 }],
+            });
         if (dx) {
-            assert.equal(await page.locator('.ne-flick-cue:not([hidden]) .selected').getAttribute('data-flick'), route);
+            assert.equal(
+                await page
+                    .locator('.ne-flick-cue:not([hidden]) .selected')
+                    .getAttribute('data-flick'),
+                route,
+            );
             assert.equal(await page.evaluate(() => globalThis.Numori.routeCue?.route), route);
         }
         if (screenshot) await page.screenshot({ path: screenshots + '/' + screenshot + '.png' });
@@ -55,7 +68,12 @@ async function flick(page, selector, route, type, screenshot = null) {
         await page.mouse.down();
         if (dx) {
             await page.mouse.move(x + dx, y, { steps: 3 });
-            assert.equal(await page.locator('.ne-flick-cue:not([hidden]) .selected').getAttribute('data-flick'), route);
+            assert.equal(
+                await page
+                    .locator('.ne-flick-cue:not([hidden]) .selected')
+                    .getAttribute('data-flick'),
+                route,
+            );
             assert.equal(await page.evaluate(() => globalThis.Numori.routeCue?.route), route);
         }
         if (screenshot) await page.screenshot({ path: screenshots + '/' + screenshot + '.png' });
@@ -63,10 +81,14 @@ async function flick(page, selector, route, type, screenshot = null) {
     }
 }
 async function expectWave(page, route, n = 24) {
-    await page.waitForFunction(({ route, n }) => {
-        const troops = globalThis.Numori?.battle?.units.filter((u) => u.side === 0 && !u.giantKind) ?? [];
-        return troops.length === n && troops.every((u) => u.route === route);
-    }, { route, n });
+    await page.waitForFunction(
+        ({ route, n }) => {
+            const troops =
+                globalThis.Numori?.battle?.units.filter((u) => u.side === 0 && !u.giantKind) ?? [];
+            return troops.length === n && troops.every((u) => u.route === route);
+        },
+        { route, n },
+    );
     const data = await page.evaluate(() => ({
         byRoute: globalThis.Numori.economy.sides[0].stats.byRoute,
         troopCount: globalThis.Numori.battle.units.filter((u) => u.side === 0).length,
@@ -180,7 +202,10 @@ async function view(page, label, type) {
     await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.byRoute.upper === 24);
     await flick(page, '[data-action="release-0"]', 'bridge', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byRoute.bridge), 24);
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byRoute.bridge),
+        24,
+    );
 
     assert.deepEqual(errors, [], 'page errors in ' + label);
     results.push({
@@ -212,13 +237,19 @@ async function verticalDragCancels(page) {
     await start(page);
     await equation(page, '8', 'mul', '4');
     const button = await page.locator('[data-action="produce"]').boundingBox();
-    const x = button.x + button.width / 2, y = button.y + button.height / 2;
-    const before = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0);
+    const x = button.x + button.width / 2,
+        y = button.y + button.height / 2;
+    const before = await page.evaluate(
+        () => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0,
+    );
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y - 90, { steps: 4 });
     await page.mouse.up();
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0), before);
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0),
+        before,
+    );
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
     assert.equal((await page.locator('.ne-result').textContent())?.trim(), '32');
     await flick(page, '[data-action="produce"]', 'bridge', 'mouse');
