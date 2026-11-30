@@ -1,0 +1,26 @@
+name: Auto-parentheses UI regression (temporary)
+on:
+    push:
+        branches: [qa/auto-parentheses-typing]
+permissions:
+    contents: read
+jobs:
+    browser:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: npx prettier --check qa/tactical-ux-playwright.mjs
+            - run: npx eslint qa/tactical-ux-playwright.mjs
+            - run: npx playwright install --with-deps chromium
+            - name: Local static server
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-log.txt 2>&1 &
+                  sleep 2
+            - name: Full tactical UX including auto-parentheses
+              run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
