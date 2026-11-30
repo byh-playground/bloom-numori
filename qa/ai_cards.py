@@ -138,9 +138,9 @@ def trial(browser, origin, view, output, baseline):
         }""", [test, ticks])
         assert ok, (test, page.evaluate("Numori.battle.tick"), page.evaluate("Numori.economy.aiWork"))
 
-    press('[data-level="normal"]')
+    press('[data-act="chooseAi"]')
     page.evaluate(CLOCK)
-    press('[data-act="start"]')
+    press('#difficulty [data-level="normal"]')
     page.wait_for_function("!!window.Numori?.world", polling=40)
     page.evaluate("restoreOpeningRaf()")
     tick_rate = page.evaluate("NumoriMatch.tickRate")
