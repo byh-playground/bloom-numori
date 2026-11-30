@@ -1413,3 +1413,13 @@ dialog label {
         display: none;
     }
 }
+
+/* Small status chips: the current giant's details stay in the title attribute. */
+#frontRoutes > [data-front] > .giant-status {
+    display: none !important;
+}
+#frontRoutes [data-front='supply'] small {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
