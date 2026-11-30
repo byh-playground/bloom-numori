@@ -15,7 +15,7 @@ const browser = await chromium.launch({
 const results = [];
 
 async function start(page) {
-    await page.goto(new URL('?seed=19', origin).href, { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL('?seed=193', origin).href, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-act="start"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,
@@ -73,7 +73,10 @@ async function view(page, label, type) {
     await page.locator('[data-action="release-all"]').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.match(await page.locator('#armyHud').textContent(), /48\/1,000/);
-    assert.equal(await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(
+        await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'),
+        'true',
+    );
     await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
 
     // On a new same-seed match, releasing one held wave must preserve the route
@@ -84,13 +87,25 @@ async function view(page, label, type) {
     await page.locator('#frontRoutes [data-route="supply"]').click();
     await page.locator('[data-action="release-0"]').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
-    assert.equal(await page.locator('#frontRoutes [data-route="supply"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(
+        await page.locator('#frontRoutes [data-route="supply"]').getAttribute('aria-pressed'),
+        'true',
+    );
     await page.locator('[data-action="release-0"]').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    assert.equal(await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(
+        await page.locator('#frontRoutes [data-route="bridge"]').getAttribute('aria-pressed'),
+        'true',
+    );
 
     assert.deepEqual(errors, [], 'page errors in ' + label);
-    results.push({ viewport: label, device: type, keypadDelta: preparedY - initialY, ...metrics, errors: errors.length });
+    results.push({
+        viewport: label,
+        device: type,
+        keypadDelta: preparedY - initialY,
+        ...metrics,
+        errors: errors.length,
+    });
 }
 
 async function startFromTitle(page) {
