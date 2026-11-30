@@ -14,14 +14,14 @@
             const witness = economy.sides[localSide].summonWitness;
             return witness
                 ? `예를 들어 ${MathCore.format(witness)} = ${economy.sides[localSide].targets.summon}이에요. 같은 답이 나오는 다른 식도 좋아요.`
-                : '목표와 수식 결과의 차이를 보고 다음 연산을 고르세요.';
+                : '목표와 계산 결과의 차이를 보고 다음 연산을 고르세요.';
         },
         () =>
-            '등호로 출격하세요. 목표와 차이가 2 이내여야 출격해요. 차이가 2면 8마리, 1이면 16마리, 정확하면 24마리예요.',
+            '출격 버튼을 누르세요. 등호 1개를 사용해요. 계산 결과가 1 이상의 자연수이고 목표와 2 이내로 차이 나면 출격할 수 있어요. 차이가 2면 8마리, 1이면 16마리, 정확하면 24마리예요.',
         () =>
-            '정확히 맞혀 소환하면 다음 목표가 열려요. 일꾼이 본진에 가져온 숫자와 기호로 새 식을 만들어 보세요.',
+            '정확히 맞혀 출격하면 다음 목표가 열려요. 일꾼이 본진에 가져온 숫자와 기호로 새 식을 만들어 보세요.',
         () =>
-            '기본 전선은 중앙 다리예요. 거인 전선으로 보내려면 수식을 만들기 전에도 그 카드를 눌러 먼저 고를 수 있어요.',
+            '기본 전선은 중앙 다리예요. 거인 전선으로 보내려면 식을 만들기 전에도 그 카드를 눌러 먼저 고를 수 있어요.',
     ];
     let match,
         series,
@@ -160,12 +160,12 @@
             .join(' / ');
         openPanel(
             '조작법 · 연산자',
-            '<p>숫자 → 연산자 → 숫자를 누른 뒤 등호로 소환하세요. ‘수식 보관’을 누르면 지금 식을 두고 새 식을 시작해요. 보관한 값을 누르면 다시 사용할 수 있어요. 손패의 1~9 숫자와 +, −, ×, ÷로 목표를 만들어 보세요. 목표에서 2 이내인 양의 정수만 출격해요. 차이가 2면 8마리, 1이면 16마리, 정확히 맞추면 24마리예요. 범위 밖의 수식은 재료를 바꿔 다시 시도하세요. 병종은 수식 결과로 정해져요.</p>' +
-                '<p>기본 전선은 중앙 다리예요. 수식을 만들기 전이나 도중에도 전선 카드를 눌러 이번 출격로를 고를 수 있어요. 출격하면 다음 부대의 경로가 중앙 다리로 돌아와요. 제단에서 30초 동안 병력 우세를 유지하면 거인이 아군에 합류해요. 병력이 같으면 시간이 멈추고 우세한 진영이 바뀌면 새 진영이 다시 30초를 채워야 해요. 확보한 지 28초 뒤 다른 거인이 나타나요.</p><p>' +
+            '<p>숫자 → 연산자 → 숫자를 눌러 식을 만든 뒤 출격 버튼을 누르세요. 출격하면 등호 1개를 사용해요. ‘식 보관’을 누르면 지금 식을 보관하고 새 식을 시작해요. 보관한 식을 누르면 다시 쓸 수 있어요. 가진 블록으로 목표 숫자를 만들어 보세요. 계산 결과가 1 이상의 자연수이고 목표와 2 이내로 차이 나면 출격할 수 있어요. 차이가 2면 8마리, 1이면 16마리, 정확히 맞추면 24마리예요. 병종은 계산 결과로 정해져요.</p>' +
+                '<p>기본 전선은 중앙 다리예요. 식을 만들기 전이나 도중에도 전선 카드를 눌러 이번 출격로를 고를 수 있어요. 출격하면 다음 부대의 경로가 중앙 다리로 돌아와요. 제단에서 30초 동안 병력 우세를 유지하면 거인이 아군에 합류해요. 병력이 같으면 제단 점령이 멈추고 우세한 진영이 바뀌면 새 진영이 다시 30초를 채워야 해요. 확보한 지 28초 뒤 다른 거인이 나타나요.</p><p>' +
                 giants +
                 '</p>' +
                 '<p>전선마다 방어 타워가 하나씩 있어요. 한 전선의 타워를 부수면 그 길로 적 본진까지 갈 수 있어요. 타워와 본진은 사거리 안의 적에게 0.2초마다 쏴요. 다섯 번째 탄은 곡사로 날아가 착탄 지점 주변의 적을 함께 때려요.</p>' +
-                '<p>시작 일꾼은 미네랄 5마리, 가스 5마리입니다. 일꾼은 광산에 도착하면 2초 동안 채집한 뒤 본진으로 돌아와 자원을 반납합니다. 광산별 인원은 채집 배정에서 조절하세요.</p><ul><li>숫자 키와 + − × ÷ 로 입력 · Enter로 소환 · Backspace 또는 Ctrl+Z로 취소</li><li>전장 드래그 또는 WASD로 이동 · 휠이나 두 손가락으로 확대 · 미니맵을 눌러 이동</li></ul>' +
+                '<p>시작 일꾼은 미네랄 5마리, 가스 5마리예요. 일꾼은 광산에 도착하면 2초 동안 채집한 뒤 본진으로 돌아와 자원을 가져다줘요. 광산별 인원은 일꾼 배정에서 조절하세요.</p><ul><li>숫자 키와 + − × ÷ 로 입력 · Enter로 출격 · Backspace 또는 Ctrl+Z로 실행 취소</li><li>전장 드래그 또는 WASD로 이동 · 휠이나 두 손가락으로 확대 · 미니맵을 눌러 이동</li></ul>' +
                 ops,
             'help',
         );
@@ -194,7 +194,7 @@
         if (view.dataset.unit !== type) {
             view.dataset.unit = type;
             const canvas = view.querySelector('canvas');
-            const label = giant ? '적 거인' : '적 최다 병종';
+            const label = giant ? '적 거인' : '가장 많은 적';
             view.querySelector('small').textContent = label;
             view.setAttribute('aria-label', label);
             if (giant) NumoriWorld.giantPortrait(canvas, type, 1);
@@ -210,11 +210,11 @@
             ['thrower', '두 자리 이상 소수', '11, 13, 17'],
             ['spear', '10의 배수', '10, 20, 30'],
             ['shield', '3의 배수', '6, 12, 15'],
-            ['archer', '나머지 양의 정수', '5, 8, 14'],
+            ['archer', '나머지 자연수', '5, 8, 14'],
         ];
         openPanel(
             '병종이 정해지는 순서',
-            '<p>수식 결과를 그대로 보고 위에서 처음 맞는 병종이 출격해요. 10은 창병, 13은 투척병이에요.</p><ul class="unit-key">' +
+            '<p>계산 결과에 따라 병종표 위에서부터 처음 맞는 병종이 출격해요. (예: 10 → 창병, 13 → 투척병)</p><ul class="unit-key">' +
                 rules
                     .map(
                         ([id, rule, examples]) =>
@@ -265,7 +265,8 @@
         if (!active()) return;
         const goal = economy.sides[localSide].targets.summon;
         const solution = economy.summonHint(localSide, editor.otherCosts());
-        let message = '지금 손패에서 두 연산 이내의 풀이를 찾지 못했어요.';
+        $('#hintTitle').hidden = goal == null || Boolean(solution);
+        let message = '가진 블록으로 연산 2번 안에 목표값을 만드는 식을 찾지 못했어요.';
         if (goal == null) message = '일꾼이 자원을 가져오면 새 목표가 나와요.';
         if (solution) {
             let first = solution;
@@ -573,20 +574,20 @@
         audio.play(won ? 'win' : 'lose');
         const rows = [
             ['경기 시간', formatTime(battle.time)],
-            ['총 생산 병력', st.produced],
+            ['총 출격 병력', st.produced],
             ['확보한 거인', battle.station.recruits[localSide] + '마리'],
             ['파괴한 적 타워', battle.stats.towerLosses[1 - localSide] + ' / 2'],
             ['최대 동시 병력', st.maxArmy],
             [
-                '병종별 생산',
+                '병종별 출격',
                 Object.keys(Battle.roles)
                     .map((k) => Battle.types[k].name + ' ' + st.byType[k])
                     .join(' · '),
             ],
             ['정확히 맞힌 목표', st.hits],
-            ['가장 큰 수식값', Number(st.maxValue.toPrecision(7))],
-            ['최대 한 번 생산', st.maxBatch],
-            ['초과 소멸', st.waste],
+            ['가장 큰 계산 결과', Number(st.maxValue.toPrecision(7))],
+            ['한 번에 출격한 최대 병력', st.maxBatch],
+            ['상한 초과 제외', st.waste],
             [
                 '사용한 연산자',
                 Object.entries(st.operators)
@@ -669,14 +670,14 @@
             label = giant.role;
             phase = '중립';
             if (station.presence[0] > 0 && station.presence[0] === station.presence[1]) {
-                label = '제단';
-                phase = '경합';
+                label = '제단 경합';
+                phase = '점령 정지';
             } else if (station.claimant >= 0) {
                 label = team(station.claimant) + ' 확보';
                 phase = Math.floor(station.progress * 100) + '%';
                 if (station.progress >= 1) {
-                    label = team(station.claimant);
-                    phase = '병력 가득';
+                    label = team(station.claimant) + ' 병력 가득 참';
+                    phase = '거인 합류 대기';
                 }
             }
         } else if (justRecruited) {

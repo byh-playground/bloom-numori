@@ -2149,11 +2149,11 @@
                 remaining = '';
             } else if (allies === enemies) {
                 state = 'contested';
-                heading = '경합 · 일시정지';
+                heading = '경합 · 점령 정지';
                 remaining = side >= 0 ? team + ' ' + Math.floor(progress * 100) + '%' : '';
             } else if (progress === 1) {
                 state = 'full';
-                heading = team + ' 점령 완료';
+                heading = team + ' 거인 대기';
                 remaining = '병력 가득';
             } else {
                 state = 'capturing';
@@ -2220,10 +2220,10 @@
                 work.phase === 'launched'
                     ? 'AI 출격'
                     : !waiting
-                      ? 'AI 수식 풀이'
+                      ? 'AI 식 만드는 중'
                       : ({
-                            resources: 'AI 카드 수집 중',
-                            space: 'AI 병력 자리 대기',
+                            resources: 'AI 블록 수집 중',
+                            space: 'AI 출격 대기 (자리 없음)',
                             tactics: 'AI 다음 출격 준비',
                         }[work.reason] ?? 'AI 대기');
             const target = work.target == null ? '' : `목표 ${work.target}`;

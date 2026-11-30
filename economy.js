@@ -85,7 +85,7 @@
         charger: '두 자리 이상 완전제곱수',
         thrower: '두 자리 이상 소수(Prime)',
         shield: '3의 배수',
-        archer: '나머지 양의 정수',
+        archer: '나머지 자연수',
     };
     const integerTypes = new Map();
     function modularPower(base, exponent, modulus) {
@@ -514,23 +514,23 @@
                 return fail('종료된 전투입니다.');
             if (!reserved || Object.values(reserved).some((n) => !Number.isSafeInteger(n) || n < 0))
                 return fail('자원 예약을 확인하세요.');
-            if (!result.ok) return fail(result.error || '수식을 완성하세요.');
-            if (!ACTIONS.includes(type)) return fail('생산 대상을 선택하세요.');
+            if (!result.ok) return fail(result.error || '식을 완성하세요.');
+            if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
             const classification = classify(result);
-            if (!classification) return fail('소환하려면 양의 정수로 이어서 만드세요.');
+            if (!classification) return fail('1 이상의 자연수로 만드세요.');
             const range = summonRange(target);
             Object.assign(preview, troopPlan(result, classification, target, range, this.config));
-            if (!range) return fail('채집 후 소환 목표가 정해져요.');
+            if (!range) return fail('일꾼이 자원을 가져오면 출격 목표가 정해져요.');
             if (!preview.raw)
-                return fail(`소환하려면 ${range.min}~${range.max} 사이의 정수를 만드세요.`);
+                return fail(`출격하려면 ${range.min}~${range.max} 사이의 자연수를 만드세요.`);
             preview.actual = Math.min(Math.max(0, room), preview.raw);
             preview.waste = preview.raw - preview.actual;
             if (room <= 0) return fail('병력 상한 1,000마리에 도달했어요.');
             for (const [k, n] of Object.entries(result.cost)) {
                 if ((s.inventory[k] || 0) - (reserved[k] || 0) < n)
-                    return fail('사용할 수 있는 자원 블록이 부족합니다.');
+                    return fail('사용할 수 있는 블록이 부족해요.');
             }
-            if (!(s.inventory['='] > 0)) return fail('생산에 필요한 등호가 없습니다.');
+            if (!(s.inventory['='] > 0)) return fail('출격할 등호가 부족해요.');
             preview.ok = true;
             return preview;
         }

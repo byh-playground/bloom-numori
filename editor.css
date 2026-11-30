@@ -696,6 +696,8 @@
         height: 44px;
         padding: 1px 2px;
         font-size: 11px;
+        white-space: normal;
+        word-break: keep-all;
     }
     .ne-foot {
         grid-row: 3;
@@ -820,7 +822,6 @@
     }
     .ne-toolbar button {
         padding-inline: 0;
-        white-space: nowrap;
     }
     .numori-editor .ne-keyboard .ne-produce {
         display: grid;

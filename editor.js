@@ -66,19 +66,20 @@
         let lastPayable = null;
         const cache = new Map();
         const M = globalThis.MathCore;
+        const dispatchHelp = '출격 시 등호 1개 소모 (단축키: Enter)';
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
         <div class="ne-pair">
-          <div class="ne-goal-cell"><span class="ne-goal-label">목표 숫자</span><strong class="ne-goal"></strong><button class="ne-hint" data-act="hint" aria-label="수식 힌트" aria-controls="targetHint" aria-expanded="false">힌트</button></div>
-          <div class="ne-result-cell"><span>내 수식값</span><strong class="ne-result"></strong></div>
-          <div class="ne-dispatch-cell"><span class="ne-dispatch-label">출격 병력</span><strong class="ne-dispatch-count ne-unit-count">0마리</strong></div>
+          <div class="ne-goal-cell"><span class="ne-goal-label">목표 숫자</span><strong class="ne-goal"></strong><button class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false">힌트</button></div>
+          <div class="ne-result-cell"><span>계산 결과</span><strong class="ne-result"></strong></div>
+          <div class="ne-dispatch-cell"><span class="ne-dispatch-label">출격 수</span><strong class="ne-dispatch-count ne-unit-count">0마리</strong></div>
         </div>
         <div class="ne-rule"></div><div class="ne-delta"></div>
         <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>수식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관한 뒤 새 수식을 만듭니다" aria-label="수식 보관, 현재 수식을 보관하고 새로 시작">수식 보관</button><button type="button" data-action="undo" title="마지막 입력 취소" aria-label="마지막 입력 되돌리기">되돌림</button><button type="button" data-action="clear" title="모든 블록 반환">초기화</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="지금 식을 보관하고 새 식을 만들어요." aria-label="식 보관, 지금 식을 보관하고 새 식 시작">식 보관</button><button type="button" data-action="undo" title="마지막 식 편집을 실행 취소해요.">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button></div></div>
         <div class="ne-sheet">
           <div class="ne-expression"></div>
         </div>
@@ -87,7 +88,7 @@
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers"></div></div>
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators"></div></div>
       </div>
-      <div class="ne-deploy"><div class="ne-preview"></div><button type="button" data-action="produce" class="ne-produce"><b class="ne-produce-arrow" aria-hidden="true">=</b><span class="ne-produce-label">출격 대기</span><small class="ne-produce-detail"></small></button><div class="ne-notice" role="status"></div></div></div>
+      <div class="ne-deploy"><div class="ne-preview"></div><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span><div class="ne-notice" role="status"></div></div></div>
       <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
         const write = (selector, html) => {
@@ -127,7 +128,7 @@
             const bank = path === null && state.root ? [...state.stored, state.root] : state.stored;
             const updated = path === null ? node : replace(state.root, path, node);
             if (!canPay([updated, ...bank])) {
-                hint('사용 가능한 숫자가 부족합니다.');
+                hint('사용할 수 있는 숫자 블록이 부족해요.');
                 return;
             }
             snapshot();
@@ -143,7 +144,7 @@
             const args = swapping ? old.args : [old, null];
             const updated = replace(state.root, path, M.op(id, ...args));
             if (!canPay([updated, ...state.stored])) {
-                hint('사용 가능한 연산자가 부족합니다.');
+                hint('사용할 수 있는 연산 블록이 부족해요.');
                 return;
             }
             snapshot();
@@ -197,7 +198,7 @@
                     if (destroyed) return;
                 }
                 if (!outcome?.ok) {
-                    hint(outcome?.reason || outcome?.error || '지금은 생산할 수 없습니다.');
+                    hint(outcome?.reason || outcome?.error || '지금은 출격할 수 없어요.');
                     return;
                 }
                 const bank = state.stored.slice();
@@ -270,7 +271,7 @@
             const qualified = complete && hasTarget && preview?.matched;
             write('.ne-goal', hasTarget ? escapeHtml(decimalText(target)) : '—');
             const band = hasTarget
-                ? `${decimalText(range.min)}~${decimalText(range.max)} 출격`
+                ? `출격 범위: ${decimalText(range.min)}~${decimalText(range.max)}`
                 : '';
             const near = base * (globalThis.Economy?.config?.nearMultiplier ?? 2);
             const actual = valid ? preview.actual : 0;
@@ -280,7 +281,7 @@
             }
             const route = dispatchRoute();
             const destination = routeName(route);
-            write('.ne-dispatch-label', valid ? escapeHtml(destination) : '출격 병력');
+            write('.ne-dispatch-label', valid ? escapeHtml(destination) : '출격 수');
             write('.ne-dispatch-count', decimalText(actual) + '마리');
             const dispatch = find('.ne-dispatch-cell');
             dispatch.classList.toggle('ready', actual > 0);
@@ -309,12 +310,12 @@
                     difference = preview.waste
                         ? `${tier} · 보상 ${preview.raw}마리 중 ${actual}마리 출격`
                         : `${tier} → ${actual}마리`;
-                } else if (result.value < range.min || result.value > range.max) {
+                } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요.';
+                else if (result.value < range.min || result.value > range.max) {
                     const lower = result.value < range.min;
                     const gap = lower ? range.min - result.value : result.value - range.max;
-                    difference = `${band} · ${decimalText(gap)} ${lower ? '더하면' : '줄이면'} 출격 가능`;
-                } else if (!preview?.unitType) difference = '양의 정수로 완성하세요';
-                else difference = preview?.reason || '출격 대기';
+                    difference = `${decimalText(gap)} ${lower ? '더하면' : '줄이면'} 출격 범위에 들어가요.`;
+                } else difference = preview?.reason || '조건 미달';
             }
             write('.ne-delta', escapeHtml(difference));
             const showUnit = !!preview?.unitType && complete && result.value > 0;
@@ -397,21 +398,28 @@
             write(
                 '.ne-preview',
                 valid && waste > 0
-                    ? `예상 ${decimalText(preview.raw)}마리 중 병력 상한 초과로 <b>${decimalText(waste)}마리 소멸</b>`
+                    ? `병력 상한 초과: <b>${decimalText(actual)}마리만 출격</b> (${decimalText(waste)}마리 제외)`
                     : '',
             );
             const launch = find('[data-action="produce"]');
             launch.disabled = !valid || awaitingHost || options.active?.() === false;
             launch.dataset.destination = valid ? route : '';
-            write('.ne-produce-arrow', valid ? (route === 'supply' ? '↓' : '↑') : '=');
-            write('.ne-produce-label', valid ? escapeHtml(destination) : '출격 대기');
+            write('.ne-produce-arrow', route === 'supply' ? '↓' : '↑');
+            write(
+                '.ne-produce-label',
+                valid
+                    ? `출격 · ${escapeHtml(destination)}`
+                    : complete && hasTarget
+                      ? '조건 미달'
+                      : '출격',
+            );
             write(
                 '.ne-produce-detail',
                 awaitingHost
                     ? '출격 확인 중'
                     : valid
-                      ? `${decimalText(actual)}마리 출격`
-                      : '등호 ' + (inventory['='] || 0) + '개',
+                      ? `${decimalText(actual)}마리 · 등호 1개 사용`
+                      : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
                 launch.setAttribute(
