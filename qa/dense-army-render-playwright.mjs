@@ -78,7 +78,7 @@ async function testScenario(scenario) {
                 backend: world.renderStats.backend,
                 quads: world.renderStats.quads ?? null,
                 drawCalls: world.renderStats.drawCalls ?? null,
-                renderer: document.querySelector('.nr-world')?.dataset.renderer,
+                renderer: globalThis.document.querySelector('.nr-world')?.dataset.renderer,
             };
         }, count);
         summary.push({ view: scenario.name, ...sample });
