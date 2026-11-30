@@ -344,20 +344,13 @@
     const dockedTools = matchMedia(
         '(min-height: 365px) and (max-height: 500px) and (orientation: landscape)',
     );
-    const shortField = matchMedia('(max-height: 345px) and (orientation: landscape)');
     function placeFieldTools() {
         const bar = $('.field-tools');
         const inDesk = dockedTools.matches && !$('#gameScreen').classList.contains('field-focused');
         const host = $(inDesk ? '#fieldToolsDock' : '.field');
         if (bar.parentNode !== host) host.appendChild(bar);
-        const routes = $('#frontRoutes');
-        const fieldRoutes =
-            shortField.matches || $('#gameScreen').classList.contains('field-focused');
-        if (fieldRoutes && routes.parentNode !== $('.field')) $('.field').append(routes);
-        if (!fieldRoutes && routes.parentNode !== $('.desk')) $('.desk').prepend(routes);
     }
     dockedTools.addEventListener('change', placeFieldTools);
-    shortField.addEventListener('change', placeFieldTools);
     function fieldFocus(expanded) {
         $('#gameScreen').classList.toggle('field-focused', expanded);
         const control = $('[data-act="fieldFocus"]');
@@ -475,7 +468,6 @@
                     routePreselected = false;
                 }
                 routePayable = false;
-                showRoutes();
                 audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
                 if (followOpening) world.followFirstDeployment();
                 else world.followDeployment(p.route);
@@ -499,7 +491,6 @@
             routeName: (route) => routeNames[route],
             onAim(route) {
                 aimRoute = route;
-                showRoutes();
             },
             payable(payable) {
                 routePayable = payable;
@@ -534,8 +525,7 @@
                         selectedRoute = 'bridge';
                         routePreselected = false;
                         routePayable = false;
-                        showRoutes();
-                        audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
+                                audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
                         if (followOpening) world.followFirstDeployment();
                         else world.followDeployment(p.route);
                         showLaunchReceipt(p);
@@ -738,70 +728,15 @@
             'result',
         );
     }
+    // Battlefield route highlighting only appears during the active slide gesture.
     function currentRouteCue() {
-        if (!battle) return null;
-        if (aimRoute) return { route: aimRoute, state: 'selected' };
-        if (routePayable) return { route: 'bridge', state: 'selected' };
-        if (dispatched && battle.time - dispatched.time < 5.4)
-            return { route: dispatched.route, state: 'dispatched' };
-        return null;
-    }
-    function routeDefense(route) {
-        const own = battle.towers[localSide][route];
-        const enemy = battle.towers[1 - localSide][route];
-        const condition = (tower) =>
-            tower.hp > 0 ? '체력 ' + Math.ceil(tower.hp) + '/' + tower.maxHp : '파괴';
-        return '아군 타워 ' + condition(own) + ' · 적 타워 ' + condition(enemy);
-    }
-    function showRoutes() {
-        for (const route of Object.keys(routeNames)) {
-            const card = document.querySelector('[data-front="' + route + '"]');
-            card.dataset.active = String(aimRoute === route);
-            card.title = routeNames[route] + ' · ' + routeDefense(route);
-        }
-        showGiantStatus(battle.station);
-    }
-    function showGiantStatus(station) {
-        const giant = Battle.giants[station.giantKind];
-        const recruit = station.lastRecruit;
-        const justRecruited = recruit && battle.time - recruit.time < 4;
-        const team = (side) => (side === localSide ? '아군' : '적군');
-        let name = giant?.name ?? '새 거인 대기';
-        let label = '다음 거인';
-        let phase =
-            Math.max(0, Math.ceil((station.nextSpawn ?? battle.time) - battle.time - 1e-8)) + '초';
-        if (giant) {
-            label = giant.role;
-            phase = '중립';
-            if (station.presence[0] > 0 && station.presence[0] === station.presence[1]) {
-                label = '제단 경합';
-                phase = '점령 정지';
-            } else if (station.claimant >= 0) {
-                label = team(station.claimant) + ' 확보';
-                phase = Math.floor(station.progress * 100) + '%';
-                if (station.progress >= 1) {
-                    label = team(station.claimant) + ' 병력 가득 참';
-                    phase = '거인 합류 대기';
-                }
-            }
-        } else if (justRecruited) {
-            name = Battle.giants[recruit.giantKind].name + ' 합류';
-            label = team(recruit.side) + ' 확보';
-        }
-        for (const [selector, value] of [
-            ['#giantName', name],
-            ['#giantPhaseLabel', label],
-            ['#giantPhase', phase],
-        ]) {
-            const node = $(selector);
-            if (node.textContent !== value) node.textContent = value;
-        }
+        if (!battle || !aimRoute) return null;
+        return { route: aimRoute, state: 'selected' };
     }
     function hud() {
         const s = economy.sides[localSide];
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
-        showRoutes();
         if (hintGoal !== null && hintGoal !== s.targets.summon) closeHint();
         $('#baseHud').innerHTML = [localSide, 1 - localSide]
             .map(
