@@ -212,9 +212,16 @@
                     state = { ...fresh(), stored: bank };
                     history = [];
                 }
-                notice = name === 'hold'
-                    ? '출격 예약 완료 · ' + (outcome.slot + 1) + '번 슬롯 · ' + outcome.prepared + '마리'
-                    : summonReceipt(outcome) + (outcome.elite ? ' · 정예!' : '') + (outcome.overclock ? ' · 오버클럭!' : '');
+                notice =
+                    name === 'hold'
+                        ? '출격 예약 완료 · ' +
+                          (outcome.slot + 1) +
+                          '번 슬롯 · ' +
+                          outcome.prepared +
+                          '마리'
+                        : summonReceipt(outcome) +
+                          (outcome.elite ? ' · 정예!' : '') +
+                          (outcome.overclock ? ' · 오버클럭!' : '');
             } else if (name === 'undo') {
                 if (!history.length) return;
                 state = history.pop();
@@ -275,7 +282,10 @@
             const held = options.held?.() ?? [];
             const accuracy = options.accuracy?.() ?? 0;
             const eliteReady = options.eliteReady?.() ?? false;
-            const boostSeconds = Math.max(0, (options.boostUntil?.() ?? 0) - (options.matchTime?.() ?? 0));
+            const boostSeconds = Math.max(
+                0,
+                (options.boostUntil?.() ?? 0) - (options.matchTime?.() ?? 0),
+            );
             const base = globalThis.Economy?.config?.baseBatch ?? 8;
             const multiplier =
                 options.troopMultiplier?.() ?? globalThis.Economy?.config?.troopMultiplier ?? 3;
@@ -379,7 +389,13 @@
                 })
                 .join('');
             write('.ne-shelf', shelf ? '<span class="ne-bank-label">보관한 식</span>' + shelf : '');
-            find('.ne-foot').hidden = !(prompt || shelf || held.length || valid || find('.ne-actions').childElementCount);
+            find('.ne-foot').hidden = !(
+                prompt ||
+                shelf ||
+                held.length ||
+                valid ||
+                find('.ne-actions').childElementCount
+            );
             function updateKeys(selector, keys, isOp) {
                 const attr = isOp ? 'op' : 'number';
                 write(
@@ -453,11 +469,21 @@
             });
             write('.ne-queue', heldButtons.join(''));
             const holdButton = find('[data-action="hold"]');
-            holdButton.disabled = !valid || held.length >= Economy.holdSlots || awaitingHost || options.active?.() === false;
-            holdButton.textContent = held.length >= Economy.holdSlots ? '대기 슬롯 가득' : '출격 예약';
-            for (const button of find('.ne-queue').children) button.disabled = awaitingHost || options.active?.() === false;
+            holdButton.disabled =
+                !valid ||
+                held.length >= Economy.holdSlots ||
+                awaitingHost ||
+                options.active?.() === false;
+            holdButton.textContent =
+                held.length >= Economy.holdSlots ? '대기 슬롯 가득' : '출격 예약';
+            for (const button of find('.ne-queue').children)
+                button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
-            const comboMessage = eliteReady ? '다음 출격 정예 준비!' : accuracy ? `연속 정답 ${accuracy}/3${boostSeconds > 0 ? ' · 채집 가속 ' + Math.ceil(boostSeconds) + '초' : ''}` : '';
+            const comboMessage = eliteReady
+                ? '다음 출격 정예 준비!'
+                : accuracy
+                  ? `연속 정답 ${accuracy}/3${boostSeconds > 0 ? ' · 채집 가속 ' + Math.ceil(boostSeconds) + '초' : ''}`
+                  : '';
             const message =
                 notice ||
                 (complete && !valid
