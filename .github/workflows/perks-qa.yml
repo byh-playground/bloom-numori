@@ -1,0 +1,62 @@
+name: Perks feature QA (temporary)
+on:
+    push:
+        branches: [feat/collectible-perks-qa]
+    pull_request:
+        branches: [main]
+permissions:
+    contents: write
+jobs:
+    qa:
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci
+            - name: Format modified feature source
+              if: github.event_name == 'push'
+              run: |
+                  npx prettier --write perks.js economy.js game.js editor.js index.html lobby.css match-session.js eslint.config.mjs qa/perks.test.cjs qa/perks-ui-playwright.mjs qa/tactical-ux-playwright.mjs
+                  npx eslint --fix perks.js economy.js game.js editor.js index.html match-session.js eslint.config.mjs qa/perks.test.cjs qa/perks-ui-playwright.mjs qa/tactical-ux-playwright.mjs || true
+            - name: Commit formatting to feature branch
+              if: github.event_name == 'push'
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add perks.js economy.js game.js editor.js index.html lobby.css match-session.js eslint.config.mjs qa/perks.test.cjs qa/perks-ui-playwright.mjs qa/tactical-ux-playwright.mjs
+                  if ! git diff --cached --quiet; then
+                    git commit -m "style: format perk feature and QA checks"
+                    git push origin HEAD:refs/heads/feat/collectible-perks-qa
+                  fi
+            - name: Verify formatting and lint
+              run: |
+                  npx prettier --check perks.js economy.js game.js editor.js index.html lobby.css match-session.js eslint.config.mjs qa/perks.test.cjs qa/perks-ui-playwright.mjs qa/tactical-ux-playwright.mjs
+                  npx eslint perks.js economy.js game.js editor.js index.html match-session.js eslint.config.mjs qa/perks.test.cjs qa/perks-ui-playwright.mjs qa/tactical-ux-playwright.mjs
+            - name: Unit regression
+              run: node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
+            - name: Pages source dependencies
+              run: python3 tools/pages-source.py "${RUNNER_TEMP}/numori-pages-check"
+            - name: Install browser
+              run: npx playwright install --with-deps chromium
+            - name: Launch test server
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/numori-server.log 2>&1 &
+                  sleep 2
+            - name: Collectible perks browser UX smoke
+              run: node qa/perks-ui-playwright.mjs http://127.0.0.1:8765/
+            - name: Existing tactical UX regression
+              run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: numori-perks-qa-screens
+                  path: |
+                      qa-out/perks-ui/
+                      qa-out/tactical-ux/
