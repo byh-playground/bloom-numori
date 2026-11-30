@@ -8,7 +8,9 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const root = join(__dirname, '..');
 class SeededPRNG {
-    constructor(seed) { this.value = seed >>> 0 || 1; }
+    constructor(seed) {
+        this.value = seed >>> 0 || 1;
+    }
     nextUint32() {
         this.value = (Math.imul(1664525, this.value) + 1013904223) >>> 0;
         return this.value;
@@ -29,10 +31,15 @@ const { Economy, MathCore } = sandbox;
 const expression = () => MathCore.op('mul', MathCore.num('8'), MathCore.num('4'));
 function create() {
     const battle = {
-        bases: [{ x: 360, y: 900 }, { x: 2640, y: 900 }],
+        bases: [
+            { x: 360, y: 900 },
+            { x: 2640, y: 900 },
+        ],
         winner: -1,
         totals: [0, 0],
-        count(side) { return this.totals[side]; },
+        count(side) {
+            return this.totals[side];
+        },
         spawn(side, type, amount, matched, options) {
             this.lastSpawn = { side, type, amount, matched, options };
             this.totals[side] += amount;
@@ -81,7 +88,7 @@ test('after ten seconds the held batch decreases without changing the math', () 
 });
 test('three consecutive exact answers earn one elite wave', () => {
     const { economy, battle, side } = create();
-    side.inventory = { '8': 8, '4': 8, mul: 8, '=': 8 };
+    side.inventory = { 8: 8, 4: 8, mul: 8, '=': 8 };
     for (let i = 0; i < 3; i++) {
         side.targets.summon = 32;
         assert.equal(economy.produce(0, 'summon', expression()).ok, true);
@@ -98,7 +105,7 @@ test('three consecutive exact answers earn one elite wave', () => {
 });
 test('a non-exact result resets the accuracy chain', () => {
     const { economy, side } = create();
-    side.inventory = { '8': 8, '4': 8, mul: 8, '=': 8 };
+    side.inventory = { 8: 8, 4: 8, mul: 8, '=': 8 };
     side.targets.summon = 32;
     economy.produce(0, 'summon', expression());
     assert.equal(side.accuracy, 1);
