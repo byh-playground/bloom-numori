@@ -39,7 +39,7 @@
                 </section>
                 <section class="title-play" aria-label="경기 시작">
                     <div class="level-row">
-                        <b id="levelLabel">상대 AI</b>
+                        <b id="levelLabel">AI 난이도</b>
                         <div id="difficulty" aria-labelledby="levelLabel" role="group">
                             <button type="button" data-level="easy" aria-pressed="false">
                                 쉬움
@@ -84,12 +84,15 @@
                 <section class="field">
                     <div id="world"></div>
                     <output id="frameMeter" hidden aria-label="렌더 성능"></output>
-                    <div id="enemyForces" hidden aria-label="적 최다 병종">
+                    <div id="enemyForces" hidden aria-label="가장 많은 적">
                         <canvas width="64" height="64" aria-hidden="true"></canvas>
-                        <div><small>적 최다 병종</small><strong></strong></div>
+                        <div><small>가장 많은 적</small><strong></strong></div>
                     </div>
-                    <section id="targetHint" hidden aria-label="수식 힌트">
-                        <p id="hintClue"></p>
+                    <section id="targetHint" hidden aria-label="식 힌트">
+                        <div class="hint-copy">
+                            <strong id="hintTitle" hidden>짧은 풀이 못 찾음</strong>
+                            <p id="hintClue"></p>
+                        </div>
                         <button data-act="hintReveal">풀이 보기</button>
                         <button data-act="hintClose" aria-label="힌트 닫기">×</button>
                     </section>
@@ -109,9 +112,9 @@
                             data-act="labor"
                             aria-controls="laborPanel"
                             aria-expanded="false"
-                            aria-label="채집 배정"
+                            aria-label="일꾼 배정"
                         >
-                            <span class="wide-label">채집 배정</span
+                            <span class="wide-label">일꾼 배정</span
                             ><span class="short-label" aria-hidden="true">배정</span>
                         </button>
                         <section id="laborPanel" aria-label="광산별 일꾼 배정" hidden>
@@ -132,7 +135,7 @@
                         </button>
                     </div>
                 </section>
-                <aside class="desk" aria-label="생산 작업대">
+                <aside class="desk" aria-label="출격 작업대">
                     <div id="frontRoutes" role="group" aria-label="출격 전선">
                         <button
                             type="button"

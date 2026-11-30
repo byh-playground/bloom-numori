@@ -1020,7 +1020,7 @@ dialog label {
     padding: 4px 5px 4px 8px;
     font-size: 12px;
 }
-#hintClue {
+.hint-copy {
     flex: 1;
     overflow-wrap: anywhere;
 }
