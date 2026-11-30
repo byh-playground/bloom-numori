@@ -584,8 +584,10 @@
             const rect = button.getBoundingClientRect();
             const width = Math.min(254, Math.max(180, window.innerWidth - 16));
             flickCue.style.width = width + 'px';
+            const desk = element.getBoundingClientRect();
             flickCue.style.left = Math.max(8, Math.min(window.innerWidth - width - 8,
-                rect.left + rect.width / 2 - width / 2)) + 'px';
+                Math.max(desk.left + 4, Math.min(desk.right - width - 4,
+                    rect.left + rect.width / 2 - width / 2)))) + 'px';
             flickCue.style.top = Math.max(8, rect.top - 51) + 'px';
             button.setPointerCapture(event.pointerId);
             event.preventDefault();
