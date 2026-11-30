@@ -1065,3 +1065,113 @@
         min-height: 36px;
     }
 }
+
+/* Compact accuracy feedback lives on the existing result panel, not a new HUD row. */
+.ne-result-cell {
+    position: relative;
+}
+.ne-combo {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    font-size: 10px;
+    line-height: 1.1;
+    font-weight: 750;
+    color: #7a5a18;
+}
+.ne-combo-bars {
+    display: inline-flex;
+    gap: 2px;
+}
+.ne-combo-bars i {
+    width: 8px;
+    height: 6px;
+    border-radius: 2px;
+    background: #c9ccc0;
+}
+.ne-combo-bars i.is-lit {
+    background: #e0a53b;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+    /* One stable keypad layout in both empty and populated hold states. */
+    .numori-editor,
+    .numori-editor:has(.ne-foot:not([hidden])) {
+        grid-template-rows: 66px 44px 44px 90px 44px;
+    }
+    .ne-foot,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-foot {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        min-height: 44px;
+        height: 44px;
+        margin: 0;
+        gap: 4px;
+        overflow-x: auto;
+    }
+    .ne-foot .ne-context {
+        display: none;
+    }
+    .ne-numbers,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-numbers {
+        grid-row: 4 / span 2;
+    }
+    .ne-basic-operators,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-basic-operators {
+        grid-row: 4;
+    }
+    .ne-deploy .ne-produce,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-produce {
+        grid-row: 5;
+    }
+    .ne-kicker {
+        width: 165px;
+    }
+    .ne-toolbar {
+        grid-template-columns: 69px 44px 44px;
+    }
+    .ne-expression {
+        margin-right: 169px;
+    }
+    .ne-combo {
+        top: 2px;
+        right: 4px;
+        gap: 3px;
+        font-size: 9px;
+    }
+    .ne-combo-bars i {
+        width: 4px;
+        height: 5px;
+    }
+    .numori-editor .ne-hold-actions button {
+        min-height: 44px;
+        padding: 2px 5px;
+        font-size: 11px;
+    }
+}
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .ne-combo {
+        top: 2px;
+        right: 4px;
+        font-size: 9px;
+    }
+    .numori-editor .ne-hold-actions button {
+        min-height: 30px;
+        padding: 2px 4px;
+    }
+}
+
+.numori-editor .ne-hold-actions .ne-hold {
+    min-width: 64px;
+}
+
+/* A short progress fraction leaves the result label readable at every viewport. */
+.ne-combo-label {
+    display: none;
+}
+.ne-combo-short {
+    display: inline;
+}

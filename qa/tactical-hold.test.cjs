@@ -75,16 +75,37 @@ test('holds prepay blocks and equals, reserving at most two slots', () => {
     assert.equal(side.held.length, 0);
     assert.equal(battle.count(0), 48);
 });
-test('after ten seconds the held batch decreases without changing the math', () => {
+test('held troops never decay, even after a long tactical pause', () => {
     const { economy, side } = create();
     side.targets.summon = 32;
     economy.hold(0, 'summon', expression());
-    economy.time = 16;
+    economy.time = 120;
+    assert.equal(economy.heldCount(0, 0), 24);
     const result = economy.release(0, 0, 'bridge');
     assert.equal(result.ok, true);
-    assert.equal(result.actual, 23);
-    assert.equal(result.waste, 1);
+    assert.equal(result.actual, 24);
+    assert.equal(result.waste, 0);
     assert.equal(result.value, 32);
+});
+test('two prepared waves deploy with one atomic command and automatic same-kind overclock', () => {
+    const { economy, battle, side } = create();
+    assert.equal(economy.releaseAll(0, 'bridge').ok, false);
+    side.targets.summon = 32;
+    assert.equal(economy.hold(0, 'summon', expression()).ok, true);
+    side.targets.summon = 32;
+    assert.equal(economy.hold(0, 'summon', expression()).ok, true);
+    const before = side.inventory['='];
+    const result = economy.releaseAll(0, 'supply');
+    assert.equal(result.ok, true);
+    assert.equal(result.waves.length, 2);
+    assert.equal(result.actual, 48);
+    assert.equal(result.route, 'supply');
+    assert.equal(result.waves[0].overclock, false);
+    assert.equal(result.waves[1].overclock, true);
+    assert.equal(side.held.length, 0);
+    assert.equal(side.inventory['='], before);
+    assert.equal(battle.count(0), 48);
+    assert.equal(economy.releaseAll(0, 'supply').ok, false);
 });
 test('three consecutive exact answers earn one elite wave', () => {
     const { economy, battle, side } = create();

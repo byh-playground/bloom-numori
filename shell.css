@@ -1331,3 +1331,28 @@ dialog label {
         padding-inline: 4px;
     }
 }
+
+/* Prepared-wave count is a second HUD line on narrow screens, never extra width. */
+#armyHud .army-held::before {
+    content: ' · ';
+}
+#armyHud .army-held {
+    font: inherit;
+}
+@media (max-width: 680px) and (orientation: portrait),
+    (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    #armyHud {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        line-height: 1.05;
+    }
+    #armyHud .army-held {
+        font-size: 9px;
+    }
+    #armyHud .army-held::before {
+        content: '';
+    }
+}

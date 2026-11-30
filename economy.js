@@ -633,7 +633,6 @@
                 target: p.target,
                 value: p.value,
                 equation: MathCore.format(ast) + ' = ' + p.value,
-                bornMs: Math.round(this.time * 1000),
             };
             s.held.push(order);
             s.stats.heldWaves++;
@@ -652,16 +651,9 @@
                 prepared: order.raw,
             };
         }
-        // Hold penalties are evaluated from fixed-tick time; no timer or client clock.
+        // Preparing a unit wave is prepaid; no timer or hidden loss punishes waiting.
         heldCount(side, slot) {
-            const order = this.sides[side].held[slot];
-            if (!order) return 0;
-            const elapsedMs = Math.max(0, Math.round(this.time * 1000) - order.bornMs);
-            const penalty = Math.min(
-                Math.floor(order.raw / 2),
-                Math.floor(Math.max(0, elapsedMs - 10000) / 5000),
-            );
-            return Math.max(1, order.raw - penalty);
+            return this.sides[side].held[slot]?.raw ?? 0;
         }
         release(side, slot, route = 'bridge') {
             const s = this.sides[side];
@@ -710,6 +702,33 @@
             st.maxBatch = Math.max(st.maxBatch, actual);
             st.waste += outcome.waste;
             return outcome;
+        }
+        // Two prepared waves are released as one authoritative command.
+        // Validate capacity and route first to prevent partial consumption.
+        releaseAll(side, route = 'bridge') {
+            const held = this.sides[side].held;
+            if (held.length !== HOLD_SLOTS)
+                return { ok: false, reason: '함께 출격할 병력 2개를 준비하세요.' };
+            if (this.battle.winner !== -1 || !Object.hasOwn(Battle.routes, route))
+                return { ok: false, reason: '지금은 출격할 수 없어요.' };
+            const reserved = held.reduce((total, order) => total + order.raw, 0);
+            if (this.battle.count(side) + reserved > this.config.armyLimit)
+                return { ok: false, reason: '병력 상한을 확인하세요.' };
+            const waves = [];
+            for (let i = 0; i < HOLD_SLOTS; i++) {
+                const result = this.release(side, 0, route);
+                if (!result.ok) throw new Error('검증된 준비 병력 출격이 실패했습니다.');
+                waves.push(result);
+            }
+            return {
+                ok: true,
+                route,
+                waves,
+                actual: waves.reduce((sum, wave) => sum + wave.actual, 0),
+                matched: waves.some((wave) => wave.matched),
+                elite: waves.some((wave) => wave.elite),
+                overclock: waves.some((wave) => wave.overclock),
+            };
         }
         staffMines(side) {
             const crewSize = this.sides[side].workers.length;

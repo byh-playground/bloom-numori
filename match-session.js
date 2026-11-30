@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/3';
+    const scope = 'numori-match/4';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -28,6 +28,7 @@ globalThis.NumoriMatch = (() => {
         if (command.kind === 'surrender') return true;
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
+        if (command.kind === 'releaseAll') return ['bridge', 'supply'].includes(command.route);
         if (command.kind === 'release')
             return (
                 ['bridge', 'supply'].includes(command.route) &&
@@ -99,7 +100,6 @@ globalThis.NumoriMatch = (() => {
                 add(order.value);
                 add(order.raw);
                 add(Number(order.matched));
-                add(order.bornMs);
             }
             for (const w of side.workers) {
                 add(w.id);
@@ -238,6 +238,7 @@ globalThis.NumoriMatch = (() => {
             }
             if (command.kind === 'release')
                 return economy.release(actor, command.slot, command.route);
+            if (command.kind === 'releaseAll') return economy.releaseAll(actor, command.route);
             if (economy.sides[actor].targets.summon !== command.goal)
                 return failed('소환 목표가 바뀌었습니다. 새 목표를 확인하세요.');
             const result =
@@ -254,7 +255,9 @@ globalThis.NumoriMatch = (() => {
             return result;
         }
         function notifyProduced(actor, command, result) {
-            if (['produce', 'release'].includes(command?.kind) && result.ok)
+            if (command?.kind === 'releaseAll' && result.ok) {
+                for (const wave of result.waves) onProduce(actor, null, wave);
+            } else if (['produce', 'release'].includes(command?.kind) && result.ok)
                 onProduce(actor, command.ast ?? null, result);
         }
         function authoritative(actor, command, requestId = 0) {
@@ -480,6 +483,7 @@ globalThis.NumoriMatch = (() => {
                     goal: economy?.sides[side].targets.summon,
                 }),
             release: (slot, route = 'bridge') => submit({ kind: 'release', slot, route }),
+            releaseAll: (route = 'bridge') => submit({ kind: 'releaseAll', route }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
             surrender: () => submit({ kind: 'surrender' }),
             get battle() {
