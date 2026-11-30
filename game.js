@@ -6,6 +6,30 @@
         modal = $('#modal'),
         params = new URLSearchParams(location.search);
     const mines = { mineral: '미네랄', gas: '가스' };
+    let perkProfile = (() => {
+        try { return NumoriPerks.load(localStorage); } catch { return NumoriPerks.normalize(); }
+    })();
+    let tutorialRunning = false;
+    function persistPerks() {
+        try { NumoriPerks.save(localStorage, perkProfile); } catch { /* Private browsing may disable storage. */ }
+    }
+    function renderPerks() {
+        const equipped = perkProfile.equipped;
+        $('#perkSummary').textContent =
+            '퍽 수집 ' + perkProfile.unlocked.length + '/' + NumoriPerks.definitions.length +
+            ' · 장착 ' + equipped.length + '/' + NumoriPerks.maxEquipped;
+        $('#perkChoices').innerHTML = NumoriPerks.definitions.map((perk) => {
+            const owned = perkProfile.unlocked.includes(perk.id);
+            const selected = equipped.includes(perk.id);
+            const disabled = !owned || (!selected && equipped.length >= NumoriPerks.maxEquipped);
+            return '<button type="button" data-perk="' + perk.id +
+                '" aria-pressed="' + selected + '" ' + (disabled ? 'disabled' : '') + '>' +
+                '<strong>' + perk.name + '</strong><span class="perk-state">' +
+                (!owned ? '미획득' : selected ? '장착 중' : '장착') + '</span>' +
+                '<small>' + perk.detail + '</small></button>';
+        }).join('');
+    }
+    renderPerks();
     const routeNames = { upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' };
     const lessons = [
         () =>
@@ -398,6 +422,7 @@
             role,
             seed,
             difficulty: level,
+            perks: role === 'solo' && !tutorial ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
             onStart: () => {
@@ -423,6 +448,7 @@
         makeMatch('solo', undefined, tutorial).open();
     }
     function enterMatch(instance, tutorial) {
+        tutorialRunning = !!tutorial;
         battle = instance.battle;
         economy = instance.economy;
         localSide = instance.side;
@@ -497,7 +523,7 @@
                     return Battle.types[enemy].name + ' 주의';
                 return '';
             },
-            preview: (ast, res) => economy.preview(localSide, 'summon', ast, res),
+            preview: (ast, res, route) => economy.preview(localSide, 'summon', ast, res, route),
             produce: (ast, res, route) => {
                 if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
                 const followOpening =
@@ -649,6 +675,21 @@
         const won = battle.winner === localSide,
             s = economy.sides[localSide],
             st = s.stats;
+        let rewardMessage = '';
+        if (won && match?.role === 'solo' && !tutorialRunning) {
+            const drop = NumoriPerks.recordWin(perkProfile);
+            perkProfile = drop.profile;
+            persistPerks();
+            renderPerks();
+            rewardMessage = drop.rewarded
+                ? '<p class="perk-reward">새 퍽 획득! <strong>' +
+                  NumoriPerks.definitions.find((perk) => perk.id === drop.rewarded).name +
+                  '</strong>' +
+                  (perkProfile.equipped.includes(drop.rewarded) ? ' · 자동 장착' : '') + '</p>'
+                : drop.complete
+                  ? '<p class="perk-reward">퍽 5종을 모두 수집했습니다.</p>'
+                  : '<p class="perk-reward">이번에는 새 퍽이 나오지 않았습니다.</p>';
+        }
         audio.play('destroy');
         audio.play(won ? 'win' : 'lose');
         const rows = [
@@ -688,7 +729,7 @@
                   : '패배 · 아군 본진 함락',
             '<dl class="result-stats">' +
                 rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
-                '</dl><div class="modal-actions">' +
+                '</dl>' + rewardMessage + '<div class="modal-actions">' +
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : button('restart', '재경기')) +
@@ -835,6 +876,13 @@
         const b = e.target.closest('button');
         if (!b) return;
         audio.unlock();
+        if (b.dataset.perk && $('#aiDifficultyDialog').open) {
+            const before = perkProfile.equipped.join(',');
+            perkProfile = NumoriPerks.equip(perkProfile, b.dataset.perk);
+            if (perkProfile.equipped.join(',') !== before) persistPerks();
+            renderPerks();
+            return;
+        }
         if (b.dataset.level && $('#aiDifficultyDialog').open) {
             level = b.dataset.level;
             $('#aiDifficultyDialog').close();
@@ -858,6 +906,7 @@
                 hud();
                 break;
             case 'chooseAi':
+                renderPerks();
                 $('#aiDifficultyDialog').showModal();
                 break;
             case 'closeAi':
