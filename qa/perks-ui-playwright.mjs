@@ -75,7 +75,8 @@ try {
             battle.damage(
                 base,
                 { id: 999, x: base.x - 5, y: base.y, side: 0, spec: { siegePower: 1 } },
-                100000, 0,
+                100000,
+                0,
             );
         };
     });
