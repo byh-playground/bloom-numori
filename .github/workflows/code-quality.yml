@@ -26,6 +26,7 @@ jobs:
                   node_modules/.bin/prettier --write economy.js match-session.js editor.js game.js editor.css qa/tactical-hold.test.cjs qa/tactical-ux-playwright.mjs README.md version.js
                   node -e 'const fs=require("node:fs");for(const f of ["economy.js","match-session.js","editor.js","game.js","editor.css","qa/tactical-hold.test.cjs","qa/tactical-ux-playwright.mjs","README.md","version.js"])console.log("__FMT_FILE__|"+f+"|"+JSON.stringify(fs.readFileSync(f,"utf8")))'
                   node --test qa/tactical-hold.test.cjs
+                  sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
                   npx playwright install chromium
                   python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/numori-ux-http.log 2>&1 &
                   sleep 2
