@@ -1167,3 +1167,17 @@
 .numori-editor .ne-hold-actions .ne-hold {
     min-width: 64px;
 }
+
+/* Use the concise progress marker beside the mobile result label. */
+.ne-combo-short {
+    display: none;
+}
+@media (max-width: 680px) and (orientation: portrait),
+    (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .ne-combo-label {
+        display: none;
+    }
+    .ne-combo-short {
+        display: inline;
+    }
+}
