@@ -89,6 +89,7 @@ async function view(page, label, type) {
         collision,
     }));
     assert.equal(collision, false, 'combo indicator overlaps result label');
+    assert.ok(metrics.combo.left - metrics.resultLabel.right >= 3, 'combo label gap is under 3px');
     assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
     assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
