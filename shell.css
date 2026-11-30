@@ -255,7 +255,7 @@ p {
     font-weight: 750;
     font-size: 13px;
 }
-#difficulty button[aria-pressed='true'] {
+#difficulty button[data-active='true'] {
     background: #205b48;
     border-color: #184432;
     color: white;
@@ -299,7 +299,7 @@ p {
     padding: 3px 7px;
     font-size: 11px;
 }
-#titleScreen button:not([aria-pressed='true']):hover {
+#titleScreen button:not([data-active='true']):hover {
     filter: brightness(1.05);
 }
 #titleScreen button:active {
@@ -1141,11 +1141,11 @@ dialog label {
 #frontRoutes {
     flex: none;
     display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 3px;
     margin: 0 0 5px;
 }
-#frontRoutes button {
+#frontRoutes > [data-front] {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1158,42 +1158,55 @@ dialog label {
     background: #f7faf3;
     color: #294f42;
     touch-action: manipulation;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
+    cursor: default;
+    pointer-events: none;
+    overflow: hidden;
 }
-#frontRoutes [data-route='supply'] {
+#frontRoutes [data-front='supply'] {
     color: #724815;
     background: #fff6dd;
     border-color: #dec894;
 }
 #gameScreen {
     --route-card-height: 44px;
+    --route-upper: #446e9b;
+    --route-upper-soft: #e5eff9;
     --route-bridge: #206457;
     --route-bridge-soft: #e4f4ed;
     --route-supply: #7b511e;
     --route-supply-soft: #fff0cd;
 }
-#frontRoutes [data-route='bridge'] {
+#frontRoutes [data-front='upper'] {
+    color: #365b83;
+    background: #edf5fb;
+    border-color: var(--route-upper);
+}
+#frontRoutes [data-front='bridge'] {
     border-color: var(--route-bridge);
 }
-#frontRoutes [data-route='supply'] {
+#frontRoutes [data-front='supply'] {
     border-color: var(--route-supply);
 }
-#frontRoutes [data-route='bridge'][aria-pressed='true'] {
+#frontRoutes [data-front='upper'][data-active='true'] {
+    background: var(--route-upper);
+    color: #fff;
+    border-color: var(--route-upper);
+}
+#frontRoutes [data-front='bridge'][data-active='true'] {
     color: #fff;
     background: var(--route-bridge);
     border-color: var(--route-bridge);
 }
-#frontRoutes [data-route='supply'][aria-pressed='true'] {
+#frontRoutes [data-front='supply'][data-active='true'] {
     color: #fff9e9;
     background: var(--route-supply);
     border-color: var(--route-supply);
 }
-#frontRoutes [aria-pressed='true'] b::before {
+#frontRoutes [data-active='true'] b::before {
     content: '✓';
     margin-right: 4px;
 }
-#frontRoutes button > span {
+#frontRoutes > [data-front] > span {
     min-width: 0;
     display: grid;
     gap: 1px;
@@ -1212,6 +1225,7 @@ dialog label {
     font-size: 11px;
 }
 #frontRoutes .giant-status {
+    display: none;
     flex: none;
     margin-left: auto;
     padding-left: 7px;
@@ -1229,12 +1243,24 @@ dialog label {
     font-size: 13px;
     line-height: 1.05;
 }
+.front-upper,
 .front-bridge,
 .front-giant {
     position: relative;
     flex: 0 0 18px;
     width: 18px;
     height: 14px;
+}
+.front-upper {
+    border-top: 2px solid currentColor;
+    transform: rotate(-15deg);
+}
+.front-upper::before {
+    content: '';
+    position: absolute;
+    inset: 2px 0 0;
+    border: 2px solid currentColor;
+    border-radius: 3px;
 }
 .front-bridge {
     border-bottom: 2px solid currentColor;
@@ -1290,11 +1316,11 @@ dialog label {
 @media (max-width: 680px) and (orientation: portrait),
     (max-height: 500px) and (orientation: landscape) {
     #frontRoutes {
-        grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         margin-bottom: 2px;
         gap: 2px;
     }
-    #frontRoutes button {
+    #frontRoutes > [data-front] {
         padding: 2px 6px;
         gap: 5px;
         border-radius: 4px;
@@ -1327,7 +1353,7 @@ dialog label {
     .field > #frontRoutes i {
         display: none;
     }
-    #frontRoutes button {
+    #frontRoutes > [data-front] {
         padding-inline: 4px;
     }
 }
@@ -1354,5 +1380,36 @@ dialog label {
     }
     #armyHud .army-held::before {
         content: '';
+    }
+}
+
+/* The lane cards are compact information, not a second deployment control. */
+#frontRoutes > [data-front] {
+    justify-content: center;
+    padding-inline: 5px;
+    gap: 4px;
+}
+#frontRoutes b {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+}
+#frontRoutes small {
+    font-size: 10px;
+}
+@media (max-width: 680px) and (orientation: portrait),
+    (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    #frontRoutes > [data-front] {
+        min-height: 36px;
+        padding-inline: 3px;
+        gap: 3px;
+    }
+    #frontRoutes b {
+        font-size: 11px;
+    }
+    #frontRoutes small {
+        font-size: 9px;
+    }
+    #frontRoutes > [data-front] > i {
+        display: none;
     }
 }
