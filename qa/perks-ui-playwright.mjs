@@ -67,19 +67,17 @@ try {
     // Exercise real match victory callback without waiting for the entire simulated battle.
     await page.evaluate(() => {
         const battle = globalThis.Numori.battle;
-        const base = battle.bases[1];
-        battle.damage(
-            base,
-            {
-                id: 999,
-                x: base.x - 5,
-                y: base.y,
-                side: 0,
-                spec: { siegePower: 1 },
-            },
-            100000,
-            0,
-        );
+        const originalStep = battle.step.bind(battle);
+        battle.step = (dt) => {
+            originalStep(dt);
+            if (battle.winner !== -1) return;
+            const base = battle.bases[1];
+            battle.damage(
+                base,
+                { id: 999, x: base.x - 5, y: base.y, side: 0, spec: { siegePower: 1 } },
+                100000, 0,
+            );
+        };
     });
     await page.locator('#modal[open] .perk-reward').waitFor({ timeout: 12000 });
     assert.match(await page.locator('.perk-reward').textContent(), /새 퍽 획득/);
