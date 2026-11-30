@@ -130,6 +130,7 @@ globalThis.NumoriMatch = (() => {
         role = 'solo',
         seed = 1,
         difficulty = 'normal',
+        perks = [],
         send,
         reservations,
         onStart = () => {},
@@ -168,6 +169,7 @@ globalThis.NumoriMatch = (() => {
                 difficulty,
                 battle,
                 computerOpponent: role === 'solo',
+                perks: role === 'solo' ? perks : [],
                 reservations: role === 'solo' ? reservations : (actor) => paidReservations[actor],
             });
         }

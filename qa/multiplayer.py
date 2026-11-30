@@ -273,7 +273,8 @@ async def run(url, local, archive, disconnect_only=False):
                 await host.evaluate('Numori.advance(300)')
                 assert await host.evaluate('Numori.battle.tick') == tick
                 await press(host, '[data-act="leave"]')
-                await press(host, '[data-act="start"]')
+                await press(host, '[data-act="chooseAi"]')
+                await press(host, '#difficulty [data-level="normal"]')
                 assert await host.evaluate('Numori.match.role') == 'solo'
                 assert not errors,errors
                 print('peer tab closed; host stops safely and can start solo',flush=True)
@@ -345,7 +346,8 @@ async def run(url, local, archive, disconnect_only=False):
             await expect(host.locator('#modalTitle')).to_contain_text('승리')
             await press(guest, '[data-act="leave"]', touch)
             await press(host, '[data-act="leave"]')
-            await press(host, '[data-act="start"]')
+            await press(host, '[data-act="chooseAi"]')
+            await press(host, '#difficulty [data-level="normal"]')
             assert await host.evaluate('Numori.match.role') == 'solo'
             print('rematch, surrender and solo reentry', flush=True)
             if unknown:

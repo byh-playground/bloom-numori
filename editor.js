@@ -299,7 +299,8 @@
             const used = reservations();
             const result = state.root && M.evaluate(state.root);
             const complete = !!result?.ok;
-            const preview = complete ? options.preview(state.root, otherCosts()) : null;
+            const route = dispatchRoute();
+            const preview = complete ? options.preview(state.root, otherCosts(), route) : null;
             const target = preview ? preview.target : options.targetGoal?.();
             const delta = complete && Number.isFinite(target) ? target - result.value : 0;
             const valid = !!preview?.ok;
@@ -352,7 +353,6 @@
                 lastPayable = valid;
                 options.payable?.(valid);
             }
-            const route = dispatchRoute();
             const destination = routeName(route);
             write('.ne-dispatch-label', valid ? escapeHtml(destination) : '출격 수');
             write('.ne-dispatch-count', decimalText(actual) + '마리');
@@ -497,7 +497,7 @@
                 awaitingHost
                     ? '출격 확인 중'
                     : valid
-                      ? `${decimalText(actual)}마리 · ←상단 / 하단→`
+                      ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''} · ←상단 / 하단→`
                       : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {

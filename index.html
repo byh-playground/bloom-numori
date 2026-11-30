@@ -65,8 +65,13 @@
                     <p>숫자로 목표를 맞히고 도형 친구들을 소환하세요.</p>
                 </section>
                 <section class="title-play" aria-label="경기 시작">
-
-                    <button type="button" class="battle-launch" data-act="chooseAi" aria-haspopup="dialog" aria-controls="aiDifficultyDialog">
+                    <button
+                        type="button"
+                        class="battle-launch"
+                        data-act="chooseAi"
+                        aria-haspopup="dialog"
+                        aria-controls="aiDifficultyDialog"
+                    >
                         AI 대전<i aria-hidden="true"></i>
                     </button>
                     <button
@@ -150,28 +155,6 @@
                     </div>
                 </section>
                 <aside class="desk" aria-label="출격 작업대">
-                    <div
-                        id="frontRoutes"
-                        role="group"
-                        aria-label="세 전선 현황 · 출격 경로는 출격 버튼의 좌우 플릭으로 선택"
-                    >
-                        <div data-front="upper" title="상단 우회로 · 출격 버튼을 왼쪽으로 밀기">
-                            <i class="front-upper" aria-hidden="true"></i>
-                            <span><b>상단 우회로</b><small>← 밀기</small></span>
-                        </div>
-                        <div data-front="bridge" title="중앙 다리 · 출격 버튼 짧게 터치">
-                            <i class="front-bridge" aria-hidden="true"></i>
-                            <span><b>중앙 다리</b><small>터치</small></span>
-                        </div>
-                        <div data-front="supply" title="하단 거인 전선 · 출격 버튼 오른쪽으로 밀기">
-                            <i class="front-giant" aria-hidden="true"></i>
-                            <span><b>하단 거인</b><small id="giantName">거인 제단</small></span>
-                            <span class="giant-status"
-                                ><small id="giantPhaseLabel">제단</small
-                                ><strong id="giantPhase">중립</strong></span
-                            >
-                        </div>
-                    </div>
                     <div id="editor" tabindex="-1"></div>
                     <div id="fieldToolsDock"></div>
                 </aside>
@@ -182,7 +165,15 @@
                 <h2 id="aiDifficultyTitle">AI 대전</h2>
                 <button type="button" data-act="closeAi" aria-label="난이도 선택 닫기">×</button>
             </header>
-            <p>난이도를 선택하면 경기가 시작됩니다.</p>
+            <p>난이도를 고르면 바로 시작합니다.</p>
+            <details id="perkCollection">
+                <summary id="perkSummary">퍽 수집 0/5 · 장착 0/2</summary>
+                <div id="perkChoices" role="group" aria-label="보유 퍽 장착"></div>
+                <p class="perk-help">
+                    AI 대전 승리 시 40% 확률로 새 퍽을 얻습니다. 첫 승리는 확정 보상이며, 3회 연속
+                    보상 없이 끝나지 않습니다. 최대 2개 장착할 수 있습니다.
+                </p>
+            </details>
             <div id="difficulty" role="group" aria-label="AI 난이도">
                 <button type="button" data-level="easy">쉬움</button>
                 <button type="button" data-level="normal">보통</button>
@@ -241,6 +232,7 @@
         <script src="version.js"></script>
         <script src="network.js"></script>
         <script src="math.js"></script>
+        <script src="perks.js"></script>
         <script src="ai-solver.js"></script>
         <script src="battle.js"></script>
         <script src="economy.js"></script>

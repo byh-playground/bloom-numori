@@ -98,11 +98,14 @@ def trial(browser, source, out, view, route, baseline):
         page.screenshot(path=out/f"{stem}-{name}.png",timeout=20000)
     def frame(tick):
         page.evaluate("tick=>{while(Numori.battle.tick<tick && Numori.battle.winner<0)openingFrame()}",tick)
-    press('[data-level="normal"]')
+    if baseline:
+        press('[data-level="normal"]')
+    else:
+        press('[data-act="chooseAi"]')
     page.evaluate(CLOCK)
     # Playwright actionability waits for native animation frames; start once with force
     # while GameKit binds the deterministic frame source, then return it to Playwright.
-    start=page.locator('[data-act="start"]').first
+    start=page.locator('[data-act="start"]' if baseline else '#difficulty [data-level="normal"]').first
     (start.tap if touch else start.click)(force=True)
     page.wait_for_function("!!window.Numori?.world",polling=40)
     page.evaluate("restoreOpeningRaf()")
@@ -131,15 +134,14 @@ def trial(browser, source, out, view, route, baseline):
     assert page.locator(".ne-unit-count").inner_text().strip().startswith("24"), page.locator('#editor').inner_text()
     if not baseline:
         assert launch.is_enabled()
-        assert page.locator('#frontRoutes [data-front]').count() == 3
+        assert page.locator('#frontRoutes [data-front]').count() == 0
     assert page.evaluate("!document.documentElement.scrollLeft && document.documentElement.scrollWidth<=innerWidth")
     page.evaluate("window.waveFirst=Numori.battle.nextId")
     def box(sel):
         return page.locator(sel).first.bounding_box()
     boxes={key:box(key) for key in ['.nr-field','.ne-goal','.ne-unit-count','[data-number="1"]','[data-number="9"]','[data-action="produce"]']}
     if not baseline:
-        for key in ['[data-front="upper"]','[data-front="bridge"]','[data-front="supply"]']:
-            boxes[key]=box(key)
+        pass  # Three permanent lane cards were removed in favor of the launch flick.
         assert all(r and r['height'] and r['x']>=-1 and r['x']+r['width']<=width+1 and
                    r['y']>=-1 and r['y']+r['height']<=height+1 for r in boxes.values()), boxes
     shot('ready')

@@ -16,7 +16,8 @@ const results = [];
 
 async function start(page) {
     await page.goto(new URL('?debug=1&seed=193', origin).href, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-act="start"]').click();
+    await page.locator('[data-act="chooseAi"]').click();
+    await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,
     });
@@ -184,7 +185,7 @@ async function view(page, label, type) {
     assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
-    assert.equal(await page.locator('#frontRoutes [data-front]').count(), 3);
+    assert.equal(await page.locator('#frontRoutes [data-front]').count(), 0);
     await flick(page, '[data-action="release-all"]', 'supply', type, label + '-flick');
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() =>
@@ -218,7 +219,8 @@ async function view(page, label, type) {
 }
 
 async function startFromTitle(page) {
-    await page.locator('[data-act="start"]').click();
+    await page.locator('[data-act="chooseAi"]').click();
+    await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,
     });

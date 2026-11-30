@@ -23,11 +23,14 @@ def test_surface(browser, url, name, width, height, touch):
             page.screenshot(path=Path(folder)/(key+".png"))
     def camera():return page.evaluate("Numori.world.camera")
     if not touch: snapshot("title")
-    press('[data-level="easy"]')
     if not touch:
         act('audio');assert page.locator('#modal').is_visible();act('close')
         act('help');assert page.locator('#modal').is_visible();act('close')
-    act('tutorial' if not touch else 'start')
+    if not touch:
+        act('tutorial')
+    else:
+        act('chooseAi')
+        press('#difficulty [data-level="easy"]')
     if not touch:
         assert "32" in page.locator('#guideText').inner_text()
         act('guideNext')
