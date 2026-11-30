@@ -799,10 +799,14 @@
         const heldCount = s.held.reduce((sum, order) => sum + order.raw, 0);
         const cap = Economy.config.armyLimit;
         $('#armyHud').innerHTML =
-            '<span>병력 ' + (fieldCount + heldCount).toLocaleString('ko-KR') +
-            '/' + cap.toLocaleString('ko-KR') + '</span>' +
-            (heldCount ? '<small class="army-held">대기 ' +
-                heldCount.toLocaleString('ko-KR') + '</small>' : '');
+            '<span>병력 ' +
+            (fieldCount + heldCount).toLocaleString('ko-KR') +
+            '/' +
+            cap.toLocaleString('ko-KR') +
+            '</span>' +
+            (heldCount
+                ? '<small class="army-held">대기 ' + heldCount.toLocaleString('ko-KR') + '</small>'
+                : '');
         $('#armyHud').title =
             '현장 병력 ' +
             fieldCount +
