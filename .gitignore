@@ -19,3 +19,6 @@ node_modules/
 /qa/**/*.webp
 /qa/**/*.html
 /qa/**/*.json
+
+# Transient Playwright screenshots from tactical UX review.
+/qa-out/
