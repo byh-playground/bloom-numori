@@ -33,7 +33,8 @@ async function flick(page, selector, route, type, screenshot = null) {
     const box = await page.locator(selector).boundingBox();
     assert.ok(box, 'missing deployment control: ' + selector);
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    const dx = route === 'upper' ? -85 : route === 'supply' ? 85 : 0;
+    const dx = route === 'upper' ? -Math.min(60, x - 10) :
+        route === 'supply' ? Math.min(60, (page.viewportSize()?.width ?? 390) - x - 10) : 0;
     if (type === 'touch') {
         const session = await page.context().newCDPSession(page);
         await session.send('Input.dispatchTouchEvent', {
