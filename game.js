@@ -835,11 +835,10 @@
         const b = e.target.closest('button');
         if (!b) return;
         audio.unlock();
-        if (b.dataset.level) {
+        if (b.dataset.level && $('#aiDifficultyDialog').open) {
             level = b.dataset.level;
-            document
-                .querySelectorAll('[data-level]')
-                .forEach((v) => v.setAttribute('aria-pressed', String(v === b)));
+            $('#aiDifficultyDialog').close();
+            start();
             return;
         }
         if (b.dataset.delta && active()) {
@@ -857,6 +856,12 @@
                 $('#laborPanel').hidden = !$('#laborPanel').hidden;
                 b.setAttribute('aria-expanded', String(!$('#laborPanel').hidden));
                 hud();
+                break;
+            case 'chooseAi':
+                $('#aiDifficultyDialog').showModal();
+                break;
+            case 'closeAi':
+                $('#aiDifficultyDialog').close();
                 break;
             case 'start':
             case 'restart':

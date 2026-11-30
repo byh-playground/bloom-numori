@@ -113,3 +113,61 @@
         padding-block: 4px;
     }
 }
+
+/* AI-only difficulty selection lives behind the title's AI battle choice. */
+#aiDifficultyDialog {
+    width: min(380px, calc(100vw - 28px));
+    max-height: calc(100dvh - 32px);
+    padding: 20px;
+    border: 3px solid var(--cover-ink);
+    border-radius: 18px;
+    background: var(--cover-paper);
+    color: var(--cover-ink);
+    box-shadow: 0 8px 0 #193d31;
+}
+#aiDifficultyDialog::backdrop {
+    background: rgb(16 34 28 / 65%);
+}
+#aiDifficultyDialog header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+#aiDifficultyDialog h2 {
+    margin: 0;
+    font-size: 22px;
+}
+#aiDifficultyDialog header button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 25px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+}
+#aiDifficultyDialog p {
+    margin: 12px 0 18px;
+    font-size: 14px;
+}
+#aiDifficultyDialog #difficulty {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 9px;
+}
+#aiDifficultyDialog #difficulty button {
+    min-height: 52px;
+    font-size: 17px;
+    font-weight: 800;
+    border: 2px solid var(--cover-ink);
+    border-radius: 10px;
+    background: #fffdf4;
+    color: var(--cover-ink);
+}
+#aiDifficultyDialog #difficulty button[data-level="normal"] {
+    background: #ffbe4e;
+}
+#aiDifficultyDialog #difficulty button:focus-visible {
+    outline: 3px solid #247e5b;
+    outline-offset: 3px;
+}
