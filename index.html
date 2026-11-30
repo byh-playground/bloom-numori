@@ -65,21 +65,8 @@
                     <p>숫자로 목표를 맞히고 도형 친구들을 소환하세요.</p>
                 </section>
                 <section class="title-play" aria-label="경기 시작">
-                    <div class="level-row">
-                        <b id="levelLabel">AI 난이도</b>
-                        <div id="difficulty" aria-labelledby="levelLabel" role="group">
-                            <button type="button" data-level="easy" aria-pressed="false">
-                                쉬움
-                            </button>
-                            <button type="button" data-level="normal" aria-pressed="true">
-                                보통
-                            </button>
-                            <button type="button" data-level="hard" aria-pressed="false">
-                                어려움
-                            </button>
-                        </div>
-                    </div>
-                    <button type="button" class="battle-launch" data-act="start">
+
+                    <button type="button" class="battle-launch" data-act="chooseAi" aria-haspopup="dialog" aria-controls="aiDifficultyDialog">
                         AI 대전<i aria-hidden="true"></i>
                     </button>
                     <button
@@ -190,6 +177,18 @@
                 </aside>
             </div>
         </main>
+        <dialog id="aiDifficultyDialog" aria-labelledby="aiDifficultyTitle">
+            <header>
+                <h2 id="aiDifficultyTitle">AI 대전</h2>
+                <button type="button" data-act="closeAi" aria-label="난이도 선택 닫기">×</button>
+            </header>
+            <p>난이도를 선택하면 경기가 시작됩니다.</p>
+            <div id="difficulty" role="group" aria-label="AI 난이도">
+                <button type="button" data-level="easy">쉬움</button>
+                <button type="button" data-level="normal">보통</button>
+                <button type="button" data-level="hard">어려움</button>
+            </div>
+        </dialog>
         <dialog id="lobby" aria-labelledby="lobbyTitle">
             <header>
                 <h2 id="lobbyTitle">1대1 대전</h2>
