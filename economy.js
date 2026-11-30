@@ -751,18 +751,24 @@
             if (stats.firstProduction === null) return 'bridge';
             if (this.battle.threat[side]) return 'bridge';
             const onTheWay = this.battle.units.some(
-                (u) => u.side === side && u.route === 'supply' && !u.giantKind &&
+                (u) =>
+                    u.side === side &&
+                    u.route === 'supply' &&
+                    !u.giantKind &&
                     (side === 0 ? u.waypoint <= 3 : u.waypoint >= 3),
             );
             if (
                 station.giantKind &&
                 !onTheWay &&
                 stats.byRoute.supply < (stats.byRoute.bridge + stats.byRoute.upper) * 0.55
-            ) return 'supply';
+            )
+                return 'supply';
             // AI uses the third lane as a real flanking alternative, not only a player input.
-            if (this.battle.towers[1 - side].upper.hp > 0 &&
+            if (
+                this.battle.towers[1 - side].upper.hp > 0 &&
                 stats.byRoute.upper < Math.max(24, stats.byRoute.bridge * 0.5)
-            ) return 'upper';
+            )
+                return 'upper';
             return 'bridge';
         }
         decisions(

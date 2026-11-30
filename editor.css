@@ -1197,7 +1197,9 @@
     color: #264834;
     box-shadow: 0 5px 22px #112d2740;
     pointer-events: none;
-    font: 750 12px/1.15 system-ui, sans-serif;
+    font:
+        750 12px/1.15 system-ui,
+        sans-serif;
 }
 .ne-flick-cue[hidden] {
     display: none;

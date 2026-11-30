@@ -419,10 +419,14 @@
             ctx.restore();
         }
         // The upper flank has a small third crossing; both routes rejoin at each base.
-        path(ctx, 'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z',
-            '#7b9d9b', '#587a77', 4);
-        path(ctx, 'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
-            '#e0d4a9', '#93a89a', 2.5);
+        path(ctx, 'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z', '#7b9d9b', '#587a77', 4);
+        path(
+            ctx,
+            'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
+            '#e0d4a9',
+            '#93a89a',
+            2.5,
+        );
         for (const x of [1400, 1460, 1520, 1580]) {
             path(ctx, `M${x} 526v103`, null, '#c6bb9c', 3);
         }
@@ -1684,7 +1688,12 @@
             if (!convoy || !battle) return;
             const { route, born } = convoy;
             let convoyUnit = battle.units.find((unit) => unit.id === convoy.id);
-            const destination = route === 'supply' ? battle.station : route === 'upper' ? Battle.routes.upper[3] : Battle.routes.bridge[1];
+            const destination =
+                route === 'supply'
+                    ? battle.station
+                    : route === 'upper'
+                      ? Battle.routes.upper[3]
+                      : Battle.routes.bridge[1];
             if (!convoyUnit || convoyUnit.hp <= 0) {
                 convoyUnit = battle.units.findLast(
                     (u) =>
@@ -2245,7 +2254,12 @@
                         }[work.reason] ?? 'AI 대기');
             const target = work.target == null ? '' : `목표 ${work.target}`;
             const value = solved ? `= ${work.value}` : '';
-            const label = work.route === 'supply' ? '하단 거인 전선' : work.route === 'upper' ? '상단 우회로' : '중앙 다리';
+            const label =
+                work.route === 'supply'
+                    ? '하단 거인 전선'
+                    : work.route === 'upper'
+                      ? '상단 우회로'
+                      : '중앙 다리';
             const summary = solved && work.route ? `${label} · ${work.count}마리` : '';
             const content = JSON.stringify([work.phase, heading, target, tokens, value, summary]);
 
@@ -3260,8 +3274,10 @@
                 }
                 const tightCapture = captureShown && mode === 'supply' && viewH <= 295;
                 if (
-                    showTags && visible(1500, 580) &&
-                    upperY > screenTop + 10 / zoom && upperY < screenBottom - 50 / zoom
+                    showTags &&
+                    visible(1500, 580) &&
+                    upperY > screenTop + 10 / zoom &&
+                    upperY < screenBottom - 50 / zoom
                 ) {
                     tag(1500, upperY, '상단 우회로', -1);
                 }

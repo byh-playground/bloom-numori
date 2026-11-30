@@ -974,8 +974,7 @@
                 '[data-op="' + { '+': 'add', '-': 'sub', '*': 'mul', '/': 'div' }[e.key] + '"]',
             );
         } else if (e.key === 'Enter' || e.key === '=') {
-            if (e.key === 'Enter' && e.target.matches('[data-action="produce"]'))
-                return;
+            if (e.key === 'Enter' && e.target.matches('[data-action="produce"]')) return;
             node = $('[data-action="produce"]');
         } else if (e.key === 'Backspace' || (e.ctrlKey && e.key.toLowerCase() === 'z'))
             node = document.querySelector('[data-action="undo"]');

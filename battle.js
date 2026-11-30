@@ -255,9 +255,25 @@ globalThis.Battle = (() => {
                 return fork.y + ((bend.y - fork.y) * (towerX - fork.x)) / (bend.x - fork.x);
             };
             this.towers = [towerX, settings.width - towerX].map((x, side) => ({
-                upper: structure(this.tickTime, 'tower', -7 - side, x, routeTowerY('upper'), side, 'upper'),
+                upper: structure(
+                    this.tickTime,
+                    'tower',
+                    -7 - side,
+                    x,
+                    routeTowerY('upper'),
+                    side,
+                    'upper',
+                ),
                 bridge: structure(this.tickTime, 'tower', -3 - 2 * side, x, 900, side, 'bridge'),
-                supply: structure(this.tickTime, 'tower', -4 - 2 * side, x, routeTowerY('supply'), side, 'supply'),
+                supply: structure(
+                    this.tickTime,
+                    'tower',
+                    -4 - 2 * side,
+                    x,
+                    routeTowerY('supply'),
+                    side,
+                    'supply',
+                ),
             }));
             this.defenders = [...this.bases, ...this.towers.flatMap(Object.values)];
             this.station = {

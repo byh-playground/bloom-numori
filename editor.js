@@ -66,7 +66,8 @@
         let lastPayable = null;
         const cache = new Map();
         const M = globalThis.MathCore;
-        const dispatchHelp = '짧게 누르면 중앙 출격 · 왼쪽으로 밀면 상단 · 오른쪽으로 밀면 하단 (Enter: 중앙)';
+        const dispatchHelp =
+            '짧게 누르면 중앙 출격 · 왼쪽으로 밀면 상단 · 오른쪽으로 밀면 하단 (Enter: 중앙)';
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
@@ -101,7 +102,9 @@
         const otherCosts = () => sumCosts(state.stored);
         const dispatchRoute = () => options.selectedRoute?.() ?? 'bridge';
         const routeName = (route) =>
-            options.routeName?.(route) ?? ({ upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' }[route] ?? '중앙 다리');
+            options.routeName?.(route) ??
+            { upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' }[route] ??
+            '중앙 다리';
         const snapshot = () => {
             history.push({ ...state, stored: state.stored.slice() });
             if (history.length > 80) history.shift();
@@ -558,8 +561,7 @@
             '<span data-flick="supply">하단 →</span>';
         document.body.append(flickCue);
         function routeFromFlick(dx) {
-            return dx <= -flickThresholdPx ? 'upper'
-                : dx >= flickThresholdPx ? 'supply' : 'bridge';
+            return dx <= -flickThresholdPx ? 'upper' : dx >= flickThresholdPx ? 'supply' : 'bridge';
         }
         function routeCue(route, visible) {
             flickCue.hidden = !visible;
@@ -575,19 +577,39 @@
             const button = event.target.closest('button[data-action]');
             if (!button || button.disabled || !element.contains(button)) return;
             const command = button.dataset.action;
-            if (command !== 'produce' && command !== 'release-all' &&
-                !command.startsWith('release-')) return;
+            if (
+                command !== 'produce' &&
+                command !== 'release-all' &&
+                !command.startsWith('release-')
+            )
+                return;
             gesture = {
-                id: event.pointerId, button, command,
-                x: event.clientX, y: event.clientY, route: 'bridge', moved: false,
+                id: event.pointerId,
+                button,
+                command,
+                x: event.clientX,
+                y: event.clientY,
+                route: 'bridge',
+                moved: false,
             };
             const rect = button.getBoundingClientRect();
             const width = Math.min(254, Math.max(180, window.innerWidth - 16));
             flickCue.style.width = width + 'px';
             const desk = element.getBoundingClientRect();
-            flickCue.style.left = Math.max(8, Math.min(window.innerWidth - width - 8,
-                Math.max(desk.left + 4, Math.min(desk.right - width - 4,
-                    rect.left + rect.width / 2 - width / 2)))) + 'px';
+            flickCue.style.left =
+                Math.max(
+                    8,
+                    Math.min(
+                        window.innerWidth - width - 8,
+                        Math.max(
+                            desk.left + 4,
+                            Math.min(
+                                desk.right - width - 4,
+                                rect.left + rect.width / 2 - width / 2,
+                            ),
+                        ),
+                    ),
+                ) + 'px';
             flickCue.style.top = Math.max(8, rect.top - 51) + 'px';
             button.setPointerCapture(event.pointerId);
             event.preventDefault();
@@ -609,8 +631,7 @@
             gesture = null;
             const dx = event.clientX - current.x;
             const dy = event.clientY - current.y;
-            const accidentalVerticalDrag = Math.abs(dy) > 65 &&
-                Math.abs(dy) > Math.abs(dx) * 1.5;
+            const accidentalVerticalDrag = Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.5;
             const route = routeFromFlick(dx);
             routeCue(route, false);
             suppressedPointerClick = current.button;
@@ -618,7 +639,9 @@
                 void action(current.command, route);
             event.preventDefault();
         }
-        function pointerCancelled(event) { pointerFinished(event, true); }
+        function pointerCancelled(event) {
+            pointerFinished(event, true);
+        }
         element.addEventListener('pointerdown', pointerStarted);
         element.addEventListener('pointermove', pointerMoved);
         element.addEventListener('pointerup', pointerFinished);
