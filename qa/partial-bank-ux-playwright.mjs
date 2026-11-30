@@ -13,7 +13,12 @@ const views = [
     { name: 'desktop', viewport: { width: 1440, height: 900 } },
     { name: 'portrait-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     { name: 'portrait-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
-    { name: 'landscape-780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
+    {
+        name: 'landscape-780',
+        viewport: { width: 780, height: 360 },
+        isMobile: true,
+        hasTouch: true,
+    },
 ];
 
 async function setup(page) {
@@ -35,13 +40,18 @@ async function setup(page) {
 }
 const digit = (page, n) => page.locator('.ne-key[data-number="' + n + '"]');
 const op = (page, name) => page.locator('.ne-key[data-op="' + name + '"]');
-const ast = (page) => page.evaluate(() => globalThis.MathCore.format(globalThis.Numori.editor.ast()));
+const ast = (page) =>
+    page.evaluate(() => globalThis.MathCore.format(globalThis.Numori.editor.ast()));
 const reserved = (page) => page.evaluate(() => globalThis.Numori.editor.reservations());
 const shelf = (page) => page.locator('.ne-shelf .ne-bank');
 const save = (page) => page.locator('[data-action="new"]');
 
 async function testView(view) {
-    const context = await browser.newContext({ ...view, deviceScaleFactor: 1, serviceWorkers: 'block' });
+    const context = await browser.newContext({
+        ...view,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+    });
     const page = await context.newPage();
     const errors = await setup(page);
     const keypadY = (await digit(page, 8).boundingBox()).y;
@@ -76,8 +86,14 @@ async function testView(view) {
     assert.equal(await save(page).isEnabled(), true);
     await save(page).click();
     assert.equal(await shelf(page).count(), 1);
-    assert.equal((await shelf(page).first().locator('.ne-bank-formula').textContent()).trim(), '2 + 8');
-    assert.equal((await shelf(page).first().locator('.ne-bank-value').textContent()).trim(), '= 10');
+    assert.equal(
+        (await shelf(page).first().locator('.ne-bank-formula').textContent()).trim(),
+        '2 + 8',
+    );
+    assert.equal(
+        (await shelf(page).first().locator('.ne-bank-value').textContent()).trim(),
+        '= 10',
+    );
     assert.equal(await ast(page), '□');
     const afterSave = await reserved(page);
     assert.equal(afterSave.mul || 0, 0, 'trimmed operator must return to inventory');
@@ -85,9 +101,14 @@ async function testView(view) {
     assert.equal(afterSave['2'], 1);
     assert.equal(afterSave['8'], 1);
     const button = await shelf(page).first().boundingBox();
-    assert.ok(button && button.width >= 72, view.name + ': stored expression touch area too narrow');
-    assert.ok(button.height >= (view.name.startsWith('portrait') ? 43 : 32),
-        view.name + ': stored expression touch area too short');
+    assert.ok(
+        button && button.width >= 72,
+        view.name + ': stored expression touch area too narrow',
+    );
+    assert.ok(
+        button.height >= (view.name.startsWith('portrait') ? 43 : 32),
+        view.name + ': stored expression touch area too short',
+    );
 
     // Tap a banked formula in place of a number: no intermediary bank insertion.
     await digit(page, 3).click();
@@ -113,12 +134,19 @@ async function testView(view) {
 
     const finalY = (await digit(page, 8).boundingBox()).y;
     if (view.name.startsWith('portrait'))
-        assert.ok(Math.abs(finalY - keypadY) <= 2,
-            view.name + ': number keypad shifted when partial expression entered or exited');
+        assert.ok(
+            Math.abs(finalY - keypadY) <= 2,
+            view.name + ': number keypad shifted when partial expression entered or exited',
+        );
     assert.deepEqual(errors, [], view.name + ': JavaScript errors');
-    console.log('BANK_UX_PASS ' + JSON.stringify({
-        view: view.name, touch: [button.width, button.height], keypadDelta: finalY - keypadY,
-    }));
+    console.log(
+        'BANK_UX_PASS ' +
+            JSON.stringify({
+                view: view.name,
+                touch: [button.width, button.height],
+                keypadDelta: finalY - keypadY,
+            }),
+    );
     await context.close();
 }
 try {
