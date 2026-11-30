@@ -31,6 +31,14 @@ async function layout(viewport, title) {
     const page = await context.newPage();
     await open(page);
     const dialog = page.locator('#aiDifficultyDialog');
+    const palette = await dialog.evaluate((node) => ({
+        background: getComputedStyle(node).backgroundColor,
+        border: getComputedStyle(node).borderTopColor,
+        color: getComputedStyle(node).color,
+    }));
+    assert.equal(palette.background, 'rgb(255, 248, 223)', title + ': dialog backdrop must be opaque');
+    assert.equal(palette.border, 'rgb(66, 47, 36)', title + ': dialog must have a visible border');
+    assert.equal(palette.color, 'rgb(66, 47, 36)', title + ': dialog text must have sufficient contrast');
     const bounds = await dialog.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0, title + ': dialog outside viewport');
     assert.ok(
