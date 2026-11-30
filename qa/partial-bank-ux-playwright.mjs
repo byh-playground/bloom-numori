@@ -2,9 +2,12 @@
    Start: python3 -m http.server 8765 --bind 127.0.0.1
    Run: node qa/partial-bank-ux-playwright.mjs http://127.0.0.1:8765/ */
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
+const screenshots = 'qa-out/partial-bank';
+await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
@@ -100,6 +103,7 @@ async function testView(view) {
     assert.equal(afterSave.add, 1);
     assert.equal(afterSave['2'], 1);
     assert.equal(afterSave['8'], 1);
+    await page.screenshot({ path: screenshots + '/' + view.name + '-stored.png' });
     const button = await shelf(page).first().boundingBox();
     assert.ok(
         button && button.width >= 72,
