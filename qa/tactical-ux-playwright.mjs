@@ -15,7 +15,7 @@ const browser = await chromium.launch({
 const results = [];
 
 async function start(page) {
-    await page.goto(new URL('?seed=193', origin).href, { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL('?debug=1&seed=193', origin).href, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-act="start"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,
