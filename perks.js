@@ -72,6 +72,7 @@ globalThis.NumoriPerks = (() => {
                 numerator.ok &&
                 denominator.ok &&
                 numerator.value !== 0 &&
+                numerator.value !== denominator.value &&
                 Number.isInteger(denominator.value) &&
                 Math.abs(denominator.value) >= 2
             ) return true;
