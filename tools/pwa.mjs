@@ -30,7 +30,7 @@ const { changed } = await buildPwa({
     icon: 'assets/pwa-icon.svg',
     share: 'assets/pwa-share.svg',
     themeColor: '#173b30',
-    backgroundColor: '#173b30',
+    backgroundColor: '#FDF6BC',
     startUrl: './',
     scope: './',
     siteUrl: 'https://byh-playground.github.io/bloom-numori/',
