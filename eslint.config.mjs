@@ -20,6 +20,7 @@ const gameGlobals = {
     NumoriMatch: 'readonly',
     NumoriNetwork: 'readonly',
     NumoriPeerSeries: 'readonly',
+    NumoriPerks: 'readonly',
     NumoriPresentation: 'readonly',
     NumoriRigData: 'readonly',
     NumoriVersion: 'readonly',
