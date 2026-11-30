@@ -44,17 +44,17 @@ globalThis.NumoriPerks = (() => {
         if (!next.unlocked.includes(id)) return next;
         next.equipped = next.equipped.includes(id)
             ? next.equipped.filter((item) => item !== id)
-            : [...next.equipped.slice(-(maxEquipped - 1)), id];
+            : next.equipped.length < maxEquipped ? [...next.equipped, id] : next.equipped;
         return next;
     }
-    function recordWin(profile, roll = Math.random()) {
+    function recordWin(profile, roll = Math.random(), prizeRoll = Math.random()) {
         const next = normalize(profile);
         const firstWin = next.wins === 0;
         next.wins++;
         const available = ids.filter((id) => !next.unlocked.includes(id));
         if (!available.length) return { profile: next, rewarded: null, complete: true };
         const rewarded = firstWin || next.misses >= 2 || roll < rewardChance
-            ? available[Math.min(available.length - 1, Math.floor(Math.max(0, roll) * available.length))]
+            ? available[Math.min(available.length - 1, Math.floor(Math.max(0, prizeRoll) * available.length))]
             : null;
         if (rewarded) {
             next.unlocked.push(rewarded);
