@@ -58,7 +58,7 @@ node tools/pwa.mjs --check
 
 ## 검수
 
-수식 준비·함께 출격·콤보의 단위 회귀 검사는 `node --test qa/tactical-hold.test.cjs`로 실행한다. 실제 PC·모바일 조작과 1대1 실전 검증은 기존 QA 스크립트를 사용한다.
+수식 준비·함께 출격·콤보의 단위 회귀 검사는 `node --test qa/tactical-hold.test.cjs`로 실행한다. 실제 화면 조작 회귀 검사는 `python3 -m http.server 8765 --bind 127.0.0.1`로 로컬 서버를 실행하고 Playwright Chromium을 설치한 다음, `node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/`로 실행한다. 시드 193에서 PC 1440×900, 모바일 390×844·320×700의 병력 준비·동시 출격·전선 유지·키패드 위치와 문자 겹침을 확인하며, 임시 화면 캡처는 `qa-out/tactical-ux/`에 기록한다. 실제 1대1 실전 검증은 아래의 별도 QA 스크립트를 사용한다.
 
 Playwright 환경에서 `python qa/play.py`는 로컬 원본의 싱글플레이를 PC와 모바일 화면 크기로 검수한다. `python qa/multiplayer.py`는 Chrome 두 브라우저로 1대1 대전을, `python qa/altar_duel.py <주소> --out <결과폴더>`는 같은 경기에서 양 진영의 거인 확보를 검수한다. 배포 주소를 인수로 주면 해당 빌드를 확인한다.
 
