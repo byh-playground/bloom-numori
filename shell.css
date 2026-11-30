@@ -212,6 +212,7 @@ p {
     font-size: clamp(13px, 1.1vw, 17px);
     line-height: 1.45;
     font-weight: 750;
+    white-space: nowrap;
 }
 .title-play {
     display: grid;
@@ -335,9 +336,6 @@ p {
         font-size: 12px;
         padding: 3px 7px;
     }
-    .title-lockup p br {
-        display: none;
-    }
     .title-english {
         font-size: 11px;
     }
@@ -384,9 +382,6 @@ p {
     .title-lockup p {
         font-size: 11px;
         padding-block: 2px;
-    }
-    .title-lockup p br {
-        display: none;
     }
     .title-play {
         padding: 7px 9px;
