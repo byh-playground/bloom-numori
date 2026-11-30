@@ -10,6 +10,7 @@
         { deep: '#833e45', mid: '#bc5e58', light: '#eea080', flag: '#ffad83', glow: '#ffe8c1' },
     ];
     const routeColors = {
+        upper: ['#335a93', '#8cc8fa'],
         bridge: ['#16554c', '#84fff0'],
         supply: ['#713814', '#ffd16b'],
     };
@@ -396,8 +397,14 @@
         path(ctx, river, null, '#b3e2d7', 4);
         ctx.setLineDash([]);
         const mainRoad = 'M-80 918 Q150 886 360 900 H2640 Q2860 886 3080 918';
+        const upperRoad = 'M475 900 L925 603 Q960 580 999 580 H2001 Q2040 580 2075 603 L2525 900';
         const arenaRoad =
             'M475 900 L925 1197 Q960 1220 999 1220 H2001 Q2040 1220 2075 1197 L2525 900';
+        trail(upperRoad, [
+            [104, '#98b6b0'],
+            [96, '#c8d2ab'],
+            [86, '#e9dfb8'],
+        ]);
         trail(arenaRoad, [
             [102, '#a89767'],
             [96, '#cfa56f'],
@@ -410,6 +417,14 @@
             path(ctx, arenaRoad, null, '#d5a76d', 3);
             ctx.setLineDash([]);
             ctx.restore();
+        }
+        // The upper flank has a small third crossing; both routes rejoin at each base.
+        path(ctx, 'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z',
+            '#7b9d9b', '#587a77', 4);
+        path(ctx, 'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
+            '#e0d4a9', '#93a89a', 2.5);
+        for (const x of [1400, 1460, 1520, 1580]) {
+            path(ctx, `M${x} 526v103`, null, '#c6bb9c', 3);
         }
         trail(mainRoad, [
             [150, '#a6b584'],
@@ -1669,7 +1684,7 @@
             if (!convoy || !battle) return;
             const { route, born } = convoy;
             let convoyUnit = battle.units.find((unit) => unit.id === convoy.id);
-            const destination = route === 'supply' ? battle.station : Battle.routes.bridge[1];
+            const destination = route === 'supply' ? battle.station : route === 'upper' ? Battle.routes.upper[3] : Battle.routes.bridge[1];
             if (!convoyUnit || convoyUnit.hp <= 0) {
                 convoyUnit = battle.units.findLast(
                     (u) =>
@@ -1967,7 +1982,7 @@
                     owner: side,
                 });
             }
-            const towers = b?.towers?.flatMap((lanes) => [lanes.bridge, lanes.supply]) ?? [];
+            const towers = b?.towers?.flatMap((lanes) => Object.values(lanes)) ?? [];
             return { base, mines, towers, station: b?.station };
         }
         function drawMini(b, s) {
@@ -1981,6 +1996,7 @@
                 m.save();
                 m.scale(mx, my);
                 for (const [key, tint] of [
+                    ['upper', '#91c2de'],
                     ['supply', '#b87a30'],
                     ['bridge', '#f9f0ce'],
                 ]) {
@@ -2228,7 +2244,7 @@
                         }[work.reason] ?? 'AI 대기');
             const target = work.target == null ? '' : `목표 ${work.target}`;
             const value = solved ? `= ${work.value}` : '';
-            const label = work.route === 'supply' ? '거인 전선' : '중앙 다리';
+            const label = work.route === 'supply' ? '하단 거인 전선' : work.route === 'upper' ? '상단 우회로' : '중앙 다리';
             const summary = solved && work.route ? `${label} · ${work.count}마리` : '';
             const content = JSON.stringify([work.phase, heading, target, tokens, value, summary]);
 
@@ -3220,6 +3236,7 @@
                 const showTags =
                     ['overview', 'routes', 'route-cue', 'supply'].includes(mode) || zoom >= 0.42;
                 const bridgeY = 801 * K;
+                const upperY = 500 * K;
                 const altarY = place.y * K + (place.giantKind ? 31 : -8);
                 if (
                     !captureShown &&
@@ -3241,6 +3258,12 @@
                     );
                 }
                 const tightCapture = captureShown && mode === 'supply' && viewH <= 295;
+                if (
+                    showTags && visible(1500, 580) &&
+                    upperY > screenTop + 10 / zoom && upperY < screenBottom - 50 / zoom
+                ) {
+                    tag(1500, upperY, '상단 우회로', -1);
+                }
                 if (
                     !tightCapture &&
                     showTags &&
