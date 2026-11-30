@@ -179,7 +179,12 @@
             return `${routeName(outcome.route)} · ${unitName(outcome)} ${decimalText(outcome.actual)}마리 출격${bonus}`;
         }
         async function action(name) {
-            if (name === 'produce' || name === 'hold' || name === 'release-all' || name.startsWith('release-')) {
+            if (
+                name === 'produce' ||
+                name === 'hold' ||
+                name === 'release-all' ||
+                name.startsWith('release-')
+            ) {
                 const route = dispatchRoute();
                 const allReleasing = name === 'release-all';
                 const releasing = name.startsWith('release-');
@@ -188,9 +193,9 @@
                     ? () => options.releaseAll(route)
                     : releasing
                       ? () => options.release(Number(name.slice(8)), route)
-                    : name === 'hold'
-                      ? () => options.hold(state.root, otherCosts())
-                      : () => options.produce(state.root, otherCosts(), route);
+                      : name === 'hold'
+                        ? () => options.hold(state.root, otherCosts())
+                        : () => options.produce(state.root, otherCosts(), route);
                 let outcome = fn();
                 if (outcome && typeof outcome.then === 'function') {
                     awaitingHost = true;
@@ -223,8 +228,18 @@
                           outcome.prepared +
                           '마리'
                         : (allReleasing
-                              ? routeName(outcome.route) + ' · ' +
-                                outcome.waves.map((wave) => unitName(wave) + ' ' + decimalText(wave.actual) + '마리').join(' + ') + ' 함께 출격'
+                              ? routeName(outcome.route) +
+                                ' · ' +
+                                outcome.waves
+                                    .map(
+                                        (wave) =>
+                                            unitName(wave) +
+                                            ' ' +
+                                            decimalText(wave.actual) +
+                                            '마리',
+                                    )
+                                    .join(' + ') +
+                                ' 함께 출격'
                               : summonReceipt(outcome)) +
                           (outcome.elite ? ' · 정예!' : '') +
                           (outcome.overclock ? ' · 오버클럭!' : '');
@@ -298,12 +313,19 @@
                 : boostSeconds > 0
                   ? '정확한 목표 2연속 · 채집 가속 ' + Math.ceil(boostSeconds) + '초 남음'
                   : '정확한 목표를 3번 연속 맞히면 다음 출격이 정예로 강화돼요.';
-            const comboBars = Array.from({ length: 3 }, (_, i) =>
-                '<i class="' + (eliteReady || i < accuracy ? 'is-lit' : '') + '"></i>',
+            const comboBars = Array.from(
+                { length: 3 },
+                (_, i) => '<i class="' + (eliteReady || i < accuracy ? 'is-lit' : '') + '"></i>',
             ).join('');
-            write('.ne-combo',
-                '<span class="ne-combo-label">' + escapeHtml(comboText) + '</span>' +
-                '<span class="ne-combo-bars" aria-hidden="true">' + comboBars + '</span>');
+            write(
+                '.ne-combo',
+                '<span class="ne-combo-label">' +
+                    escapeHtml(comboText) +
+                    '</span>' +
+                    '<span class="ne-combo-bars" aria-hidden="true">' +
+                    comboBars +
+                    '</span>',
+            );
             find('.ne-combo').title = comboTitle;
             find('.ne-combo').setAttribute('aria-label', comboText + ' · ' + comboTitle);
             const base = globalThis.Economy?.config?.baseBatch ?? 8;
@@ -481,18 +503,25 @@
             }
             const heldButtons = held.map((order, i) => {
                 const count = options.heldCount?.(i) ?? order.raw;
-                const label = (i + 1) + '번 ' + unitName(order) + ' ' + count + '마리';
-                return '<button type="button" data-action="release-' + i +
+                const label = i + 1 + '번 ' + unitName(order) + ' ' + count + '마리';
+                return (
+                    '<button type="button" data-action="release-' +
+                    i +
                     '" class="ne-queue-button" title="' +
-                    escapeHtml(order.equation) + ' · 선택한 전선으로 출격" aria-label="' +
-                    escapeHtml(label) + ' 출격">' + escapeHtml(label) + '</button>';
+                    escapeHtml(order.equation) +
+                    ' · 선택한 전선으로 출격" aria-label="' +
+                    escapeHtml(label) +
+                    ' 출격">' +
+                    escapeHtml(label) +
+                    '</button>'
+                );
             });
             write('.ne-queue', heldButtons.join(''));
             const holdButton = find('.ne-hold');
             const batchReady = held.length === Economy.holdSlots;
             holdButton.dataset.action = batchReady ? 'release-all' : 'hold';
-            holdButton.disabled = awaitingHost || options.active?.() === false ||
-                (!batchReady && !valid);
+            holdButton.disabled =
+                awaitingHost || options.active?.() === false || (!batchReady && !valid);
             holdButton.textContent = batchReady ? '함께 출격' : '병력 준비';
             holdButton.title = batchReady
                 ? '준비한 두 부대를 선택한 전선으로 함께 출격시켜요.'
