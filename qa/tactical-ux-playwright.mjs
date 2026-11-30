@@ -259,6 +259,45 @@ async function verticalDragCancels(page) {
     results.push({ verticalCancel: true, noResourceSpend: true });
 }
 
+// Arithmetic should stay inline: adding × to a finished sum wraps that sum immediately.
+async function automaticParentheses(page) {
+    await start(page);
+    await page.evaluate(() => {
+        const side = globalThis.Numori.economy.sides[0];
+        side.inventory['5'] = 2;
+        side.inventory['9'] = 1;
+        side.targets.summon = 90;
+        globalThis.Numori.editor.refresh();
+    });
+    const numeral = (key) => page.locator('.ne-key[data-number="' + key + '"]');
+    const operator = (key) => page.locator('.ne-key[data-op="' + key + '"]');
+    await numeral('5').click();
+    await operator('add').click();
+    await numeral('5').click();
+    assert.equal((await page.locator('.ne-result').textContent())?.trim(), '10');
+    await operator('mul').click();
+    const grouping = await page.locator('.ne-expression').textContent();
+    assert.equal(grouping?.replace(/\s/g, ''), '(5+5)×□');
+    assert.equal(await page.locator('.ne-bank').count(), 0, 'should not need partial storage');
+    assert.equal(await page.locator('.ne-hole').count(), 1);
+    await numeral('9').click();
+    assert.equal((await page.locator('.ne-result').textContent())?.trim(), '90');
+    assert.equal(
+        await page.evaluate(() => globalThis.MathCore.format(globalThis.Numori.editor.ast())),
+        '(5 + 5) × 9',
+    );
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].held.length), 0);
+    await page.locator('[data-action="produce"]').click();
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 24);
+    const spent = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent);
+    assert.equal(spent['5'], 2);
+    assert.equal(spent['9'], 1);
+    assert.equal(spent.add, 1);
+    assert.equal(spent.mul, 1);
+    assert.equal(spent['='], 1);
+    results.push({ autoParentheses: true, input: '5 + 5 × 9', result: 90, storageSteps: 0 });
+}
+
 async function regular(page) {
     await start(page);
     await equation(page, '8', 'mul', '4');
@@ -291,6 +330,7 @@ try {
         serviceWorkers: 'block',
     });
     await view(await small.newPage(), 'mobile-320', 'touch');
+    await automaticParentheses(await desktop.newPage());
     await regular(await desktop.newPage());
     await verticalDragCancels(await desktop.newPage());
     await threeRoutes(await desktop.newPage(), 'mouse');
