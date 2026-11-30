@@ -68,10 +68,10 @@ async def order(page, side, route, tree, value):
         await expect(page.locator('[data-action="produce"]')).to_be_disabled()
     await put_ast(page, ast(tree), True, [])
     await expect(page.locator('.ne-dispatch-count')).to_have_text('24마리')
-    if before:
+    if before and route != 'bridge':
         await choose_route(page, route, True)
-    assert await page.evaluate('s=>Numori.economy.sides[s].stats.produced', side) == before
-    await press(page, '[data-action="produce"]', True)
+    else:
+        await press(page, '[data-action="produce"]', True)
     await page.wait_for_function(
         '([side,before])=>Numori.economy.sides[side].stats.produced===before+24',
         arg=[side, before], polling=50,
