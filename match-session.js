@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/4';
+    const scope = 'numori-match/5';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -17,6 +17,7 @@ globalThis.NumoriMatch = (() => {
     const advanced = Object.freeze({ status: 'advanced' });
     const held = Object.freeze({ status: 'held' });
     const mines = ['mineral', 'gas'];
+    const routeKeys = Object.keys(Battle.routes);
     const giantKinds = Object.keys(Battle.giants);
     const blocks = new Set([...MathCore.numbers, ...Object.keys(MathCore.ops)]);
     const failed = (reason) => ({ ok: false, reason });
@@ -28,16 +29,16 @@ globalThis.NumoriMatch = (() => {
         if (command.kind === 'surrender') return true;
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
-        if (command.kind === 'releaseAll') return ['bridge', 'supply'].includes(command.route);
+        if (command.kind === 'releaseAll') return routeKeys.includes(command.route);
         if (command.kind === 'release')
             return (
-                ['bridge', 'supply'].includes(command.route) &&
+                routeKeys.includes(command.route) &&
                 whole(command.slot) &&
                 command.slot < Economy.holdSlots
             );
         if (
             !['produce', 'hold'].includes(command.kind) ||
-            !['bridge', 'supply'].includes(command.route) ||
+            !routeKeys.includes(command.route) ||
             !whole(command.goal) ||
             typeof command.reserved !== 'object' ||
             !command.reserved ||
@@ -61,8 +62,7 @@ globalThis.NumoriMatch = (() => {
         for (const side of [0, 1]) {
             for (const structure of [
                 battle.bases[side],
-                battle.towers[side].bridge,
-                battle.towers[side].supply,
+                ...routeKeys.map((route) => battle.towers[side][route]),
             ]) {
                 add(Math.round(structure.hp * 100));
                 add(structure.attackCharge);
@@ -113,7 +113,7 @@ globalThis.NumoriMatch = (() => {
             add(unit.side);
             add(unit.type.charCodeAt(0));
             add(giantId(unit.giantKind));
-            add(Number(unit.route === 'supply'));
+            add(routeKeys.indexOf(unit.route));
             add(unit.waypoint);
             add(Math.round(unit.x * 100));
             add(Math.round(unit.y * 100));
