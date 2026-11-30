@@ -1142,6 +1142,11 @@
         gap: 3px;
         font-size: 9px;
     }
+    @media (max-width: 359px) {
+        .ne-combo {
+            right: 1px;
+        }
+    }
     .ne-combo-bars i {
         width: 4px;
         height: 5px;
