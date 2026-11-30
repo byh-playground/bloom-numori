@@ -448,7 +448,8 @@
                 const age = Math.max(0, (options.matchTime?.() ?? 0) - order.bornMs / 1000);
                 const note = age > 10 ? ' · 감소 중' : '';
                 const label = `${i + 1}번 ${unitName(order)} ${count}마리${note}`;
-                return `<button type="button" data-action="release-${i}" class="ne-queue-button" title="${escapeHtml(order.equation)} · 지금 선택한 전선으로 출격" aria-label="${escapeHtml(label)} 지금 출격">${escapeHtml(label)}</button>`;
+                const compact = `${i + 1}번 ${unitName(order)} ${count}${age > 10 ? ' ↓' : ''}`;
+                return `<button type="button" data-action="release-${i}" class="ne-queue-button" title="${escapeHtml(order.equation)} · 지금 선택한 전선으로 출격" aria-label="${escapeHtml(label)} 지금 출격">${escapeHtml(compact)}</button>`;
             });
             write('.ne-queue', heldButtons.join(''));
             const holdButton = find('[data-action="hold"]');
