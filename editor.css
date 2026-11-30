@@ -1015,3 +1015,53 @@
     background: var(--route-supply, #7b511e);
     color: #fff9e6;
 }
+
+/* Paid hold slots sit beside formula-bank actions, not over the battlefield. */
+.ne-foot {
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+.ne-hold-actions {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 5px;
+    min-width: 0;
+}
+.ne-hold-actions[hidden] {
+    display: none;
+}
+.ne-queue {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.numori-editor .ne-hold-actions button {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid #b8965a;
+    border-radius: 6px;
+    background: #fff1d3;
+    color: #69420f;
+    font-size: 12px;
+    line-height: 1.1;
+    font-weight: 750;
+    white-space: nowrap;
+}
+.numori-editor .ne-hold-actions .ne-queue-button {
+    border-color: #4c8879;
+    background: #ddf4e9;
+    color: #184f43;
+}
+.numori-editor .ne-hold-actions button:disabled {
+    border-color: #cdd3c5;
+    background: #eeefe7;
+    color: #748073;
+}
+@media (pointer: coarse) {
+    .numori-editor .ne-hold-actions button {
+        min-height: 36px;
+    }
+}

@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/2';
+    const scope = 'numori-match/3';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -28,8 +28,14 @@ globalThis.NumoriMatch = (() => {
         if (command.kind === 'surrender') return true;
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
+        if (command.kind === 'release')
+            return (
+                ['bridge', 'supply'].includes(command.route) &&
+                whole(command.slot) &&
+                command.slot < Economy.holdSlots
+            );
         if (
-            command.kind !== 'produce' ||
+            !['produce', 'hold'].includes(command.kind) ||
             !['bridge', 'supply'].includes(command.route) ||
             !whole(command.goal) ||
             typeof command.reserved !== 'object' ||
@@ -79,6 +85,22 @@ globalThis.NumoriMatch = (() => {
             add(side.targets.summon ?? -1);
             add(side.stats.produced);
             add(side.stats.deliveries);
+            add(side.accuracy);
+            add(Number(side.eliteReady));
+            add(Math.round(side.boostUntil * 10));
+            add(side.stats.eliteWaves);
+            add(side.stats.overclockWaves);
+            add(side.held.length);
+            add(side.lastHeldType ? side.lastHeldType.charCodeAt(0) : 0);
+            add(Number.isFinite(side.lastHeldAt) ? Math.round(side.lastHeldAt * 10) : -1);
+            for (const order of side.held) {
+                add(order.unitType.charCodeAt(0));
+                add(order.target);
+                add(order.value);
+                add(order.raw);
+                add(Number(order.matched));
+                add(order.bornMs);
+            }
             for (const w of side.workers) {
                 add(w.id);
                 add(mines.indexOf(w.assigned));
@@ -214,20 +236,26 @@ globalThis.NumoriMatch = (() => {
                     ? { ok: true }
                     : failed('일꾼을 배정할 수 없습니다.');
             }
+            if (command.kind === 'release')
+                return economy.release(actor, command.slot, command.route);
             if (economy.sides[actor].targets.summon !== command.goal)
                 return failed('소환 목표가 바뀌었습니다. 새 목표를 확인하세요.');
-            const result = economy.produce(
-                actor,
-                'summon',
-                command.ast,
-                command.reserved,
-                command.route,
-            );
+            const result =
+                command.kind === 'hold'
+                    ? economy.hold(actor, 'summon', command.ast, command.reserved)
+                    : economy.produce(
+                          actor,
+                          'summon',
+                          command.ast,
+                          command.reserved,
+                          command.route,
+                      );
             if (result.ok && role !== 'solo') paidReservations[actor] = { ...command.reserved };
             return result;
         }
         function notifyProduced(actor, command, result) {
-            if (command?.kind === 'produce' && result.ok) onProduce(actor, command.ast, result);
+            if (['produce', 'release'].includes(command?.kind) && result.ok)
+                onProduce(actor, command.ast ?? null, result);
         }
         function authoritative(actor, command, requestId = 0) {
             const result = validCommand(command) ? execute(actor, command) : invalid();
@@ -443,6 +471,15 @@ globalThis.NumoriMatch = (() => {
                     route,
                     goal: economy?.sides[side].targets.summon,
                 }),
+            hold: (ast, reserved = {}) =>
+                submit({
+                    kind: 'hold',
+                    ast,
+                    reserved,
+                    route: 'bridge',
+                    goal: economy?.sides[side].targets.summon,
+                }),
+            release: (slot, route = 'bridge') => submit({ kind: 'release', slot, route }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
             surrender: () => submit({ kind: 'surrender' }),
             get battle() {

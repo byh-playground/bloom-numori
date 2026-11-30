@@ -38,6 +38,7 @@
             },
         },
     };
+    const HOLD_SLOTS = 2;
     const AI_SIDE = 1;
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
@@ -74,10 +75,35 @@
             lastSupply: {},
             firstProduction: null,
             firstRoute: null,
+            comboPeak: 0,
+            eliteWaves: 0,
+            overclockWaves: 0,
+            heldWaves: 0,
         };
     }
     function increment(bag, key, n = 1) {
         bag[key] = (bag[key] || 0) + n;
+    }
+
+    // A miss breaks the streak. Bonuses expire and never modify the arithmetic result.
+    function recordAccuracy(side, matched, now) {
+        side.accuracy = matched ? side.accuracy + 1 : 0;
+        side.stats.comboPeak = Math.max(side.stats.comboPeak, side.accuracy);
+        if (side.accuracy === 2) side.boostUntil = now + 8;
+        if (side.accuracy >= 3) {
+            side.eliteReady = true;
+            side.accuracy = 0;
+        }
+    }
+    function waveBonus(side, type, now, held) {
+        const elite = side.eliteReady;
+        const overclock = held && side.lastHeldType === type && now - side.lastHeldAt <= 5;
+        side.eliteReady = false;
+        side.lastHeldType = held ? type : null;
+        side.lastHeldAt = held ? now : -Infinity;
+        if (elite) side.stats.eliteWaves++;
+        if (overclock) side.stats.overclockWaves++;
+        return { elite, overclock };
     }
 
     const unitReasons = {
@@ -299,6 +325,12 @@
                 workers: [],
                 targets: {},
                 summonWitness: null,
+                held: [],
+                accuracy: 0,
+                eliteReady: false,
+                boostUntil: 0,
+                lastHeldType: null,
+                lastHeldAt: -Infinity,
                 stats: stats(),
             }));
             this.sides.forEach((_, side) => {
@@ -364,8 +396,9 @@
             const dx = x - w.x,
                 dy = y - w.y,
                 distance = Math.hypot(dx, dy),
-                travelMs = (distance / this.config.speed) * 1000,
-                step = Math.min(distance, (this.config.speed * budgetMs) / 1000);
+                speed = this.config.speed * (this.time < this.sides[w.team].boostUntil ? 1.1 : 1),
+                travelMs = (distance / speed) * 1000,
+                step = Math.min(distance, (speed * budgetMs) / 1000);
             w.walkDistance += step;
             if (travelMs <= budgetMs) {
                 w.x = x;
@@ -397,7 +430,7 @@
                     if (travelMs > remainingMs) return;
                     remainingMs -= travelMs;
                     w.phase = 'dig';
-                    w.waitMs = this.config.digMs;
+                    w.waitMs = this.config.digMs * (this.time < s.boostUntil ? 0.9 : 1);
                 } else if (w.phase === 'dig') {
                     const waitedMs = Math.min(remainingMs, w.waitMs);
                     w.waitMs -= waitedMs;
@@ -495,7 +528,10 @@
                 s = this.sides[side];
             const result = M.evaluate(ast),
                 target = s.targets[type] ?? null,
-                room = this.config.armyLimit - this.battle.count(side);
+                room =
+                    this.config.armyLimit -
+                    this.battle.count(side) -
+                    s.held.reduce((n, order) => n + order.raw, 0);
             const preview = {
                 ok: false,
                 reason: '',
@@ -547,10 +583,14 @@
                 if (globalThis.MathCore.ops[key]) increment(stats.operators, key, n);
             }
             const opening = stats.firstProduction === null;
+            const bonus = waveBonus(s, p.unitType, this.time, false);
+            Object.assign(p, bonus);
             p.route = route;
-            this.battle.spawn(side, p.unitType, p.actual, p.matched, {
+            this.battle.spawn(side, p.unitType, p.actual, p.matched || bonus.elite, {
                 opening,
                 route: p.route,
+                hpMultiplier: bonus.elite ? 1.12 : 1,
+                attackMultiplier: bonus.elite ? 1.08 : 1,
                 equation:
                     side === 0 && p.matched
                         ? globalThis.MathCore.format(ast) + ' = ' + p.target
@@ -564,12 +604,112 @@
             stats.maxArmy = Math.max(stats.maxArmy, this.battle.count(side));
             stats.maxBatch = Math.max(stats.maxBatch, p.actual);
             stats.waste += p.waste;
+            recordAccuracy(s, p.matched, this.time);
             if (p.matched) {
                 stats.hits++;
                 this.refreshTarget(side, reserved);
             }
             stats.maxValue = Math.max(stats.maxValue, p.value);
             return p;
+        }
+        // A held order is a paid summon right, NOT an AST waiting for re-validation.
+        // The two orders reserve population capacity without adding simulation units.
+        hold(side, type, ast, reserved = {}) {
+            const s = this.sides[side];
+            if (s.held.length >= HOLD_SLOTS)
+                return { ok: false, reason: '출격 대기 슬롯 2개가 모두 찼어요.' };
+            const p = this.preview(side, type, ast, reserved);
+            if (!p.ok) return p;
+            for (const [key, n] of Object.entries({ ...p.cost, '=': 1 })) {
+                s.inventory[key] -= n;
+                increment(s.stats.spent, key, n);
+                if (globalThis.MathCore.ops[key]) increment(s.stats.operators, key, n);
+            }
+            const order = {
+                unitType: p.unitType,
+                unitReason: p.unitReason,
+                matched: p.matched,
+                raw: p.actual,
+                target: p.target,
+                value: p.value,
+                equation: MathCore.format(ast) + ' = ' + p.value,
+                bornMs: Math.round(this.time * 1000),
+            };
+            s.held.push(order);
+            s.stats.heldWaves++;
+            s.stats.maxValue = Math.max(s.stats.maxValue, p.value);
+            recordAccuracy(s, p.matched, this.time);
+            if (p.matched) {
+                s.stats.hits++;
+                this.refreshTarget(side, reserved);
+            }
+            return {
+                ...p,
+                ok: true,
+                held: true,
+                slot: s.held.length - 1,
+                actual: 0,
+                prepared: order.raw,
+            };
+        }
+        // Hold penalties are evaluated from fixed-tick time; no timer or client clock.
+        heldCount(side, slot) {
+            const order = this.sides[side].held[slot];
+            if (!order) return 0;
+            const elapsedMs = Math.max(0, Math.round(this.time * 1000) - order.bornMs);
+            const penalty = Math.min(
+                Math.floor(order.raw / 2),
+                Math.floor(Math.max(0, elapsedMs - 10000) / 5000),
+            );
+            return Math.max(1, order.raw - penalty);
+        }
+        release(side, slot, route = 'bridge') {
+            const s = this.sides[side];
+            if (!Number.isSafeInteger(slot) || slot < 0 || slot >= s.held.length)
+                return { ok: false, reason: '출격 대기 슬롯을 확인하세요.' };
+            if (this.battle.winner !== -1 || !Object.hasOwn(Battle.routes, route))
+                return { ok: false, reason: '지금은 출격할 수 없어요.' };
+            const order = s.held[slot];
+            const room = this.config.armyLimit - this.battle.count(side);
+            const actual = Math.min(room, this.heldCount(side, slot));
+            if (actual <= 0) return { ok: false, reason: '병력 상한에 도달했어요.' };
+            const bonus = waveBonus(s, order.unitType, this.time, true);
+            const outcome = {
+                ...order,
+                ...bonus,
+                ok: true,
+                held: false,
+                route,
+                actual,
+                raw: order.raw,
+                waste: order.raw - actual,
+                cost: {},
+            };
+            const opening = s.stats.firstProduction === null;
+            this.battle.spawn(
+                side,
+                order.unitType,
+                actual,
+                order.matched || bonus.elite || bonus.overclock,
+                {
+                    opening,
+                    route,
+                    hpMultiplier: (bonus.elite ? 1.12 : 1) * (bonus.overclock ? 1.06 : 1),
+                    attackMultiplier: (bonus.elite ? 1.08 : 1) * (bonus.overclock ? 1.06 : 1),
+                    equation: side === 0 && order.matched ? order.equation : null,
+                },
+            );
+            s.held.splice(slot, 1);
+            const st = s.stats;
+            st.firstProduction ??= this.time;
+            st.firstRoute ??= route;
+            st.produced += actual;
+            st.byType[order.unitType] += actual;
+            st.byRoute[route] += actual;
+            st.maxArmy = Math.max(st.maxArmy, this.battle.count(side));
+            st.maxBatch = Math.max(st.maxBatch, actual);
+            st.waste += outcome.waste;
+            return outcome;
         }
         staffMines(side) {
             const crewSize = this.sides[side].workers.length;
@@ -791,6 +931,7 @@
             if (this.computerOpponent) this.#playAITurn();
         }
     }
+    Economy.holdSlots = HOLD_SLOTS;
     Economy.config = Object.freeze(CONFIG);
     Economy.types = TYPES;
     Economy.actions = ACTIONS;
