@@ -558,35 +558,102 @@ dialog label {
 .sound-row input {
     width: 60%;
 }
+/* First deployment coaching lives in the field, never over the calculator.
+   A short prompt + real control highlight replace the old click-through tour. */
 #guide {
     position: absolute;
-    top: 10px;
-    left: 10px;
-    z-index: 3;
-    background: #fff8e6f5;
-    border: 1px solid #a3854b;
+    top: 8px;
+    left: 8px;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 3px;
+    box-sizing: border-box;
+    width: min(360px, calc(100% - 16px));
+    max-width: none;
+    padding: 8px 10px;
+    border: 2px solid #b08443;
     border-radius: 10px;
-    max-width: min(380px, 90%);
-    padding: 8px 30px 8px 12px;
-}
-#guide p {
-    font-size: 13px;
-    margin: 3px 0;
+    background: #fff8e9f5;
+    box-shadow: 0 4px 12px #233c2a21;
+    color: #233f2c;
+    pointer-events: auto;
 }
 #guide small {
-    font-weight: bold;
-    color: #795d24;
+    grid-column: 1;
+    grid-row: 1;
+    color: #896322;
+    font-size: 11px;
+    font-weight: 850;
+    line-height: 1.15;
 }
-#guide button {
-    border: 0;
-    background: #e0eacb;
-    border-radius: 4px;
-    font-size: 12px;
+#guide p {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 750;
+    overflow-wrap: anywhere;
 }
-#guide button:last-child {
-    position: absolute;
-    right: 5px;
-    top: 5px;
+#guide button[data-act='guideEnd'] {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    justify-self: end;
+    min-width: 66px;
+    min-height: 40px;
+    padding: 4px 8px;
+    border: 1px solid #aabda6;
+    border-radius: 7px;
+    background: #e5eede;
+    color: #244732;
+    font:
+        750 11px/1.2 system-ui,
+        sans-serif;
+    cursor: pointer;
+}
+#guide button:focus-visible {
+    outline: 3px solid #ce8f19;
+    outline-offset: 2px;
+}
+#gameScreen[data-ftue='start'] .ne-goal-cell {
+    box-shadow: inset 0 0 0 3px #ffe191;
+}
+#gameScreen .ne-key.is-ftue-suggested {
+    position: relative;
+    z-index: 1;
+    outline: 3px solid #b97912;
+    outline-offset: -3px;
+    box-shadow: 0 0 0 2px #fff7d6;
+}
+#gameScreen[data-ftue-need='number'] .ne-numbers,
+#gameScreen[data-ftue-need='operator'] .ne-basic-operators {
+    border-radius: 7px;
+    box-shadow: 0 0 0 3px #e5a942;
+}
+#gameScreen[data-ftue='launch'] .ne-produce {
+    outline: 3px solid #f0b34a;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #fff4ce;
+}
+@media (max-width: 359px) and (orientation: portrait) {
+    #guide {
+        top: 5px;
+        left: 5px;
+        width: calc(100% - 10px);
+        padding: 6px 7px;
+        column-gap: 6px;
+    }
+    #guide p {
+        font-size: 12px;
+    }
+    #guide button[data-act='guideEnd'] {
+        min-width: 60px;
+        padding-inline: 4px;
+    }
 }
 @media (max-width: 680px) and (orientation: portrait) {
     .arena-layout {

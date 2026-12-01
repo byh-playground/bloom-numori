@@ -66,23 +66,27 @@ async function check(view) {
     assert.match(await page.locator('.help-more').innerText(), /일꾼 배정/);
     await page.locator('#modal [data-act="close"]').click();
 
-    // The five practice steps must stay short and functional.
+    // A first-time player learns by doing instead of clicking through slides.
     await page.locator('#titleScreen [data-act="tutorial"]').click();
     await page.locator('#guide:not([hidden])').waitFor({ timeout: 30000 });
-    const messages = [];
-    for (let i = 0; i < 5; i++) {
-        const line = (await page.locator('#guideText').textContent()).trim();
-        assert.ok(
-            line.length > 4 && line.length < 92,
-            view.name + ': tutorial step ' + (i + 1) + ' is too long',
-        );
-        messages.push(line);
-        if (i === 0) await page.screenshot({ path: shots + '/' + view.name + '-guide.png' });
-        await page.locator('#guide [data-act="guideNext"]').click();
-    }
+    const first = (await page.locator('#guideText').textContent()).trim();
+    assert.match(first, /숫자.*눌러/);
+    assert.equal(await page.locator('[data-act="guideNext"]').count(), 0);
+    if (view.name === 'mobile-320')
+        await page.screenshot({ path: shots + '/' + view.name + '-guide.png' });
+    const digit = (n) => page.locator('#gameScreen [data-number="' + n + '"]');
+    await digit('8').click();
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'solve');
+    await page.locator('#gameScreen [data-op="mul"]').click();
+    assert.match(await page.locator('#guideText').textContent(), /빈칸/);
+    await digit('4').click();
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'launch');
+    assert.match(await page.locator('#guideText').textContent(), /출격/);
+    await page.locator('#gameScreen [data-action="produce"]').click();
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'success');
+    assert.match(await page.locator('#guideText').textContent(), /본진/);
+    await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
-    assert.ok(messages.some((msg) => msg.includes('본진')));
-    assert.ok(messages.some((msg) => msg.includes('밀면')));
 
     // In-match help uses exactly the same content; the unit table remains useful.
     await page.locator('#gameScreen [data-act="menu"]').click();
@@ -101,7 +105,7 @@ async function check(view) {
             JSON.stringify({
                 view: view.name,
                 coreChars: core.length,
-                practiceSteps: messages.length,
+                practiceSteps: 3,
                 unitRows: 5,
                 advancedClosed: true,
             }),

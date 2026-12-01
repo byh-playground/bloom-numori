@@ -145,11 +145,16 @@
                         <div class="launch-equation"></div>
                         <strong></strong>
                     </div>
-                    <div id="guide" hidden>
+                    <div id="guide" role="status" aria-live="polite" hidden>
                         <small id="guideCount"></small>
                         <p id="guideText"></p>
-                        <button data-act="guideNext">다음</button
-                        ><button data-act="guideEnd" aria-label="튜토리얼 닫기">×</button>
+                        <button
+                            type="button"
+                            data-act="guideEnd"
+                            aria-label="첫 출격 안내 건너뛰기"
+                        >
+                            건너뛰기
+                        </button>
                     </div>
                     <div class="field-tools">
                         <button
@@ -274,6 +279,7 @@
         <script src="audio.js"></script>
         <script src="lobby.js"></script>
         <script src="title-showcase.js"></script>
+        <script src="ftue.js"></script>
         <script src="game.js"></script>
         <script type="module" src="pwa.js"></script>
     </body>

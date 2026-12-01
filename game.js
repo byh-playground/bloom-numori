@@ -60,18 +60,6 @@
     }
     renderPerks();
     const routeNames = { upper: '상단 우회로', bridge: '중앙 다리', supply: '하단 거인 전선' };
-    const lessons = [
-        () => `목표 ${economy.sides[localSide].targets.summon}! 숫자를 눌러 시작하세요.`,
-        () => {
-            const witness = economy.sides[localSide].summonWitness;
-            return witness
-                ? `예: ${MathCore.format(witness)} = ${economy.sides[localSide].targets.summon}`
-                : '연산자를 눌러 목표 숫자를 맞혀보세요.';
-        },
-        () => '정답이에요! 출격을 눌러 병사를 보내세요.',
-        () => '병사는 스스로 싸워요. 적 본진을 먼저 부수면 승리!',
-        () => '출격을 왼쪽·오른쪽으로 밀면 다른 전선에 보낼 수 있어요.',
-    ];
     let match,
         series,
         localSide = 0;
@@ -82,7 +70,7 @@
         loop,
         level = 'normal',
         paused = false,
-        lesson = -1;
+        ftue = null;
     let lastHud = -Infinity,
         lastFrame = 0,
         modalPage = '',
@@ -255,14 +243,6 @@
             'units',
         );
     }
-    function guide(i) {
-        lesson = i >= 0 && i < lessons.length ? i : -1;
-        $('#guide').hidden = lesson < 0;
-        if (lesson < 0) return;
-        $('#guideCount').textContent = '튜토리얼 ' + (i + 1) + ' / ' + lessons.length;
-        $('#guideText').textContent = lessons[i]();
-        $('[data-act="guideNext"]').textContent = i === lessons.length - 1 ? '완료' : '다음';
-    }
     function showFieldReceipt(detail, title, kind = 'summon') {
         const receipt = $('#launchReceipt');
         receipt.dataset.kind = kind;
@@ -309,6 +289,9 @@
         hintGoal = goal;
     }
     function cleanView() {
+        ftue?.destroy();
+        ftue = null;
+        $('#guide').hidden = true;
         closeHint();
         receiptUntil = 0;
         frameIntervals.length = 0;
@@ -475,6 +458,7 @@
                     );
                 } else showLaunchReceipt(p);
                 closeHint();
+                ftue?.onLaunch(p);
             }
             return p;
         };
@@ -519,7 +503,7 @@
                         else world.followDeployment(p.route);
                         showLaunchReceipt(p);
                         closeHint();
-                        if (lesson >= 0 && lesson <= 2) guide(3);
+                        ftue?.onLaunch(p);
                     }
                     return p;
                 };
@@ -560,18 +544,8 @@
                     : finish(result);
             },
             onChange: (ast) => {
-                if (ast) {
-                    audio.play(ast.type === 'op' ? 'merge' : 'pick');
-                    if (lesson === 0) guide(1);
-                    if (
-                        lesson === 1 &&
-                        MathCore.matches(
-                            MathCore.evaluate(ast),
-                            economy.sides[localSide].targets.summon,
-                        )
-                    )
-                        guide(2);
-                }
+                if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
+                ftue?.onExpression(ast);
                 lastHud = -Infinity;
             },
         });
@@ -591,7 +565,19 @@
             .join('');
         $('#laborPanel').hidden = true;
         $('[data-act="labor"]').setAttribute('aria-expanded', 'false');
-        guide(tutorial ? 0 : -1);
+        const showFTUE =
+            tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params));
+        ftue = showFTUE
+            ? globalThis.NumoriFTUE.create({
+                  screen: $('#gameScreen'),
+                  guide: $('#guide'),
+                  editor,
+                  economy,
+                  side: localSide,
+                  route: () => aimRoute ?? selectedRoute,
+              })
+            : null;
+        $('#guide').hidden = !ftue;
         hud();
         const input = new Uint8Array(0);
         let presentationReady = false;
@@ -919,11 +905,8 @@
                     );
                 } else closePanel();
                 break;
-            case 'guideNext':
-                guide(lesson + 1);
-                break;
             case 'guideEnd':
-                guide(-1);
+                ftue?.dismiss();
                 break;
         }
     });
@@ -993,6 +976,9 @@
     titleShowcase.start();
     if (params.get('debug') === '1')
         window.Numori = {
+            get ftue() {
+                return ftue?.diagnostics ?? null;
+            },
             get titleShowcase() {
                 return titleShowcase.diagnostics;
             },
