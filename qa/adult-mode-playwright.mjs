@@ -232,12 +232,10 @@ try {
                 .evaluate((node) => node.scrollWidth <= node.clientWidth + 2),
         );
         if (level === 19) {
-            const captureWrong = await editor.screenshot({
-                type: 'jpeg',
-                quality: 65,
+            await editor.screenshot({
+                path: capture + '/' + name + '-wrong.png',
                 animations: 'disabled',
             });
-            console.log('NUMORI_ADULT_WRONG_JPEG ' + captureWrong.toString('base64'));
         }
         await editor.locator('[data-slot="1"]').click();
         await keys.locator('[data-number="' + state.b + '"]').click();

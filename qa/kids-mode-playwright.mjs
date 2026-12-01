@@ -172,10 +172,10 @@ async function run(level, screen, number) {
     await page.locator('[data-slot="0"]').click();
     assert.equal(await page.locator('[data-slot="0"]').getAttribute('aria-pressed'), 'true');
     if (number === 2) {
-        const captureWrong = await page
-            .locator('.kids-editor')
-            .screenshot({ type: 'jpeg', quality: 65, animations: 'disabled' });
-        console.log('NUMORI_KIDS_WRONG_JPEG ' + captureWrong.toString('base64'));
+        await page.locator('.kids-editor').screenshot({
+            path: capture + '/' + screen.name + '-wrong.png',
+            animations: 'disabled',
+        });
     }
     await page.locator('[data-slot="1"]').click();
     const second = page.locator('.ki-numbers [data-number="' + state.b + '"]');
