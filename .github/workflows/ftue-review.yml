@@ -1,0 +1,53 @@
+name: Interactive FTUE regression (temporary)
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: write
+jobs:
+    ftue:
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+                  ref: ${{ github.event.pull_request.head.ref }}
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format original source and lint
+              run: |
+                  npx prettier --write game.js ftue.js index.html shell.css README.md version.js qa/ftue-playwright.mjs qa/help-ux-playwright.mjs
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add game.js ftue.js index.html shell.css README.md version.js qa/ftue-playwright.mjs qa/help-ux-playwright.mjs
+                  if ! git diff --cached --quiet; then
+                    git commit -m "style: format first deployment FTUE"
+                    git push origin HEAD:refs/heads/ux/interactive-first-deployment
+                  fi
+                  npx prettier --check game.js ftue.js index.html shell.css README.md version.js qa/ftue-playwright.mjs qa/help-ux-playwright.mjs
+                  npx eslint game.js ftue.js qa/ftue-playwright.mjs qa/help-ux-playwright.mjs
+            - name: Existing arithmetic and perk regressions
+              run: node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
+            - run: npx playwright install --with-deps chromium
+            - name: Original static Pages source
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-ftue.log 2>&1 &
+                  sleep 2
+            - name: First-time AI coaching on four viewports and returning player
+              run: node qa/ftue-playwright.mjs http://127.0.0.1:8765/
+            - name: Existing short help plus hands-on tutorial
+              run: node qa/help-ux-playwright.mjs http://127.0.0.1:8765/
+            - name: Existing production/hold/three-lane tactical UX
+              run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: numori-interactive-ftue
+                  path: |
+                      qa-out/ftue/
+                      qa-out/help-ux/
