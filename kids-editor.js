@@ -3,9 +3,40 @@
 globalThis.NumoriKidsEditor = (() => {
     'use strict';
     const M = globalThis.MathCore;
-    const K = globalThis.NumoriKids;
     const display = (node) => (node === null ? '□' : String(node));
+    function mathPart(part) {
+        if (part && typeof part === 'object' && 'slot' in part) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.slot = String(part.slot);
+            button.textContent = '□';
+            return button;
+        }
+        const node = document.createElement('span');
+        if (part && typeof part === 'object' && part.rows) {
+            node.className = 'ki-matrix';
+            node.style.gridTemplateColumns = 'repeat(' + part.rows[0].length + ', auto)';
+            for (const row of part.rows) {
+                for (const cell of row) node.append(mathPart(cell));
+            }
+        } else if (part && typeof part === 'object' && 'sup' in part) {
+            node.className = 'ki-sup';
+            node.append(mathPart(part.sup));
+        } else if (part && typeof part === 'object' && 'sub' in part) {
+            node.className = 'ki-sub';
+            node.append(mathPart(part.sub));
+        } else if (part && typeof part === 'object' && 'root' in part) {
+            node.className = 'ki-radical';
+            node.append('√', mathPart(part.root));
+        } else {
+            node.className = 'ki-math-symbol';
+            node.textContent = String(part);
+        }
+        return node;
+    }
     function mount(element, options) {
+        const K = options.curriculum ?? globalThis.NumoriKids;
+        const adult = !!options.adult;
         const digits = [null, null];
         let selected = 0;
         let awaiting = false;
@@ -19,7 +50,10 @@ globalThis.NumoriKidsEditor = (() => {
         let noticeAt = 0;
         let gesture = null;
         let suppressedClick = null;
+        let introLevel = 0;
+        let introUntil = 0;
         element.classList.add('kids-editor');
+        element.classList.toggle('adult-editor', adult);
         element.innerHTML = `
             <div class="ki-head">
                 <div class="ki-level">
@@ -55,6 +89,15 @@ globalThis.NumoriKidsEditor = (() => {
         cue.innerHTML =
             '<span data-route="upper">← 상단</span><span data-route="bridge">중앙</span><span data-route="supply">하단 →</span>';
         document.body.append(cue);
+        const intro = document.createElement('div');
+        intro.className = 'ki-stage-toast';
+        intro.hidden = true;
+        intro.setAttribute('role', 'status');
+        intro.setAttribute('aria-live', 'polite');
+        const introTitle = document.createElement('strong');
+        const introText = document.createElement('span');
+        intro.append(introTitle, introText);
+        (element.closest('#gameScreen')?.querySelector('.field') ?? element).append(intro);
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
         const set = (selector, value) => {
             const node = $(selector);
@@ -62,10 +105,32 @@ globalThis.NumoriKidsEditor = (() => {
         };
         const current = () => options.target();
         function ast() {
-            const op = current().op;
-            return op && digits.every((n) => n !== null)
-                ? M.op(op, M.num(digits[0]), M.num(digits[1]))
-                : null;
+            const target = current();
+            if (!target.op || digits.some((n) => n === null)) return null;
+            return adult
+                ? target.question && K.makeAnswer(target.question, digits[0], digits[1])
+                : M.op(target.op, M.num(digits[0]), M.num(digits[1]));
+        }
+        function showIntro(target) {
+            introTitle.textContent = 'Lv.' + target.level + ' · ' + K.stage(target.level).name;
+            introText.textContent = K.use(target.level, target.op);
+            introUntil = performance.now() + 8500;
+            intro.hidden = false;
+        }
+        function renderAdultQuestion(question) {
+            const equation = $('.ki-equation');
+            const goal = $('.ki-goal strong');
+            if (!question) {
+                equation.textContent = '숫자를 가져오는 중…';
+                goal.textContent = '…';
+                return;
+            }
+            equation.replaceChildren(...K.expression(question).map(mathPart));
+            goal.replaceChildren(
+                mathPart(question.target.kind === 'matrix' ? question.target : question.target.text),
+            );
+            equation.setAttribute('aria-label', '빈칸 두 개를 채워 목표 결과 만들기');
+            goal.setAttribute('aria-label', '목표 ' + question.target.text);
         }
         function available(number, replacing = selected) {
             const stock = current().inventory;
@@ -77,7 +142,7 @@ globalThis.NumoriKidsEditor = (() => {
         function refresh() {
             if (destroyed) return;
             const target = current();
-            const key = [target.goal, target.op, target.level].join('/');
+            const key = [target.goal, target.op, target.level, target.question?.id].join('/');
             if (key !== goalKey) {
                 goalKey = key;
                 digits[0] = digits[1] = null;
@@ -86,14 +151,32 @@ globalThis.NumoriKidsEditor = (() => {
                 hintRequested = false;
                 lastQualified = false;
                 lastInteraction = performance.now();
+                if (adult) renderAdultQuestion(target.question);
             }
+            if (target.op && introLevel !== target.level) {
+                introLevel = target.level;
+                showIntro(target);
+            }
+            if (performance.now() >= introUntil) intro.hidden = true;
             element.dataset.level = String(target.level);
             element.dataset.op = target.op || '';
             set('.ki-lv', 'Lv.' + target.level);
             set('.ki-level-name', K.stage(target.level).name);
-            set('.ki-goal strong', target.goal == null ? '…' : String(target.goal));
-            set('.ki-op', K.symbol[target.op] || '·');
+            if (!adult) {
+                set('.ki-goal strong', target.goal == null ? '…' : String(target.goal));
+                set('.ki-op', K.symbol[target.op] || '·');
+            }
             const progress = K.progress(target.xp);
+            const sample = target.sample?.args;
+            const xpWithinStage = progress.current;
+            const showDetailed = hintRequested || mistakes >= 2 || xpWithinStage === 0;
+            const showPartial =
+                !showDetailed &&
+                (xpWithinStage < 2 || mistakes >= 1 || performance.now() - lastInteraction > 7000);
+            if (sample && showDetailed && digits[selected] === sample[selected].key) {
+                const next = digits.findIndex((digit, i) => digit !== sample[i].key);
+                if (next >= 0) selected = next;
+            }
             $('.ki-xp-fill').style.width =
                 (progress.next ? Math.min(100, (100 * progress.current) / progress.next) : 100) +
                 '%';
@@ -101,6 +184,7 @@ globalThis.NumoriKidsEditor = (() => {
                 second = digits[1];
             for (const [i, digit] of digits.entries()) {
                 const node = element.querySelector('[data-slot="' + i + '"]');
+                if (!node) continue;
                 if (node.textContent !== display(digit)) node.textContent = display(digit);
                 node.classList.toggle('is-selected', selected === i);
                 node.setAttribute('aria-pressed', String(selected === i));
@@ -109,24 +193,33 @@ globalThis.NumoriKidsEditor = (() => {
                     (i ? '두 번째' : '첫 번째') + ' 숫자 ' + (digit ?? '빈칸'),
                 );
             }
-            const ready = !!ast();
-            const result = ready ? M.evaluate(ast()) : null;
-            const value = result?.ok ? result.value : null;
-            const evaluation = ready ? options.preview(ast(), {}, options.route()) : null;
+            const formula = ast();
+            const ready = !!formula;
+            const adultAnswer = adult && ready ? K.evaluateAnswer(target.question, formula) : null;
+            const result = !adult && ready ? M.evaluate(formula) : null;
+            const value = adult ? (adultAnswer?.result.text ?? null) : (result?.ok ? result.value : null);
+            const evaluation = ready ? options.preview(formula, {}, options.route()) : null;
             const correct = !!evaluation?.ok && evaluation.matched;
-            const rawCorrect = value === target.goal && value !== null;
-            set('.ki-answer', value === null ? '?' : String(value));
-            $('.ki-answer').classList.toggle('is-correct', correct);
+            const rawCorrect = adult ? !!adultAnswer?.matched : value === target.goal && value !== null;
+            if (!adult) {
+                set('.ki-answer', value === null ? '?' : String(value));
+                $('.ki-answer').classList.toggle('is-correct', correct);
+            }
+            element.classList.toggle('ki-correct', correct);
             const feedback = !target.op
                 ? '숫자를 가져오는 중…'
                 : notice && performance.now() - noticeAt < 2600
                   ? notice
                   : correct
                     ? '✓ 정답! 출격!'
-                    : value !== null
-                      ? value < target.goal
-                          ? '↑ 조금 더 크게!'
-                          : '↓ 조금 더 작게!'
+                    : rawCorrect
+                      ? evaluation?.reason || '출격 준비 중…'
+                      : value !== null
+                        ? adult
+                            ? '계산 결과: ' + value + ' · 목표와 달라요'
+                            : value < target.goal
+                              ? '↑ 조금 더 크게!'
+                              : '↓ 조금 더 작게!'
                       : first === null
                         ? '숫자를 골라봐!'
                         : second === null
@@ -153,26 +246,36 @@ globalThis.NumoriKidsEditor = (() => {
                 keyNode.disabled = !available(n, selected) || !target.op || awaiting;
                 keyNode.classList.toggle('is-suggested', false);
             }
-            const xpWithinStage = progress.current;
-            const showDetailed = hintRequested || mistakes >= 2 || xpWithinStage === 0;
-            const showPartial =
-                !showDetailed &&
-                (xpWithinStage < 2 || mistakes >= 1 || performance.now() - lastInteraction > 7000);
-            const sample = target.sample?.args;
             let example = '';
             if (sample && (showDetailed || showPartial)) {
                 const a = sample[0].key,
                     b = sample[1].key;
                 const symbol = K.symbol[target.op];
-                example = showDetailed
-                    ? a + ' ' + symbol + ' ' + b + ' = ' + target.goal
-                    : '●'.repeat(Number(a)) + ' ' + symbol + ' ' + '●'.repeat(Number(b));
-                if (showDetailed && first === null) {
-                    const recommended = element.querySelector('[data-number="' + a + '"]');
-                    recommended?.classList.add('is-suggested');
+                if (showDetailed) {
+                    example = adult
+                        ? '① ' + a + ' → ② ' + b + ' 순서대로'
+                        : a + ' ' + symbol + ' ' + b + ' = ' + target.goal;
+                    if (!rawCorrect) {
+                        const recommended = element.querySelector(
+                            '[data-number="' + sample[selected].key + '"]',
+                        );
+                        recommended?.classList.add('is-suggested');
+                    }
+                } else {
+                    example = adult
+                        ? K.rule(target.op)
+                        : '●'.repeat(Number(a)) + ' ' + symbol + ' ' + '●'.repeat(Number(b));
                 }
             }
             if (example !== hint.textContent) hint.textContent = example;
+            if (adult && !example && target.question?.target.basisNote) {
+                example =
+                    '병종 기준 ' +
+                    target.goal +
+                    ' · ' +
+                    target.question.target.basisNote;
+                hint.textContent = example;
+            }
             hint.hidden = !example;
             const routes = K.routes(target.level);
             routeTip.textContent =
@@ -196,7 +299,6 @@ globalThis.NumoriKidsEditor = (() => {
             }
             digits[selected] = n;
             selected = selected === 0 && digits[1] === null ? 1 : selected;
-            hintRequested = false;
             lastInteraction = performance.now();
             notice = '';
             const formula = ast();
@@ -318,6 +420,7 @@ globalThis.NumoriKidsEditor = (() => {
             else if ('slot' in node.dataset) pickSlot(Number(node.dataset.slot));
             else if (node.dataset.action === 'hint') {
                 hintRequested = true;
+                showIntro(current());
                 lastInteraction = performance.now();
                 refresh();
             }
@@ -340,8 +443,9 @@ globalThis.NumoriKidsEditor = (() => {
                 destroyed = true;
                 element.removeEventListener('click', onClick);
                 cue.remove();
+                intro.remove();
                 element.replaceChildren();
-                element.classList.remove('kids-editor');
+                element.classList.remove('kids-editor', 'adult-editor', 'ki-correct');
             },
         };
     }
