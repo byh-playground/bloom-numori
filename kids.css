@@ -14,7 +14,9 @@
         sans-serif;
     cursor: pointer;
 }
-#gameScreen.kids-mode #enemyForces {
+#gameScreen.kids-mode #enemyForces,
+#gameScreen.kids-mode[data-kids-route-count='1'] .nr-capture-status,
+#gameScreen.kids-mode[data-kids-route-count='2'] .nr-capture-status {
     display: none !important;
 }
 #gameScreen.kids-mode .field-tools [data-act='labor'],
