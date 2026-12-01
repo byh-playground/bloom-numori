@@ -417,18 +417,18 @@
             const rule = hasTarget
                 ? '<span class="ne-range" title="' + escapeHtml(band) +
                   '">정답 <b>' + decimalText(maximum) +
-                  '명</b> · 1 차이 ' + decimalText(near) +
-                  '명 · 2 차이 ' + decimalText(base) + '명</span>'
+                  '명</b> · ±1 ' + decimalText(near) +
+                  '명 · ±2 ' + decimalText(base) + '명</span>'
                 : '다음 목표를 기다리는 중';
             let difference = '';
-            if (state.root && !complete) difference = '□ 빈칸에 숫자를 넣어 식을 완성하세요';
+            if (state.root && !complete) difference = '□ 빈칸에 숫자 입력';
             else if (complete && hasTarget) {
                 if (valid) {
                     difference = preview.waste
-                        ? `✓ 출격 가능 · 병력 상한으로 ${actual}명만 출격`
+                        ? `✓ 상한으로 ${actual}명 출격`
                         : qualified
-                          ? '✓ 정답! 병력 3배 · 출격 가능'
-                          : `✓ 목표와 ${Math.abs(delta)} 차이 · 출격 가능`;
+                          ? '✓ 정답! 3배 출격 가능'
+                          : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
                 } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
                 else if (result.value < range.min || result.value > range.max) {
                     const lower = result.value < range.min;
