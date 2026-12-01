@@ -274,12 +274,19 @@ for (const angle of [2, 3, 4]) {
     for (let a = 1; a <= 9; a++) {
         for (let b = 1; b <= 9; b++) {
             const question = { op: 'angleDot', fixed: [angle] };
-            const expected = a * b > 9 && !(a * b % 2 === 0 && a * b <= 18);
-            assert.equal(A.meaningful(question, a, b), expected, 'angle ' + angle + ': ' + a + ',' + b);
+            const expected = a * b > 9 && !((a * b) % 2 === 0 && a * b <= 18);
+            assert.equal(
+                A.meaningful(question, a, b),
+                expected,
+                'angle ' + angle + ': ' + a + ',' + b,
+            );
         }
     }
 }
-assert.equal(A.chooseGoal({ 2: 1, 7: 1 }, 17, null, () => 0), null);
+assert.equal(
+    A.chooseGoal({ 2: 1, 7: 1 }, 17, null, () => 0),
+    null,
+);
 assert.equal(A.meaningful({ op: 'angleDot', fixed: [2] }, 4, 6), true);
 assert.equal(A.meaningful({ op: 'angleDot', fixed: [3] }, 3, 5), true);
 assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 4, 6), true);
@@ -324,7 +331,7 @@ for (let a = 1; a <= 9; a++) {
             14: any((x, y) => [2, 4].includes(y)),
             15: !Number.isInteger(Math.sqrt((a * a + b * b) / 2)),
             16: a > 1 || b > 1,
-            17: a * b > 9 && !(a * b % 2 === 0 && a * b <= 18),
+            17: a * b > 9 && !((a * b) % 2 === 0 && a * b <= 18),
             18: a > 1 || b > 1,
             19: a > 1 && b > 1,
             20: true,

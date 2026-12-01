@@ -978,7 +978,7 @@
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : learning
                       ? ((won || learning.progress.level > learning.initialLevel) &&
-                            Learning.canPlay(learning.profile, learning.stage + 1)
+                        Learning.canPlay(learning.profile, learning.stage + 1)
                             ? button('nextStage', '다음 스테이지', 'wide stage-next')
                             : '') +
                         button('restart', won ? '다시 플레이' : '다시 도전') +

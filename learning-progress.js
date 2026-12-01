@@ -26,7 +26,9 @@ globalThis.NumoriLearningProgress = (() => {
     }
     function progress(profile) {
         const value =
-            typeof profile === 'number' ? Math.min(validXp(profile), maxLevelXp) : levelCredit(profile);
+            typeof profile === 'number'
+                ? Math.min(validXp(profile), maxLevelXp)
+                : levelCredit(profile);
         const level = Math.min(stages.length, Math.floor(value / XP_PER_LEVEL) + 1);
         const max = level === stages.length;
         return {

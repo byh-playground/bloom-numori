@@ -123,7 +123,12 @@ async function campaignTransition(screen) {
     await page.locator('[data-act="campaign"]').click();
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 9);
     assert.equal(await page.locator('#modal [data-stage="10"]').isDisabled(), true);
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('numori.campaign.progress.v3')).levelXp), 1200);
+    assert.equal(
+        await page.evaluate(
+            () => JSON.parse(localStorage.getItem('numori.campaign.progress.v3')).levelXp,
+        ),
+        1200,
+    );
     assert.deepEqual(errors, []);
     console.log('CAMPAIGN_TRANSITION_PASS', name);
     await context.close();
