@@ -32,7 +32,35 @@ globalThis.NumoriFTUE = (() => {
         return node.type === 'op' && node.args.some(needsNumber);
     }
 
-    function create({ screen, guide, economy, side, editor, route }) {
+    function guideActions(sample) {
+        const actions = [];
+        const M = globalThis.MathCore;
+        const add = (ast, selector, label) => actions.push({ ast: JSON.stringify(ast), selector, label });
+        const number = (node) => '[data-number="' + node.key + '"]';
+        const operator = (node) => '[data-op="' + node.id + '"]';
+        function fill(node, wrap) {
+            if (node.type === 'num') {
+                add(wrap(null), number(node), node.key);
+                return;
+            }
+            add(wrap(null), operator(node), M.ops[node.id].symbol);
+            fill(node.args[0], (part) => wrap(M.op(node.id, part, null)));
+            fill(node.args[1], (part) => wrap(M.op(node.id, node.args[0], part)));
+        }
+        function root(node) {
+            if (node.type === 'num') {
+                add(null, number(node), node.key);
+                return;
+            }
+            root(node.args[0]);
+            add(node.args[0], operator(node), M.ops[node.id].symbol);
+            fill(node.args[1], (part) => M.op(node.id, node.args[0], part));
+        }
+        if (sample) root(sample);
+        return actions;
+    }
+
+    function create({ screen, guide, economy, side, editor, route, guided = false }) {
         const label = guide.querySelector('#guideCount');
         const message = guide.querySelector('#guideText');
         const skip = guide.querySelector('[data-act="guideEnd"]');
@@ -41,6 +69,9 @@ globalThis.NumoriFTUE = (() => {
         let timer = 0;
         let active = true;
         let suggested = null;
+        let guidedSample = null;
+        let guidedGoal = null;
+        let guidedActions = [];
 
         function removeFocus() {
             suggested?.classList.remove('is-ftue-suggested');
@@ -48,7 +79,7 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function show(next, nextNeed = '') {
-            if (!active || (next === stage && nextNeed === need)) return;
+            if (!active || (!guided && next === stage && nextNeed === need)) return;
             stage = next;
             need = nextNeed;
             removeFocus();
@@ -61,7 +92,26 @@ globalThis.NumoriFTUE = (() => {
             const goal = economy.sides[side].targets.summon;
             const sample = economy.summonHint(side, editor.otherCosts());
             const example = sample ? MathCore.format(sample) : '';
-            if (stage === 'start') {
+            if (guided && stage !== 'success') {
+                if (guidedGoal !== goal || !guidedSample) {
+                    guidedGoal = goal;
+                    guidedSample = sample;
+                    guidedActions = guideActions(sample);
+                }
+                const step = guidedActions.find((action) => action.ast === JSON.stringify(editor.ast()));
+                label.textContent = '스테이지 8 · 자유 사칙연산';
+                const formula = guidedSample ? MathCore.format(guidedSample) + ' = ' + goal : '';
+                if (stage === 'launch') {
+                    message.textContent = '정답! 출격을 눌러요. 사칙연산을 자유롭게 조합해 병력을 만들어요.';
+                    suggested = screen.querySelector('#editor [data-action="produce"]');
+                } else if (step) {
+                    message.textContent = step.label + ' 선택 · ' + formula;
+                    suggested = screen.querySelector('#editor ' + step.selector);
+                } else {
+                    message.textContent = '다른 식도 만들 수 있어요. 예: ' + formula;
+                }
+                suggested?.classList.add('is-ftue-suggested');
+            } else if (stage === 'start') {
                 label.textContent = '첫 출격 · 1/3';
                 const number = firstNumber(sample);
                 message.textContent = number
@@ -105,14 +155,14 @@ globalThis.NumoriFTUE = (() => {
             const routeKey = route();
             const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey);
             show(
-                result.ok ? 'launch' : 'solve',
-                result.ok ? '' : needsNumber(ast) ? 'number' : 'operator',
+                result.ok && (!guided || result.matched) ? 'launch' : 'solve',
+                result.ok && (!guided || result.matched) ? '' : needsNumber(ast) ? 'number' : 'operator',
             );
         }
 
         function onLaunch(outcome) {
             if (!active || !outcome?.ok) return;
-            remember();
+            if (!guided) remember();
             show('success');
             window.clearTimeout(timer);
             timer = window.setTimeout(() => dismiss(false), 4600);
@@ -120,7 +170,7 @@ globalThis.NumoriFTUE = (() => {
 
         function dismiss(save = true) {
             if (!active) return;
-            if (save) remember();
+            if (save && !guided) remember();
             active = false;
             window.clearTimeout(timer);
             timer = 0;

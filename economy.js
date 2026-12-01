@@ -1109,7 +1109,7 @@
                 return;
             }
             if (
-                !this.kidsMode &&
+                !this.learningMode &&
                 this.#aiView.phase === 'launched' &&
                 this.time < this.#aiView.until
             )

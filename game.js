@@ -15,7 +15,7 @@
     })();
     let tutorialRunning = false;
     const Learning = globalThis.NumoriLearningProgress;
-    const learningProfiles = new Map();
+    let campaignProfile = null;
     const learningStore = (() => {
         try {
             return localStorage;
@@ -25,20 +25,18 @@
     })();
     const LEARNING_SAVE_INTERVAL = 2000;
     let learningSave = null;
-    function learningProfile(mode) {
-        if (!learningProfiles.has(mode))
-            learningProfiles.set(mode, Learning.load(mode, learningStore));
-        return learningProfiles.get(mode);
+    function learningProfile() {
+        return (campaignProfile ??= Learning.load(learningStore));
     }
     function syncLearning(force = false) {
         const state = match?.learning;
         if (!state || !learningSave) return state;
-        learningProfiles.set(state.mode, state.profile);
+        campaignProfile = state.profile;
         const cleared = state.profile.cleared.join(',');
         const dirty = state.profile.xp !== learningSave.xp || cleared !== learningSave.cleared;
         const now = performance.now();
         if (dirty && (force || now - learningSave.savedAt >= LEARNING_SAVE_INTERVAL)) {
-            Learning.save(state.mode, learningStore, state.profile);
+            Learning.save(learningStore, state.profile);
             learningSave = { xp: state.profile.xp, cleared, savedAt: now };
         }
         return state;
@@ -172,65 +170,43 @@
         modal.close();
         modalPage = '';
     }
-    function openLearningStages(mode) {
-        const curriculum = Learning.curriculum(mode);
-        const profile = learningProfile(mode);
-        const progress = Learning.progress(mode, profile.xp);
-        const xpText =
-            progress.next === null
-                ? '모든 스테이지 해금'
-                : progress.current + ' / ' + progress.next + ' XP';
-        const stages = curriculum.stages
-            .map((stage, i) => {
-                const n = i + 1;
-                const unlocked = Learning.canPlay(mode, profile, n);
-                const cleared = profile.cleared.includes(n);
-                const state = !unlocked
-                    ? '잠김'
-                    : cleared
-                      ? '✓ 클리어'
-                      : n === progress.level
-                        ? '새 도전'
-                        : '플레이 가능';
-                return (
-                    '<button type="button" class="learning-stage' +
-                    (unlocked && n === progress.level ? ' latest' : '') +
-                    '" data-act="playStage" data-mode="' +
-                    mode +
-                    '" data-stage="' +
-                    n +
-                    '"' +
-                    (unlocked ? '' : ' disabled') +
-                    '><span class="stage-number">' +
-                    n +
-                    '</span><span class="stage-description"><strong>' +
-                    stage.name +
-                    '</strong><small>' +
-                    curriculum.routes(n).length +
-                    '라인 · ' +
-                    state +
-                    '</small></span></button>'
-                );
-            })
-            .join('');
+    function openLearningStages() {
+        const profile = learningProfile();
+        const progress = Learning.progress(profile.xp);
+        const xpText = progress.next === null ? '모든 스테이지 해금' : progress.current + ' / ' + progress.next + ' XP';
+        const renderStages = (mode) => Learning.stages.filter((stage) => stage.mode === mode).map((stage) => {
+            const n = stage.number;
+            const unlocked = Learning.canPlay(profile, n);
+            const cleared = profile.cleared.includes(n);
+            const state = !unlocked ? 'Lv.' + n + ' 해금' : cleared ? '✓ 클리어' : n === progress.level ? '새 도전' : '플레이 가능';
+            return '<button type="button" class="learning-stage' +
+                (unlocked && n === progress.level ? ' latest' : '') +
+                '" data-act="playStage" data-stage="' + n + '"' +
+                (unlocked ? '' : ' disabled') + '><span class="stage-number">' + n +
+                '</span><span class="stage-description"><strong>' + stage.name +
+                '</strong><small>' + Learning.curriculum(mode).routes(n).length +
+                '라인 · ' + state + '</small></span></button>';
+        }).join('');
         openPanel(
-            mode === 'adult' ? '성인 모드 · 스테이지' : '유아 모드 · 스테이지',
-            '<section class="learning-profile"><div><strong>Lv.' +
-                progress.level +
-                '</strong><span>' +
-                xpText +
+            '캠페인',
+            '<section class="learning-profile"><div><strong>Lv.' + progress.level +
+                '</strong><span>' + xpText +
                 '</span></div><div class="learning-bar" aria-hidden="true"><i style="width:' +
-                progress.ratio * 100 +
-                '%"></i></div><small>레벨에 따라 스테이지가 열려요 · 클리어 ' +
-                profile.cleared.length +
-                '/' +
-                curriculum.stages.length +
-                '</small></section><div class="learning-stages" aria-label="스테이지 선택">' +
-                stages +
-                '</div>',
+                progress.ratio * 100 + '%"></i></div><small>공통 레벨 · 클리어 ' +
+                profile.cleared.length + '/' + Learning.stages.length +
+                '</small></section><h3 class="campaign-chapter">유아 · 기초 연산 <small>1~7</small></h3>' +
+                '<div class="learning-stages" aria-label="유아 스테이지">' + renderStages('kids') +
+                '</div><h3 class="campaign-chapter">성인 · 심화 연산 <small>8~' +
+                Learning.stages.length + '</small></h3><div class="learning-stages" aria-label="성인 스테이지">' +
+                renderStages('adult') + '</div>',
             'stages',
         );
         modal.querySelector('.learning-stage.latest')?.scrollIntoView({ block: 'nearest' });
+    }
+    function startCampaign(stage) {
+        const lesson = Learning.stage(stage);
+        if (!lesson || !Learning.canPlay(learningProfile(), stage)) return;
+        start(false, lesson.mode === 'adult' ? 'adult' : true, stage);
     }
     function menu() {
         openPanel(
@@ -264,7 +240,7 @@
         );
     }
     function help() {
-        if (kidsMode) {
+        if (economy?.kidsMode) {
             openPanel(
                 '학습 모드 플레이 방법',
                 '<div class="help-simple">' +
@@ -287,7 +263,9 @@
                 '<p><b>식 담기</b> · 만든 식 보관</p>' +
                 '<p><b>병력 준비</b> · 부대 미리 준비</p>' +
                 '<p><b>일꾼 배정</b> · 광산 일꾼 조절</p>' +
-                '</details></div>',
+                '</details>' +
+                (kidsMode ? '<p><b>캠페인</b><span>적 유닛·타워·본진을 처치하면 공통 XP를 얻고 다음 스테이지가 열려요.</span></p>' : '') +
+                '</div>',
             'help',
         );
     }
@@ -401,7 +379,9 @@
         kidsMode = false;
         adultMode = false;
         learningSave = null;
-        $('#gameScreen').classList.remove('kids-mode', 'adult-mode');
+        $('#campaignHud').hidden = true;
+        $('#campaignHud').removeAttribute('data-level');
+        $('#gameScreen').classList.remove('kids-mode', 'adult-mode', 'free-campaign');
         delete $('#gameScreen').dataset.kidsRouteCount;
         ftue?.destroy();
         ftue = null;
@@ -511,7 +491,7 @@
             difficulty: kids ? 'easy' : level,
             kidsMode: role === 'solo' && kids,
             learningStage: stage,
-            learningProfile: kids ? learningProfile(kids === 'adult' ? 'adult' : 'kids') : {},
+            learningProfile: kids ? learningProfile() : {},
             perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
@@ -534,15 +514,7 @@
         return instance;
     }
     function start(tutorial = false, kids = false, stage = 1) {
-        if (
-            kids &&
-            !Learning.canPlay(
-                kids === 'adult' ? 'adult' : 'kids',
-                learningProfile(kids === 'adult' ? 'adult' : 'kids'),
-                stage,
-            )
-        )
-            return;
+        if (kids && !Learning.canPlay(learningProfile(), stage)) return;
         cleanup();
         makeMatch('solo', undefined, tutorial, kids, stage).open();
     }
@@ -573,8 +545,10 @@
         aimRoute = null;
         $('#titleScreen').hidden = true;
         $('#gameScreen').hidden = false;
-        $('#gameScreen').classList.toggle('kids-mode', kidsMode);
-        $('#gameScreen').classList.toggle('adult-mode', adultMode);
+        $('#gameScreen').classList.toggle('kids-mode', economy.kidsMode);
+        $('#gameScreen').classList.toggle('adult-mode', economy.adultMode);
+        $('#gameScreen').classList.toggle('free-campaign', economy.freeCampaign);
+        $('#campaignHud').hidden = !economy.freeCampaign;
         fieldFocus(false);
         world = NumoriWorld.mount($('#world'), {
             localSide,
@@ -606,7 +580,7 @@
             }
             return p;
         };
-        editor = kidsMode
+        editor = economy.kidsMode
             ? globalThis.NumoriKidsEditor.mount($('#editor'), {
                   curriculum,
                   adult: adultMode,
@@ -767,8 +741,8 @@
         $('#laborPanel').hidden = true;
         $('[data-act="labor"]').setAttribute('aria-expanded', 'false');
         const showFTUE =
-            !kidsMode &&
-            (tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params)));
+            economy.freeCampaign ||
+            (!kidsMode && (tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params))));
         ftue = showFTUE
             ? globalThis.NumoriFTUE.create({
                   screen: $('#gameScreen'),
@@ -777,6 +751,7 @@
                   economy,
                   side: localSide,
                   route: () => aimRoute ?? selectedRoute,
+                  guided: economy.freeCampaign,
               })
             : null;
         $('#guide').hidden = !ftue;
@@ -912,7 +887,7 @@
             ['정예 출격', st.eliteWaves + '회'],
             ['오버클럭', st.overclockWaves + '회'],
             [
-                adultMode ? '최대 병종 판정 기준' : '가장 큰 계산 결과',
+                economy.adultMode ? '최대 병종 판정 기준' : '가장 큰 계산 결과',
                 Number(st.maxValue.toPrecision(7)),
             ],
             ['한 번에 출격한 최대 병력', st.maxBatch],
@@ -947,7 +922,7 @@
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : learning
                       ? (won &&
-                        Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
+                        Learning.canPlay(learning.profile, learning.stage + 1)
                             ? button('nextStage', '다음 스테이지', 'wide stage-next')
                             : '') +
                         button('restart', won ? '다시 플레이' : '다시 도전') +
@@ -967,6 +942,20 @@
         const s = economy.sides[localSide];
         if (kidsMode) {
             $('#gameScreen').dataset.kidsRouteCount = String(battle.layout.activeRoutes.length);
+            if (economy.freeCampaign) {
+                const state = match.learning;
+                const panel = $('#campaignHud');
+                const progress = state.progress;
+                const previous = Number(panel.dataset.level);
+                if (previous && previous < progress.level) {
+                    showFieldReceipt('스테이지 ' + progress.level + ' 해금', 'Lv.' + progress.level + ' · 레벨 UP!', 'level');
+                    audio.play('bonus');
+                }
+                panel.dataset.level = String(progress.level);
+                panel.querySelector('strong').textContent = '스테이지 ' + state.stage + ' · Lv.' + progress.level;
+                panel.querySelector('small').textContent = progress.next === null ? '최고 레벨' : progress.current + ' / ' + progress.next + ' XP';
+                panel.querySelector('i').style.width = progress.ratio * 100 + '%';
+            }
         }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
@@ -1123,41 +1112,23 @@
             case 'tutorial':
                 start(true);
                 break;
-            case 'kids':
-                openLearningStages('kids');
-                break;
-            case 'adult':
-                openLearningStages('adult');
+            case 'campaign':
+                openLearningStages();
                 break;
             case 'playStage':
-                if (
-                    modal.open &&
-                    modalPage === 'stages' &&
-                    !b.disabled &&
-                    ['kids', 'adult'].includes(b.dataset.mode)
-                ) {
-                    start(
-                        false,
-                        b.dataset.mode === 'adult' ? 'adult' : true,
-                        Number(b.dataset.stage),
-                    );
-                }
+                if (modal.open && modalPage === 'stages' && !b.disabled)
+                    startCampaign(Number(b.dataset.stage));
                 break;
             case 'nextStage': {
                 const learning = syncLearning(true);
-                if (
-                    learning &&
-                    Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
-                )
-                    start(false, learning.mode === 'adult' ? 'adult' : true, learning.stage + 1);
+                if (learning && Learning.canPlay(learning.profile, learning.stage + 1))
+                    startCampaign(learning.stage + 1);
                 break;
             }
-            case 'stages': {
-                const mode = adultMode ? 'adult' : 'kids';
+            case 'stages':
                 returnToTitle();
-                openLearningStages(mode);
+                openLearningStages();
                 break;
-            }
             case 'leave':
                 returnToTitle();
                 break;
