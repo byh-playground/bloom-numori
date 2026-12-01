@@ -114,36 +114,57 @@
     }
 }
 .ki-goal {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 91px;
-    padding: 5px 12px;
-    border: 2px solid #28745b;
-    border-radius: 9px;
-    background: #1e6047;
-    color: #fff;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    flex: none;
+    gap: 2px;
+    min-width: 62px;
+    padding: 5px 9px;
+    border: 1px solid #90a68d;
+    border-radius: 8px;
+    background: #e8f0dd;
+    color: #214537;
 }
-.ki-goal span {
-    font-size: 12px;
+.ki-target-label {
+    font-size: 10px;
+    font-weight: 750;
+    color: #46624c;
+    line-height: 1.1;
 }
 .ki-goal strong {
-    font-size: 29px;
+    display: flex;
+    align-items: center;
+    font-size: clamp(22px, 6cqw, 32px);
     font-variant-numeric: tabular-nums;
-    line-height: 1;
+    line-height: 1.1;
 }
 .ki-equation {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+    display: flex;
     align-items: center;
-    justify-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: 8px;
     padding: 8px;
     border: 2px solid #88ab94;
     border-radius: 12px;
     background: #fffdf0;
     min-height: 78px;
     font-variant-numeric: tabular-nums;
+}
+.ki-expression {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+}
+.ki-rhs {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
 }
 .ki-equation [data-slot] {
     display: grid;
@@ -163,8 +184,7 @@
     background: #fff1c5;
 }
 .ki-op,
-.ki-equals,
-.ki-answer {
+.ki-equals {
     font-size: clamp(20px, 5cqw, 30px);
     font-weight: 900;
 }
@@ -174,16 +194,71 @@
 .ki-equals {
     color: #718173;
 }
-.ki-answer.is-correct {
+.ki-correct .ki-equation {
+    border-color: #288e5a;
+}
+.ki-correct .ki-equals {
     color: #177443;
 }
+.ki-wrong .ki-equation {
+    border-color: #c76b58;
+}
+.ki-wrong .ki-equals {
+    color: #a23a2b;
+}
 .ki-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px 6px;
     min-height: 23px;
     padding: 0 4px;
-    font-size: 15px;
-    font-weight: 850;
+    font-size: 14px;
+    font-weight: 800;
     text-align: center;
-    color: #2c6a4f;
+    color: #48634d;
+}
+.ki-feedback-message {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.ki-calculation {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    color: #6b4a3f;
+}
+.ki-calculation[hidden] {
+    display: none;
+}
+.ki-actual {
+    display: inline-flex;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+}
+.ki-wrong .ki-status,
+.ki-wrong .ki-feedback-message {
+    color: #a23a2b;
+}
+.ki-correct .ki-status {
+    color: #177443;
+}
+.ki-feedback .ki-matrix .is-mismatch {
+    color: #a23a2b;
+    background: #f9dfd6;
+    border-radius: 3px;
+    padding: 0 2px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.ki-feedback .ki-matrix {
+    font-size: 12px;
+    gap: 1px 3px;
+}
+.kids-editor[data-result-kind='matrix'] .ki-feedback {
+    min-height: 36px;
 }
 .ki-guide {
     display: flex;
@@ -343,8 +418,8 @@
         padding: 3px 7px;
     }
     .ki-goal {
-        min-width: 77px;
-        padding: 3px 8px;
+        min-width: 52px;
+        padding: 3px 6px;
     }
     .ki-goal strong {
         font-size: 24px;
@@ -352,6 +427,10 @@
     .ki-equation {
         min-height: 51px;
         padding: 3px 6px;
+        gap: 3px;
+    }
+    .ki-expression,
+    .ki-rhs {
         gap: 3px;
     }
     .ki-equation [data-slot] {
@@ -465,31 +544,30 @@
     grid-row: 2;
     grid-column: 1 / -1;
 }
-.adult-editor .ki-head {
-    align-items: stretch;
-}
 .adult-editor .ki-goal {
     min-width: 0;
-    max-width: 57%;
-    gap: 5px;
-    padding: 5px 8px;
+    max-width: 100%;
+    padding: 4px 6px;
 }
 .adult-editor .ki-goal strong {
-    display: flex;
-    align-items: center;
-    font-size: clamp(19px, 5.4cqw, 28px);
-    line-height: 1.2;
+    font-size: clamp(17px, 5.2cqw, 26px);
     overflow-wrap: anywhere;
 }
 .adult-editor .ki-equation {
-    display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 6px;
+    gap: 5px;
     min-height: 65px;
     font-size: clamp(17px, 5.5cqw, 25px);
     font-weight: 850;
+}
+.adult-editor .ki-expression {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
 }
 .adult-editor .ki-equation [data-slot] {
     display: inline-grid;
@@ -515,7 +593,7 @@
 }
 .adult-editor .ki-goal .ki-matrix {
     gap: 1px 5px;
-    font-size: clamp(13px, 3.8cqw, 19px);
+    font-size: clamp(12px, 3.6cqw, 18px);
 }
 .ki-sup,
 .ki-sub {
@@ -540,9 +618,6 @@
     min-height: 30px;
     font-size: 17px;
 }
-.adult-editor.ki-correct .ki-equation {
-    border-color: #288e5a;
-}
 .adult-editor .ki-example {
     font-size: 12px;
     white-space: normal;
@@ -560,8 +635,11 @@
         min-height: 47px;
         gap: 4px;
     }
+    .adult-editor .ki-expression {
+        gap: 3px;
+    }
     .adult-editor .ki-equation [data-slot] {
-        min-width: 30px;
+        min-width: 28px;
         min-height: 32px;
         font-size: 20px;
     }
@@ -578,6 +656,9 @@
         min-height: 40px;
         gap: 3px;
         font-size: 18px;
+    }
+    .adult-editor .ki-expression {
+        gap: 3px;
     }
     .adult-editor .ki-equation [data-slot] {
         min-height: 27px;

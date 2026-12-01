@@ -157,13 +157,92 @@ try {
         if (state.kind === 'matrix') {
             assert.ok(await editor.locator('.ki-goal .ki-matrix').isVisible());
         }
+        assert.equal(await editor.locator('.ki-equation .ki-goal').count(), 1);
+        assert.equal(await editor.locator('.ki-equals').textContent(), '=');
+        assert.equal(await editor.locator('.ki-calculation').isVisible(), false);
         const keys = editor.locator('.ki-numbers');
         assert.equal(await keys.locator('.is-suggested').getAttribute('data-number'), state.a);
         await keys.locator('[data-number="' + state.a + '"]').click();
         assert.equal(await editor.locator('[data-slot="0"]').textContent(), state.a);
         assert.equal(await keys.locator('.is-suggested').getAttribute('data-number'), state.b);
+        const wrong = await page.evaluate(() => {
+            const side = globalThis.Numori.economy.sides[0];
+            const A = globalThis.NumoriAdult;
+            const q = side.adultQuestion;
+            const invalid = [];
+            const mismatches = [];
+            for (let b = 1; b <= 9; b++) {
+                if ((side.inventory[b] || 0) <= Number(q.a === b)) continue;
+                const answer = A.evaluateAnswer(q, A.makeAnswer(q, q.a, b));
+                if (!answer) invalid.push({ b: String(b), result: null });
+                else if (!answer.matched) {
+                    const result = answer.result;
+                    const count =
+                        result.kind === 'matrix'
+                            ? result.rows.reduce(
+                                  (n, row, r) =>
+                                      n + row.filter((v, c) => v !== q.target.rows[r][c]).length,
+                                  0,
+                              )
+                            : 0;
+                    mismatches.push({ b: String(b), result, count });
+                }
+            }
+            return (
+                (['log', 'sin', 'cos', 'tan'].includes(q.op) ? invalid[0] : null) ??
+                mismatches[0] ??
+                invalid[0] ??
+                null
+            );
+        });
+        assert.ok(wrong, 'starting inventory must have an alternate answer');
+        await keys.locator('[data-number="' + wrong.b + '"]').click();
+        assert.equal(await editor.getAttribute('data-answer-state'), 'wrong');
+        assert.equal(
+            await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+            '목표 ' + state.target,
+        );
+        assert.equal(await editor.locator('[data-slot="0"]').textContent(), state.a);
+        assert.equal(await editor.locator('[data-slot="1"]').textContent(), wrong.b);
+        assert.match(await editor.locator('.ki-status').textContent(), /오답/);
+        assert.equal(await editor.locator('.ki-produce').isDisabled(), true);
+        if (wrong.result) {
+            assert.equal(await editor.locator('.ki-equals').textContent(), '≠');
+            assert.ok(await editor.locator('.ki-calculation').isVisible());
+            if (wrong.result.kind === 'matrix') {
+                assert.equal(await editor.locator('.ki-actual .is-mismatch').count(), wrong.count);
+                assert.deepEqual(
+                    await editor.locator('.ki-actual .ki-math-symbol').allTextContents(),
+                    wrong.result.rows.flat().map(String),
+                );
+                assert.match(
+                    await editor.locator('.ki-feedback-message').textContent(),
+                    new RegExp(String(wrong.count) + '개 성분'),
+                );
+            } else {
+                assert.equal(await editor.locator('.ki-actual').textContent(), wrong.result.text);
+            }
+        } else {
+            assert.equal(await editor.locator('.ki-calculation').isVisible(), false);
+            assert.ok((await editor.locator('.ki-feedback-message').textContent()).length > 0);
+        }
+        assert.ok(
+            await editor
+                .locator('.ki-equation')
+                .evaluate((node) => node.scrollWidth <= node.clientWidth + 2),
+        );
+        if (level === 19) {
+            await editor.screenshot({
+                path: capture + '/' + name + '-wrong.png',
+                animations: 'disabled',
+            });
+        }
+        await editor.locator('[data-slot="1"]').click();
         await keys.locator('[data-number="' + state.b + '"]').click();
         assert.equal(await editor.locator('[data-slot="1"]').textContent(), state.b);
+        assert.equal(await editor.getAttribute('data-answer-state'), 'correct');
+        assert.equal(await editor.locator('.ki-equals').textContent(), '=');
+        assert.equal(await editor.locator('.ki-calculation').isVisible(), false);
         assert.match(await editor.locator('.ki-feedback').textContent(), /정답/);
         assert.ok(await editor.locator('.ki-produce').isEnabled());
         const bounds = await editor.boundingBox();
