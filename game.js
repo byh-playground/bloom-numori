@@ -566,9 +566,9 @@
         $('#laborPanel').hidden = true;
         $('[data-act="labor"]').setAttribute('aria-expanded', 'false');
         const showFTUE =
-            tutorial || (instance.role === 'solo' && NumoriFTUE.firstTime(params));
+            tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params));
         ftue = showFTUE
-            ? NumoriFTUE.create({
+            ? globalThis.NumoriFTUE.create({
                   screen: $('#gameScreen'),
                   guide: $('#guide'),
                   editor,
