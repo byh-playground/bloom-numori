@@ -48,11 +48,16 @@ def local_source(origin, url):
 
 def runtime_files():
     entry = ROOT / "index.html"
-    html = RuntimeReferences()
-    html.feed(entry.read_text(encoding="utf-8"))
-    files = {entry}
+    # Standalone review entry, never loaded by the actual game.
+    entries = (entry, ROOT / "qa/impact-feel-preview.html")
+    files = set(entries)
+    pending = []
+    for page in entries:
+        html = RuntimeReferences()
+        html.feed(page.read_text(encoding="utf-8"))
+        pending.extend((page, url) for url in html.urls)
     # These PWA files are referenced by JavaScript or an absolute share URL.
-    pending = [(entry, url) for url in (*html.urls, "sw.js", "vendor/pwa.js", "pwa/share.png")]
+    pending.extend((entry, url) for url in ("sw.js", "vendor/pwa.js", "pwa/share.png"))
     while pending:
         origin, url = pending.pop()
         source = local_source(origin, url)
