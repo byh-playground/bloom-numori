@@ -402,11 +402,12 @@
         const upperRoad = 'M475 900 L925 603 Q960 580 999 580 H2001 Q2040 580 2075 603 L2525 900';
         const arenaRoad =
             'M475 900 L925 1197 Q960 1220 999 1220 H2001 Q2040 1220 2075 1197 L2525 900';
-        if (layout.routes.upper) trail(upperRoad, [
-            [104, '#98b6b0'],
-            [96, '#c8d2ab'],
-            [86, '#e9dfb8'],
-        ]);
+        if (layout.routes.upper)
+            trail(upperRoad, [
+                [104, '#98b6b0'],
+                [96, '#c8d2ab'],
+                [86, '#e9dfb8'],
+            ]);
         if (layout.routes.supply) {
             trail(arenaRoad, [
                 [102, '#a89767'],
@@ -424,17 +425,23 @@
         }
         // Paint the upper bridge only on maps that actually have that road.
         if (layout.routes.upper) {
-        path(ctx, 'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z', '#7b9d9b', '#587a77', 4);
-        path(
-            ctx,
-            'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
-            '#e0d4a9',
-            '#93a89a',
-            2.5,
-        );
-        for (const x of [1400, 1460, 1520, 1580]) {
-            path(ctx, `M${x} 526v103`, null, '#c6bb9c', 3);
-        }
+            path(
+                ctx,
+                'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z',
+                '#7b9d9b',
+                '#587a77',
+                4,
+            );
+            path(
+                ctx,
+                'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
+                '#e0d4a9',
+                '#93a89a',
+                2.5,
+            );
+            for (const x of [1400, 1460, 1520, 1580]) {
+                path(ctx, `M${x} 526v103`, null, '#c6bb9c', 3);
+            }
         }
         trail(mainRoad, [
             [150, '#a6b584'],
@@ -463,41 +470,47 @@
             }
         }
         if (layout.routes.supply) {
-        path(
-            ctx,
-            'M1357 1178 1407 1118 1593 1118 1643 1178V1270L1593 1333H1407L1357 1270Z',
-            '#897884',
-            '#695965',
-            5,
-        );
-        path(
-            ctx,
-            'M1357 1164 1407 1104 1593 1104 1643 1164V1255L1593 1318H1407L1357 1255Z',
-            '#e4c6b4',
-            '#937b85',
-            4,
-        );
-        path(
-            ctx,
-            'M1375 1173 1418 1124 1582 1124 1625 1173V1251L1582 1299H1418L1375 1251Z',
-            '#d6c2b3',
-            '#ad9397',
-            3,
-        );
-        oval(ctx, 1500, 1220, 102, 87, '#dfcdbd', '#bea2a1', 3);
-        oval(ctx, 1500, 1220, 77, 69, '#d7c4b5', '#b9a1a0', 2.5);
-        path(ctx, 'M1500 1153 1563 1220 1500 1287 1437 1220Z', null, '#bba2a1', 2.8);
-        for (const [x, y] of [
-            [1410, 1133],
-            [1590, 1133],
-            [1410, 1288],
-            [1590, 1288],
-        ]) {
-            oval(ctx, x, y + 5, 16, 12, '#ac9498');
-            path(ctx, `M${x - 11} ${y + 1}v-26l11 -7 11 7v26l-11 8Z`, '#bda5a1', '#8f777e', 2.7);
-            path(ctx, `M${x - 11} ${y - 25}l11 -7 11 7-11 8Z`, '#f2d7b9', '#8f777e', 2.2);
-            oval(ctx, x, y - 25, 4, 3, '#ba926e');
-        }
+            path(
+                ctx,
+                'M1357 1178 1407 1118 1593 1118 1643 1178V1270L1593 1333H1407L1357 1270Z',
+                '#897884',
+                '#695965',
+                5,
+            );
+            path(
+                ctx,
+                'M1357 1164 1407 1104 1593 1104 1643 1164V1255L1593 1318H1407L1357 1255Z',
+                '#e4c6b4',
+                '#937b85',
+                4,
+            );
+            path(
+                ctx,
+                'M1375 1173 1418 1124 1582 1124 1625 1173V1251L1582 1299H1418L1375 1251Z',
+                '#d6c2b3',
+                '#ad9397',
+                3,
+            );
+            oval(ctx, 1500, 1220, 102, 87, '#dfcdbd', '#bea2a1', 3);
+            oval(ctx, 1500, 1220, 77, 69, '#d7c4b5', '#b9a1a0', 2.5);
+            path(ctx, 'M1500 1153 1563 1220 1500 1287 1437 1220Z', null, '#bba2a1', 2.8);
+            for (const [x, y] of [
+                [1410, 1133],
+                [1590, 1133],
+                [1410, 1288],
+                [1590, 1288],
+            ]) {
+                oval(ctx, x, y + 5, 16, 12, '#ac9498');
+                path(
+                    ctx,
+                    `M${x - 11} ${y + 1}v-26l11 -7 11 7v26l-11 8Z`,
+                    '#bda5a1',
+                    '#8f777e',
+                    2.7,
+                );
+                path(ctx, `M${x - 11} ${y - 25}l11 -7 11 7-11 8Z`, '#f2d7b9', '#8f777e', 2.2);
+                oval(ctx, x, y - 25, 4, 3, '#ba926e');
+            }
         }
         // River-bank reeds, floating leaves and the bridge flags break up the
         // large quiet areas without competing with moving troop silhouettes.
@@ -1183,7 +1196,7 @@
                 : '미니맵. 눌러서 전장을 이동합니다.',
         );
         mini.width = 240;
-        mini.height = Math.round(mini.width * mapHeight / W);
+        mini.height = Math.round((mini.width * mapHeight) / W);
         mini.style.aspectRatio = mini.width + ' / ' + mini.height;
         const controls = document.createElement('div');
         controls.className = 'nr-camera';
@@ -1569,7 +1582,8 @@
             }
         }
         function constrain(resizing = false) {
-            const minimum = mode === 'overview' ? fit() : Math.max(viewW / W, viewH / (mapHeight * K));
+            const minimum =
+                mode === 'overview' ? fit() : Math.max(viewW / W, viewH / (mapHeight * K));
             zoom = clamp(zoom, minimum, 2.8);
             cx = clamp(cx, viewW / (zoom * 2), W - viewW / (zoom * 2));
             cy = clamp(cy, minY + viewH / (zoom * 2 * K), maxY - viewH / (zoom * 2 * K));
@@ -3226,21 +3240,13 @@
                     if (y < obj.y * K - 43 && y < screenBottom - 22 / zoom)
                         tag(obj.x + (viewH < 176 && !damaged ? 90 : 0), y, label, n.side, hp);
                 }
-                if (
-                    n.kind === 'tower' &&
-                    obj.hp > 0 &&
-                    mode !== 'overview'
-                ) {
+                if (n.kind === 'tower' && obj.hp > 0 && mode !== 'overview') {
                     const y = obj.y * K - 108;
                     const near = Math.abs(obj.x - cx) * zoom < viewW / 2 - 12;
                     if (near && y > screenTop + 19 / zoom && y < screenBottom - 16 / zoom)
                         tag(obj.x, y, '1차 타워', obj.side, obj.hp / obj.maxHp);
                 }
-                if (
-                    n.kind === 'unit' &&
-                    obj.giantKind &&
-                    mode !== 'overview'
-                ) {
+                if (n.kind === 'unit' && obj.giantKind && mode !== 'overview') {
                     const y = obj.y * K - 151;
                     if (
                         Math.abs(obj.x - cx) * zoom < viewW / 2 &&
@@ -3352,7 +3358,13 @@
                 if (Object.hasOwn(layout.routes, route)) navigate('route-cue');
             },
             followDeployment(route) {
-                if (!Object.hasOwn(layout.routes, route) || mode === 'manual' || mode === 'overview' || mode === 'home') return;
+                if (
+                    !Object.hasOwn(layout.routes, route) ||
+                    mode === 'manual' ||
+                    mode === 'overview' ||
+                    mode === 'home'
+                )
+                    return;
                 // A committed deployment may not be on the delayed display frame yet.
                 pendingConvoy = {
                     route,

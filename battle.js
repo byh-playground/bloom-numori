@@ -75,17 +75,32 @@ globalThis.Battle = (() => {
     // Each match owns a fixed map. The route coordinates are shared with rendering,
     // but absent lanes have no road, tower, capture point or movement destination.
     function mapLayout(active = Object.keys(routes)) {
-        if (!Array.isArray(active) || !active.includes('bridge') ||
+        if (
+            !Array.isArray(active) ||
+            !active.includes('bridge') ||
             active.some((route) => !Object.hasOwn(routes, route)) ||
             new Set(active).size !== active.length ||
-            (active.includes('supply') && !active.includes('upper')))
+            (active.includes('supply') && !active.includes('upper'))
+        )
             throw new RangeError('Invalid battlefield routes');
-        const selected = Object.freeze(Object.fromEntries(
-            Object.entries(routes).filter(([route]) => active.includes(route)),
-        ));
+        const selected = Object.freeze(
+            Object.fromEntries(Object.entries(routes).filter(([route]) => active.includes(route))),
+        );
         const full = active.length === Object.keys(routes).length;
-        const minY = full ? 0 : Math.min(...Object.values(selected).flat().map((point) => point.y)) - 360;
-        const maxY = full ? settings.height : Math.max(...Object.values(selected).flat().map((point) => point.y)) + 380;
+        const minY = full
+            ? 0
+            : Math.min(
+                  ...Object.values(selected)
+                      .flat()
+                      .map((point) => point.y),
+              ) - 360;
+        const maxY = full
+            ? settings.height
+            : Math.max(
+                  ...Object.values(selected)
+                      .flat()
+                      .map((point) => point.y),
+              ) + 380;
         return Object.freeze({
             routes: selected,
             activeRoutes: Object.freeze(active.slice()),
@@ -297,19 +312,21 @@ globalThis.Battle = (() => {
                 ),
             );
             this.defenders = [...this.bases, ...this.towers.flatMap(Object.values)];
-            this.station = this.layout.routes.supply ? {
-                ...this.layout.routes.supply[3],
-                kind: 'giantCamp',
-                owner: -1,
-                claimant: -1,
-                progress: 0,
-                presence: [0, 0],
-                giantKind: null,
-                nextSpawn: null,
-                lastRecruit: null,
-                recruits: [0, 0],
-                rotation: 0,
-            } : null;
+            this.station = this.layout.routes.supply
+                ? {
+                      ...this.layout.routes.supply[3],
+                      kind: 'giantCamp',
+                      owner: -1,
+                      claimant: -1,
+                      progress: 0,
+                      presence: [0, 0],
+                      giantKind: null,
+                      nextSpawn: null,
+                      lastRecruit: null,
+                      recruits: [0, 0],
+                      rotation: 0,
+                  }
+                : null;
             this.giantOrder = [];
             this.mines = this.station ? [this.station] : [];
             if (this.station) this.appearGiant();
@@ -1139,5 +1156,14 @@ globalThis.Battle = (() => {
             this.effects.length = keep;
         }
     }
-    return { types, giants, roles, settings, routes, defense, mapLayout, create: (seed, activeRoutes) => new Field(seed, activeRoutes) };
+    return {
+        types,
+        giants,
+        roles,
+        settings,
+        routes,
+        defense,
+        mapLayout,
+        create: (seed, activeRoutes) => new Field(seed, activeRoutes),
+    };
 })();

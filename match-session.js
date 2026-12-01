@@ -62,10 +62,7 @@ globalThis.NumoriMatch = (() => {
         add(battle.tick);
         add(battle.winner);
         for (const side of [0, 1]) {
-            for (const structure of [
-                battle.bases[side],
-                ...Object.values(battle.towers[side]),
-            ]) {
+            for (const structure of [battle.bases[side], ...Object.values(battle.towers[side])]) {
                 add(Math.round(structure.hp * 100));
                 add(structure.attackCharge);
                 add(structure.shotCount);
@@ -199,7 +196,12 @@ globalThis.NumoriMatch = (() => {
 
         function initialize(value) {
             seed = value >>> 0;
-            battle = Battle.create(seed, learningMode ? progression.curriculum(learningMode).routes(learningStage) : undefined);
+            battle = Battle.create(
+                seed,
+                learningMode
+                    ? progression.curriculum(learningMode).routes(learningStage)
+                    : undefined,
+            );
             economy = new Economy({
                 seed,
                 difficulty,

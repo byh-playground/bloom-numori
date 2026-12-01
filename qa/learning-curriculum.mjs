@@ -82,12 +82,20 @@ for (const [mode, C] of [
             assert.equal(Boolean(battle.station), activeRoutes.includes('supply'));
             assert.equal(battle.mines.length, activeRoutes.includes('supply') ? 1 : 0);
             for (const sideTowers of battle.towers) {
-                assert.equal(Object.keys(sideTowers).sort().join('/'), activeRoutes.slice().sort().join('/'));
+                assert.equal(
+                    Object.keys(sideTowers).sort().join('/'),
+                    activeRoutes.slice().sort().join('/'),
+                );
             }
-            for (const locked of ['bridge', 'upper', 'supply'].filter((r) => !activeRoutes.includes(r))) {
+            for (const locked of ['bridge', 'upper', 'supply'].filter(
+                (r) => !activeRoutes.includes(r),
+            )) {
                 assert.equal(battle.spawn(0, 'archer', 1, false, { route: locked }), 0);
                 assert.equal(battle.spawn(1, 'archer', 1, false, { route: locked }), 0);
-                assert.equal(economy.preview(1, 'summon', economy.sides[1].summonWitness, {}, locked).ok, false);
+                assert.equal(
+                    economy.preview(1, 'summon', economy.sides[1].summonWitness, {}, locked).ok,
+                    false,
+                );
             }
             const ast = side.summonWitness;
             assert.ok(ast);

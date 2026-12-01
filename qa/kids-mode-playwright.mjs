@@ -176,7 +176,10 @@ async function run(level, screen, number) {
     );
     assert.equal(await page.locator('.ki-equation [data-slot="0"]').textContent(), '□');
     assert.deepEqual(errors, [], 'browser errors in kids mode');
-    assert.equal(await page.locator('.nr-map').evaluate((canvas) => canvas.height), Math.round(240 * state.mapHeight / 3000));
+    assert.equal(
+        await page.locator('.nr-map').evaluate((canvas) => canvas.height),
+        Math.round((240 * state.mapHeight) / 3000),
+    );
     if (number < 4)
         await page.screenshot({
             path: capture + '/' + screen.name + '-lv' + level.level + '-after.png',
@@ -217,14 +220,30 @@ async function checkTerrain() {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     for (const stage of [1, 3, 6]) {
-        await page.goto(new URL('?debug=1&seed=193&renderer=canvas2d', url).href, { waitUntil: 'domcontentloaded' });
-        await page.evaluate(() => localStorage.setItem('numori.kids.progress.v2', JSON.stringify({ xp: 900, cleared: [] })));
+        await page.goto(new URL('?debug=1&seed=193&renderer=canvas2d', url).href, {
+            waitUntil: 'domcontentloaded',
+        });
+        await page.evaluate(() =>
+            localStorage.setItem(
+                'numori.kids.progress.v2',
+                JSON.stringify({ xp: 900, cleared: [] }),
+            ),
+        );
         await page.locator('#titleScreen [data-act="kids"]').click();
         await page.locator('#modal [data-stage="' + stage + '"]').click();
         await page.locator('#gameScreen.kids-mode .kids-editor').waitFor();
         await page.locator('.nr-camera [data-camera="overview"]').click();
-        await page.waitForFunction(() => globalThis.Numori.world.renderStats.backend === 'canvas2d');
-        await page.evaluate(() => new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve))));
+        await page.waitForFunction(
+            () => globalThis.Numori.world.renderStats.backend === 'canvas2d',
+        );
+        await page.evaluate(
+            () =>
+                new Promise((resolve) =>
+                    globalThis.requestAnimationFrame(() =>
+                        globalThis.requestAnimationFrame(resolve),
+                    ),
+                ),
+        );
         const painted = await page.evaluate(() => {
             const game = globalThis.Numori;
             const canvas = globalThis.document.querySelector('#world .nr-ground');
@@ -232,8 +251,10 @@ async function checkTerrain() {
             const { x, y, zoom, width, height } = game.world.camera;
             const projection = new globalThis.NumoriGameKit.OrthographicProjection({ degrees: 48 });
             const sample = (worldY) => {
-                const px = Math.round(((1850 - x) * zoom + width / 2) * canvas.width / width);
-                const py = Math.round(((worldY - y) * projection.K * zoom + height / 2) * canvas.height / height);
+                const px = Math.round((((1850 - x) * zoom + width / 2) * canvas.width) / width);
+                const py = Math.round(
+                    (((worldY - y) * projection.K * zoom + height / 2) * canvas.height) / height,
+                );
                 return [...context.getImageData(px, py, 1, 1).data];
             };
             return { upper: sample(580), bridge: sample(900), supply: sample(1220) };

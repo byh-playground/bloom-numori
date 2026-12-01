@@ -890,7 +890,9 @@
         const rows = [
             ['경기 시간', formatTime(battle.time)],
             ['총 출격 병력', st.produced],
-            ...(battle.station ? [['확보한 거인', battle.station.recruits[localSide] + '마리']] : []),
+            ...(battle.station
+                ? [['확보한 거인', battle.station.recruits[localSide] + '마리']]
+                : []),
             [
                 '파괴한 적 타워',
                 battle.stats.towerLosses[1 - localSide] +
