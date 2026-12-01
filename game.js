@@ -367,6 +367,7 @@
         cleanup();
         $('#gameScreen').hidden = true;
         $('#titleScreen').hidden = false;
+        titleShowcase.start();
     }
     const dockedTools = matchMedia(
         '(min-height: 365px) and (max-height: 500px) and (orientation: landscape)',
@@ -468,6 +469,7 @@
         makeMatch('solo', undefined, tutorial).open();
     }
     function enterMatch(instance, tutorial) {
+        titleShowcase.stop();
         tutorialRunning = !!tutorial;
         battle = instance.battle;
         economy = instance.economy;
@@ -1017,8 +1019,13 @@
             if (!battle) cleanup();
         },
     });
+    const titleShowcase = NumoriTitleShowcase.create($('#titleScreen'));
+    titleShowcase.start();
     if (params.get('debug') === '1')
         window.Numori = {
+            get titleShowcase() {
+                return titleShowcase.diagnostics;
+            },
             get match() {
                 return match;
             },
