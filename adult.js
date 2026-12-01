@@ -100,9 +100,30 @@ globalThis.NumoriAdult = (() => {
         const ratio = ratios[op][b];
         return ratio ? scalar(a * ratio[0], ratio[1], ratio[2]) : null;
     }
+    // Bit 0 moves the column-vector slot; bit 1 moves the row-vector slot.
+    function outerOperands(q, a, b) {
+        const [c, d] = q.fixed;
+        const position = q.position ?? 0;
+        return [position & 1 ? [c, a] : [a, c], position & 2 ? [b, d] : [d, b]];
+    }
+    // Two distinct cells in row-major order across both 2×2 operands.
+    // Keep the original diagonal layout at index zero for older questions.
+    const matmulPositions = [[0, 3]];
+    for (let i = 0; i < 8; i++) {
+        for (let j = i + 1; j < 8; j++) {
+            if (i !== 0 || j !== 3) matmulPositions.push([i, j]);
+        }
+    }
+    function matmulOperands(q, a, b) {
+        const [first, second] = matmulPositions[q.position ?? 0];
+        const cells = [...q.fixed];
+        cells.splice(first, 0, a);
+        cells.splice(second, 0, b);
+        return [cells.slice(0, 4), cells.slice(4)];
+    }
     function calculate(q, a, b) {
         if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 9)) return null;
-        const [c, d, e, f, g, h] = q.fixed;
+        const [c, d, e, f] = q.fixed;
         switch (q.op) {
             case 'add':
                 return scalar(a + b);
@@ -138,16 +159,19 @@ globalThis.NumoriAdult = (() => {
                 return trig('cos', a * b, c);
             case 'matvec':
                 return matrix([[c * a + d * b], [e * a + f * b]]);
-            case 'outer':
+            case 'outer': {
+                const [left, right] = outerOperands(q, a, b);
+                return matrix(left.map((n) => right.map((m) => n * m)));
+            }
+            case 'matmul': {
+                const [left, right] = matmulOperands(q, a, b);
+                const [x, y, z, w] = left;
+                const [p, r, t, u] = right;
                 return matrix([
-                    [a * d, a * b],
-                    [c * d, c * b],
+                    [x * p + y * t, x * r + y * u],
+                    [z * p + w * t, z * r + w * u],
                 ]);
-            case 'matmul':
-                return matrix([
-                    [a * e + c * g, a * f + c * h],
-                    [d * e + b * g, d * f + b * h],
-                ]);
+            }
             default:
                 return null;
         }
@@ -158,7 +182,7 @@ globalThis.NumoriAdult = (() => {
     const nontrivialProduct = (a, b) => a > 1 && b > 1;
     function meaningful(q, a, b, result = calculate(q, a, b)) {
         if (!result) return false;
-        const [c, d, e, f, g, h] = q.fixed;
+        const [c, d, e, f] = q.fixed;
         switch (q.op) {
             case 'add':
             case 'sub':
@@ -208,21 +232,16 @@ globalThis.NumoriAdult = (() => {
                 );
             case 'outer':
                 return [a, b, c, d].every((n) => n > 1) && a !== c && b !== d;
-            case 'matmul':
-                return (
-                    nonsingular(a, c, d, b) &&
-                    nonsingular(e, f, g, h) &&
-                    [
-                        [a, e],
-                        [c, g],
-                        [a, f],
-                        [c, h],
-                        [d, e],
-                        [b, g],
-                        [d, f],
-                        [b, h],
-                    ].some(([x, y]) => nontrivialProduct(x, y))
-                );
+            case 'matmul': {
+                const [left, right] = matmulOperands(q, a, b);
+                if (!nonsingular(...left) || !nonsingular(...right)) return false;
+                for (let i = 0; i < 4; i++) {
+                    const row = (i % 2) * 2;
+                    if (nontrivialProduct(left[i], right[row])) return true;
+                    if (nontrivialProduct(left[i], right[row + 1])) return true;
+                }
+                return false;
+            }
             default:
                 return false;
         }
@@ -338,7 +357,17 @@ globalThis.NumoriAdult = (() => {
                 // educational filter just because one random template is unusable.
                 for (let i = 0; i < templates.length; i++) {
                     const fixed = templates[(start + i) % templates.length];
-                    if (addQuestion({ id, op, fixed })) break;
+                    if (op === 'outer' || op === 'matmul') {
+                        const count = op === 'outer' ? 4 : matmulPositions.length;
+                        const last = previous?.op === op ? (previous.position ?? 0) : -1;
+                        const positions = Array.from({ length: count }, (_, i) => i);
+                        const available = positions.filter((position) => position !== last);
+                        let added = false;
+                        for (const position of available) {
+                            if (addQuestion({ id, op, fixed, position })) added = true;
+                        }
+                        if (added) break;
+                    } else if (addQuestion({ id, op, fixed })) break;
                 }
             } else addQuestion({ id, op, fixed: [] });
         }
@@ -348,12 +377,18 @@ globalThis.NumoriAdult = (() => {
                 q.op !== previous?.op ||
                 q.target.key !== previous?.target?.key ||
                 q.form !== previous?.form ||
+                q.position !== previous?.position ||
                 q.fixed.join('/') !== previous?.fixed?.join('/'),
         );
         const pool = novel.length ? novel : candidates;
         const selectedOps = [...new Set(pool.map((q) => q.op))];
         const selectedOp = selectedOps[Math.floor(rng() * selectedOps.length)];
-        const sameOp = pool.filter((q) => q.op === selectedOp);
+        let sameOp = pool.filter((q) => q.op === selectedOp);
+        if (selectedOp === 'outer' || selectedOp === 'matmul') {
+            const positions = [...new Set(sameOp.map((q) => q.position))];
+            const position = positions[Math.floor(rng() * positions.length)];
+            sameOp = sameOp.filter((q) => q.position === position);
+        }
         // Choose targets, not ordered input pairs. A frequently occurring solution
         // (including symmetric vectors) must not monopolize a lesson.
         const targets = [...new Set(sameOp.map((q) => q.target.key))];
@@ -367,7 +402,7 @@ globalThis.NumoriAdult = (() => {
     const grid = (rows) => ({ rows });
     function expression(q, inputs = [slot(0), slot(1)]) {
         const [a, b] = inputs;
-        const [c, d, e, f, g, h] = q.fixed;
+        const [c, d, e, f] = q.fixed;
         switch (q.op) {
             case 'add':
             case 'sub':
@@ -402,20 +437,16 @@ globalThis.NumoriAdult = (() => {
                     '×',
                     grid([[a], [b]]),
                 ];
-            case 'outer':
-                return [grid([[a], [c]]), '×', grid([[d, b]])];
-            case 'matmul':
-                return [
-                    grid([
-                        [a, c],
-                        [d, b],
-                    ]),
-                    '×',
-                    grid([
-                        [e, f],
-                        [g, h],
-                    ]),
-                ];
+            case 'outer': {
+                const [left, right] = outerOperands(q, a, b);
+                return [grid(left.map((n) => [n])), '×', grid([right])];
+            }
+            case 'matmul': {
+                const [left, right] = matmulOperands(q, a, b);
+                const first = grid([left.slice(0, 2), left.slice(2)]);
+                const second = grid([right.slice(0, 2), right.slice(2)]);
+                return [first, '×', second];
+            }
             default:
                 return [];
         }
@@ -442,7 +473,7 @@ globalThis.NumoriAdult = (() => {
     function example(q) {
         if (!q) return '';
         const { a, b, op, fixed, target } = q;
-        const [c, d, e, , g] = fixed;
+        const [c, d] = fixed;
         switch (op) {
             case 'pow':
                 return a + '의 ' + b + '제곱 = ' + target.text;
@@ -480,10 +511,16 @@ globalThis.NumoriAdult = (() => {
                 return c + ' × ' + a + ' + ' + d + ' × ' + b + ' = ' + (c * a + d * b);
             case 'angleDot':
                 return a + ' × ' + b + ' × cos ' + c * 15 + '° = ' + target.text;
-            case 'outer':
-                return a + ' × ' + d + ' = ' + a * d + ' (첫 번째 칸)';
-            case 'matmul':
-                return a + ' × ' + e + ' + ' + c + ' × ' + g + ' = ' + (a * e + c * g);
+            case 'outer': {
+                const [left, right] = outerOperands(q, a, b);
+                return left[0] + ' × ' + right[0] + ' = ' + left[0] * right[0] + ' (첫 번째 칸)';
+            }
+            case 'matmul': {
+                const [left, right] = matmulOperands(q, a, b);
+                const [x, y] = left;
+                const [p, , t] = right;
+                return x + ' × ' + p + ' + ' + y + ' × ' + t + ' = ' + (x * p + y * t);
+            }
             default:
                 return a + ' ' + symbols[op] + ' ' + b + ' = ' + target.text;
         }
