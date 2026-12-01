@@ -385,7 +385,7 @@
             const maximum = base * multiplier;
             const range = Economy.summonRange(target);
             const hasTarget = range !== null;
-            const qualified = complete && hasTarget && preview?.matched;
+            const qualified = valid && complete && hasTarget && preview?.matched;
             const stateKind = !hasTarget
                 ? 'waiting'
                 : !state.root
