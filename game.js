@@ -977,7 +977,8 @@
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : learning
-                      ? (won && Learning.canPlay(learning.profile, learning.stage + 1)
+                      ? ((won || learning.progress.level > learning.initialLevel) &&
+                            Learning.canPlay(learning.profile, learning.stage + 1)
                             ? button('nextStage', '다음 스테이지', 'wide stage-next')
                             : '') +
                         button('restart', won ? '다시 플레이' : '다시 도전') +
@@ -1013,14 +1014,8 @@
                 panel.dataset.level = String(progress.level);
                 panel.querySelector('strong').textContent =
                     '스테이지 ' + state.stage + ' · Lv.' + progress.level;
-                panel.querySelector('small').textContent =
-                    progress.next === null
-                        ? '최고 레벨'
-                        : state.stage < progress.level
-                          ? '재도전 · 누적 XP'
-                          : progress.current + ' / ' + progress.next + ' XP';
-                panel.querySelector('i').style.width =
-                    (state.stage < progress.level ? 0 : progress.ratio * 100) + '%';
+                panel.querySelector('small').textContent = progress.stageLabel;
+                panel.querySelector('i').style.width = progress.stageRatio * 100 + '%';
             }
         }
         $('#timer').textContent = formatTime(battle.time);

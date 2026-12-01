@@ -172,12 +172,26 @@ globalThis.NumoriLearningProgress = (() => {
             levelXp,
             cleared: won ? [...start.cleared, number] : start.cleared,
         });
+        const current = progress(profile);
+        const unlocked = current.level > initialLevel;
+        const replay = number < initialLevel;
+        const stageLabel = unlocked
+            ? '다음 단계 해금'
+            : current.next === null
+              ? '최고 레벨'
+              : replay
+                ? '재도전 · 누적 XP'
+                : current.current + ' / ' + current.next + ' XP';
         return {
             mode: stage(number).mode,
             stage: number,
             earned,
             profile,
-            progress: progress(profile),
+            progress: {
+                ...current,
+                stageLabel,
+                stageRatio: unlocked || current.next === null ? 1 : replay ? 0 : current.ratio,
+            },
             initialLevel,
             levelGain: profile.levelXp - start.levelXp,
             won,

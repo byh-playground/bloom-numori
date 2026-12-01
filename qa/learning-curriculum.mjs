@@ -270,8 +270,18 @@ assert.equal(A.meaningful({ op: 'norm', fixed: [] }, 2, 5), true);
 assert.equal(A.meaningful({ op: 'dot', fixed: [2, 3] }, 1, 1), false);
 assert.equal(A.meaningful({ op: 'dot', fixed: [1, 2] }, 1, 2), false);
 assert.equal(A.meaningful({ op: 'dot', fixed: [2, 3] }, 4, 5), true);
-assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 2, 5), false);
-assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 3, 4), false);
+for (const angle of [2, 3, 4]) {
+    for (let a = 1; a <= 9; a++) {
+        for (let b = 1; b <= 9; b++) {
+            const question = { op: 'angleDot', fixed: [angle] };
+            const expected = a * b > 9 && !(a * b % 2 === 0 && a * b <= 18);
+            assert.equal(A.meaningful(question, a, b), expected, 'angle ' + angle + ': ' + a + ',' + b);
+        }
+    }
+}
+assert.equal(A.chooseGoal({ 2: 1, 7: 1 }, 17, null, () => 0), null);
+assert.equal(A.meaningful({ op: 'angleDot', fixed: [2] }, 4, 6), true);
+assert.equal(A.meaningful({ op: 'angleDot', fixed: [3] }, 3, 5), true);
 assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 4, 6), true);
 assert.equal(A.meaningful({ op: 'matvec', fixed: [1, 1, 2, 2] }, 3, 4), false);
 assert.equal(A.meaningful({ op: 'matvec', fixed: [2, 3, 3, 1] }, 3, 4), true);
@@ -314,7 +324,7 @@ for (let a = 1; a <= 9; a++) {
             14: any((x, y) => [2, 4].includes(y)),
             15: !Number.isInteger(Math.sqrt((a * a + b * b) / 2)),
             16: a > 1 || b > 1,
-            17: a * b > 9,
+            17: a * b > 9 && !(a * b % 2 === 0 && a * b <= 18),
             18: a > 1 || b > 1,
             19: a > 1 && b > 1,
             20: true,
@@ -447,6 +457,55 @@ const store = {
 };
 assert.equal(P.load(store).xp, 900);
 assert.equal(P.load(store).xp, 900, 'migration must run once');
+// Old saves retain previously unlocked content and partial XP; no extra unlocks on reload.
+memory.set(P.key, JSON.stringify({ xp: 1245, cleared: [1] }));
+const old = P.load(store);
+assert.equal(P.progress(old).level, 9);
+assert.equal(P.progress(old).current, 45);
+assert.equal(JSON.parse(memory.get(P.key)).levelXp, 1245);
+// Recreate the audit's 1,245 XP stage-one win using authoritative reward accounting.
+const battleReward = (kills, towers = 0, base = 0, winner = -1) => ({
+    stats: { deaths: [0, kills], towerLosses: [0, towers] },
+    bases: [{ hp: 1400 }, { hp: base ? 0 : 1400 }],
+    winner,
+});
+const firstWin = P.snapshot(P.normalize(), 1, battleReward(1095, 1, 1, 0));
+assert.equal(firstWin.earned.total, 1245);
+assert.equal(firstWin.profile.xp, 1245);
+assert.equal(firstWin.profile.levelXp, 150);
+assert.equal(firstWin.progress.level, 2);
+assert.equal(firstWin.progress.stageLabel, '다음 단계 해금');
+assert.equal(firstWin.progress.stageRatio, 1);
+assert.ok(P.canPlay(firstWin.profile, 2));
+assert.equal(P.canPlay(firstWin.profile, 3), false);
+P.save(store, firstWin.profile);
+assert.equal(P.load(store).levelXp, 150);
+assert.equal(P.progress(P.load(store)).level, 2);
+const replay = P.snapshot(firstWin.profile, 1, battleReward(200, 1, 1, 0));
+assert.equal(replay.profile.xp, 1595);
+assert.equal(replay.profile.levelXp, 150);
+assert.equal(replay.levelGain, 0);
+assert.equal(replay.progress.level, 2);
+assert.equal(replay.progress.stageLabel, '재도전 · 누적 XP');
+const lossProgress = P.snapshot(replay.profile, 2, battleReward(80, 0, 0, 1));
+assert.equal(lossProgress.won, false);
+assert.equal(lossProgress.progress.current, 80);
+assert.equal(lossProgress.progress.level, 2);
+assert.equal(lossProgress.profile.xp, 1675);
+P.save(store, lossProgress.profile);
+const resumed = P.snapshot(P.load(store), 2, battleReward(70));
+assert.equal(resumed.progress.level, 3);
+assert.equal(resumed.profile.levelXp, 300);
+assert.equal(resumed.profile.xp, 1745);
+assert.equal(resumed.profile.cleared.includes(2), false);
+assert.equal(P.canPlay(resumed.profile, 4), false);
+// Re-entering the same old stage cannot consume surplus XP or unlock a second lesson.
+assert.equal(P.snapshot(resumed.profile, 2, battleReward(999)).progress.level, 3);
+const endgame = P.snapshot({ xp: 5000, levelXp: 2999, cleared: [] }, 20, battleReward(700));
+assert.equal(endgame.progress.level, 21);
+assert.equal(endgame.profile.levelXp, 3000);
+assert.equal(P.snapshot(endgame.profile, 21, battleReward(700)).profile.levelXp, 3000);
+
 const free = Match.create({
     seed: 193,
     kidsMode: 'adult',
@@ -462,7 +521,20 @@ assert.equal(free.economy.freeCampaign, true);
 assert.equal(free.economy.adultMode, false);
 assert.equal(free.economy.kidsMode, false);
 assert.equal(JSON.stringify(f.inventory), JSON.stringify(n.inventory));
-assert.ok(f.targets.summon >= 10);
+assert.ok(f.targets.summon >= 12);
+const initialGoal = f.targets.summon;
+const savedInventory = f.inventory;
+f.inventory = { 9: 1, 1: 1, add: 1, '=': 1 };
+free.economy.refreshTarget(0);
+assert.equal(f.targets.summon, null, '10 alone must not be a valid campaign goal');
+f.inventory = { 9: 1, 3: 1, add: 1, '=': 1 };
+free.economy.refreshTarget(0);
+assert.equal(f.targets.summon, 12);
+assert.equal(free.economy.preview(0, 'summon', M.num(9)).ok, false);
+assert.equal(free.economy.preview(0, 'summon', f.summonWitness).actual, 24);
+f.inventory = savedInventory;
+free.economy.refreshTarget(0);
+assert.ok(initialGoal >= 12 && f.targets.summon >= 12);
 assert.equal(M.matches(M.evaluate(f.summonWitness), f.targets.summon), true);
 // Compare identical commands and goals: only the campaign target policy differs.
 n.targets.summon = f.targets.summon;
@@ -497,9 +569,12 @@ free.battle.damage(
     0,
 );
 assert.equal(free.learning.progress.level, 9);
+assert.equal(free.learning.profile.levelXp, 1200);
 assert.equal(f.kidStage, 8);
 free.battle.damage(free.battle.bases[1], free.battle.bases[0], 1e6, 0);
 const nextProfile = free.learning.profile;
+assert.equal(nextProfile.levelXp, 1200);
+assert.equal(nextProfile.xp, 1300);
 assert.ok(nextProfile.cleared.includes(8) && nextProfile.cleared.includes(7));
 // A sparse hand must not fall back to a single-digit goal.
 const savedStock = { ...f.inventory };

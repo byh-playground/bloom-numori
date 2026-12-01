@@ -50,7 +50,9 @@ async function campaignTransition(screen) {
     assert.equal(await page.locator('.kids-editor').count(), 0);
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.stage), 8);
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1199);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.levelXp), 1050);
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.layout.activeRoutes.length), 3);
+    assert.ok(await page.evaluate(() => globalThis.Numori.economy.sides[0].targets.summon >= 12));
     await page.screenshot({ path: capture + '/' + name + '-stage8-start.png' });
     for (let i = 0; i < 10; i++) {
         const suggested = page.locator('#editor .is-ftue-suggested');
@@ -72,10 +74,19 @@ async function campaignTransition(screen) {
             0,
         );
     });
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.progress.level), 8);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.levelXp), 1051);
+    await page.evaluate(() => {
+        const battle = globalThis.Numori.battle;
+        battle.damage(battle.towers[1].bridge, battle.bases[0], 1e6, 0);
+        battle.damage(battle.towers[1].upper, battle.bases[0], 1e6, 0);
+        battle.damage(battle.towers[1].supply, battle.bases[0], 1e6, 0);
+    });
     await page.waitForFunction(
         () => globalThis.document.querySelector('#campaignHud')?.dataset.level === '9',
     );
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.stage), 8);
+    assert.equal(await page.locator('#campaignHud small').textContent(), '다음 단계 해금');
     await page.evaluate(() => {
         const battle = globalThis.Numori.battle;
         battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
@@ -85,7 +96,8 @@ async function campaignTransition(screen) {
     await page.locator('#gameScreen.adult-mode .adult-editor').waitFor();
     assert.equal(await page.locator('.adult-editor').getAttribute('data-stage'), '9');
     assert.equal(await page.locator('.adult-editor').getAttribute('data-op'), 'pow');
-    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1300);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1450);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.levelXp), 1200);
     assert.equal(await page.locator('#campaignHud').isVisible(), false);
     await page.locator('[data-act="menu"]').click();
     await page.locator('#modal [data-act="stages"]').click();
@@ -96,7 +108,22 @@ async function campaignTransition(screen) {
     await page.locator('#gameScreen.kids-mode .kids-editor').waitFor();
     assert.equal(await page.locator('.kids-editor').getAttribute('data-stage'), '1');
     assert.equal(await page.locator('.ki-lv').textContent(), 'Lv.9');
+    assert.equal(await page.locator('.ki-xp-text').textContent(), '재도전 · 누적 XP');
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.layout.activeRoutes.length), 1);
+    await page.evaluate(() => {
+        const battle = globalThis.Numori.battle;
+        battle.damage(battle.towers[1].bridge, battle.bases[0], 1e6, 0);
+        battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
+    });
+    await page.locator('.learning-result').waitFor();
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1600);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.levelXp), 1200);
+    // Reload verifies the actual durable profile, not only the in-memory result.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('[data-act="campaign"]').click();
+    assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 9);
+    assert.equal(await page.locator('#modal [data-stage="10"]').isDisabled(), true);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('numori.campaign.progress.v3')).levelXp), 1200);
     assert.deepEqual(errors, []);
     console.log('CAMPAIGN_TRANSITION_PASS', name);
     await context.close();
