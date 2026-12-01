@@ -44,7 +44,9 @@ for (const [mode, C] of [
     ['kids', K],
     ['adult', A],
 ]) {
-    for (const stage of P.stages.filter((lesson) => lesson.mode === mode && !lesson.free).map((lesson) => lesson.number)) {
+    for (const stage of P.stages
+        .filter((lesson) => lesson.mode === mode && !lesson.free)
+        .map((lesson) => lesson.number)) {
         for (let i = 0; i < 50; i++) {
             const q = C.chooseGoal(
                 stock,
@@ -186,7 +188,11 @@ for (const [mode, C] of [
     );
     const first = mode === 'adult' ? A.firstStage : 1;
     const xp = (first - 1) * P.XP_PER_LEVEL;
-    const loss = Match.create({ kidsMode: mode === 'adult' ? 'adult' : true, learningStage: first, learningProfile: { xp } });
+    const loss = Match.create({
+        kidsMode: mode === 'adult' ? 'adult' : true,
+        learningStage: first,
+        learningProfile: { xp },
+    });
     loss.open();
     loss.battle.spawn(1, 'archer', 1);
     loss.battle.damage(loss.battle.units[0], loss.battle.bases[0], 1e6, 0);
@@ -261,10 +267,18 @@ assert.equal(migrated.cleared.join('/'), '1/7/9');
 assert.equal(P.migrate({ xp: 0 }, { xp: 0 }).xp, 0);
 assert.equal(P.progress(P.migrate({ xp: 0 }, { xp: 600 }).xp).level, 9);
 const memory = new Map([['numori.kids.progress.v2', JSON.stringify({ xp: 900, cleared: [7] })]]);
-const store = { getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) };
+const store = {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+};
 assert.equal(P.load(store).xp, 900);
 assert.equal(P.load(store).xp, 900, 'migration must run once');
-const free = Match.create({ seed: 193, kidsMode: 'adult', learningStage: 8, learningProfile: { xp: 1199, cleared: [7] } });
+const free = Match.create({
+    seed: 193,
+    kidsMode: 'adult',
+    learningStage: 8,
+    learningProfile: { xp: 1199, cleared: [7] },
+});
 const ordinary = Match.create({ seed: 193, difficulty: 'easy' });
 free.open();
 ordinary.open();
@@ -280,7 +294,10 @@ assert.equal(free.battle.layout.activeRoutes.length, 3);
 assert.ok(free.battle.station);
 const witness = f.summonWitness;
 const expected = ordinary.economy.preview(0, 'summon', witness, {}, 'upper');
-assert.equal(JSON.stringify(free.economy.preview(0, 'summon', witness, {}, 'upper')), JSON.stringify(expected));
+assert.equal(
+    JSON.stringify(free.economy.preview(0, 'summon', witness, {}, 'upper')),
+    JSON.stringify(expected),
+);
 assert.equal(free.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
 const prepared = free.hold(witness);
 assert.ok(prepared.ok && prepared.matched);
@@ -288,15 +305,29 @@ assert.equal(f.held.length, 1);
 assert.equal(free.learning.profile.xp, 1199);
 assert.equal(free.economy.learningTempo.playerPerMinute, 1);
 assert.ok(free.release(0, 'supply').ok);
-assert.equal(free.economy.learningTempo.playerPerMinute, 1, 'release must not count a prepared equation twice');
+assert.equal(
+    free.economy.learningTempo.playerPerMinute,
+    1,
+    'release must not count a prepared equation twice',
+);
 free.battle.spawn(1, 'archer', 1);
-free.battle.damage(free.battle.units.find((u) => u.side === 1), free.battle.bases[0], 1e6, 0);
+free.battle.damage(
+    free.battle.units.find((u) => u.side === 1),
+    free.battle.bases[0],
+    1e6,
+    0,
+);
 assert.equal(free.learning.progress.level, 9);
 assert.equal(f.kidStage, 8);
 free.battle.damage(free.battle.bases[1], free.battle.bases[0], 1e6, 0);
 const nextProfile = free.learning.profile;
 assert.ok(nextProfile.cleared.includes(8) && nextProfile.cleared.includes(7));
-const next = Match.create({ seed: 193, kidsMode: 'adult', learningStage: 9, learningProfile: nextProfile });
+const next = Match.create({
+    seed: 193,
+    kidsMode: 'adult',
+    learningStage: 9,
+    learningProfile: nextProfile,
+});
 next.open();
 assert.equal(next.economy.sides[0].kidOp, 'pow');
 assert.equal(next.learning.profile.xp, nextProfile.xp);

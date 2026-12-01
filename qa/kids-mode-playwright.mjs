@@ -40,7 +40,10 @@ async function run(level, screen, number) {
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
     await page.evaluate(
         (xp) =>
-            localStorage.setItem('numori.campaign.progress.v3', JSON.stringify({ xp, cleared: [] })),
+            localStorage.setItem(
+                'numori.campaign.progress.v3',
+                JSON.stringify({ xp, cleared: [] }),
+            ),
         level.xp,
     );
     await page.locator('#titleScreen [data-act="campaign"]').click();

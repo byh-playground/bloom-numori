@@ -149,10 +149,11 @@ globalThis.NumoriMatch = (() => {
         const learningMode =
             role === 'solo' && kidsMode ? (kidsMode === 'adult' ? 'adult' : 'kids') : null;
         const initialProfile = learningMode ? progression.normalize(learningProfile) : null;
-        if (learningMode && (
-            progression.stage(learningStage)?.mode !== learningMode ||
-            !progression.canPlay(initialProfile, learningStage)
-        ))
+        if (
+            learningMode &&
+            (progression.stage(learningStage)?.mode !== learningMode ||
+                !progression.canPlay(initialProfile, learningStage))
+        )
             throw new RangeError('아직 해금되지 않은 스테이지');
         let learningSnapshot = null;
         let learningRevision = '';
@@ -166,11 +167,7 @@ globalThis.NumoriMatch = (() => {
             ].join('/');
             if (learningRevision !== revision) {
                 learningRevision = revision;
-                learningSnapshot = progression.snapshot(
-                    initialProfile,
-                    learningStage,
-                    battle,
-                );
+                learningSnapshot = progression.snapshot(initialProfile, learningStage, battle);
             }
             return learningSnapshot;
         }

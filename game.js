@@ -173,32 +173,63 @@
     function openLearningStages() {
         const profile = learningProfile();
         const progress = Learning.progress(profile.xp);
-        const xpText = progress.next === null ? '모든 스테이지 해금' : progress.current + ' / ' + progress.next + ' XP';
-        const renderStages = (mode) => Learning.stages.filter((stage) => stage.mode === mode).map((stage) => {
-            const n = stage.number;
-            const unlocked = Learning.canPlay(profile, n);
-            const cleared = profile.cleared.includes(n);
-            const state = !unlocked ? 'Lv.' + n + ' 해금' : cleared ? '✓ 클리어' : n === progress.level ? '새 도전' : '플레이 가능';
-            return '<button type="button" class="learning-stage' +
-                (unlocked && n === progress.level ? ' latest' : '') +
-                '" data-act="playStage" data-stage="' + n + '"' +
-                (unlocked ? '' : ' disabled') + '><span class="stage-number">' + n +
-                '</span><span class="stage-description"><strong>' + stage.name +
-                '</strong><small>' + Learning.curriculum(mode).routes(n).length +
-                '라인 · ' + state + '</small></span></button>';
-        }).join('');
+        const xpText =
+            progress.next === null
+                ? '모든 스테이지 해금'
+                : progress.current + ' / ' + progress.next + ' XP';
+        const renderStages = (mode) =>
+            Learning.stages
+                .filter((stage) => stage.mode === mode)
+                .map((stage) => {
+                    const n = stage.number;
+                    const unlocked = Learning.canPlay(profile, n);
+                    const cleared = profile.cleared.includes(n);
+                    const state = !unlocked
+                        ? 'Lv.' + n + ' 해금'
+                        : cleared
+                          ? '✓ 클리어'
+                          : n === progress.level
+                            ? '새 도전'
+                            : '플레이 가능';
+                    return (
+                        '<button type="button" class="learning-stage' +
+                        (unlocked && n === progress.level ? ' latest' : '') +
+                        '" data-act="playStage" data-stage="' +
+                        n +
+                        '"' +
+                        (unlocked ? '' : ' disabled') +
+                        '><span class="stage-number">' +
+                        n +
+                        '</span><span class="stage-description"><strong>' +
+                        stage.name +
+                        '</strong><small>' +
+                        Learning.curriculum(mode).routes(n).length +
+                        '라인 · ' +
+                        state +
+                        '</small></span></button>'
+                    );
+                })
+                .join('');
         openPanel(
             '캠페인',
-            '<section class="learning-profile"><div><strong>Lv.' + progress.level +
-                '</strong><span>' + xpText +
+            '<section class="learning-profile"><div><strong>Lv.' +
+                progress.level +
+                '</strong><span>' +
+                xpText +
                 '</span></div><div class="learning-bar" aria-hidden="true"><i style="width:' +
-                progress.ratio * 100 + '%"></i></div><small>공통 레벨 · 클리어 ' +
-                profile.cleared.length + '/' + Learning.stages.length +
+                progress.ratio * 100 +
+                '%"></i></div><small>공통 레벨 · 클리어 ' +
+                profile.cleared.length +
+                '/' +
+                Learning.stages.length +
                 '</small></section><h3 class="campaign-chapter">유아 · 기초 연산 <small>1~7</small></h3>' +
-                '<div class="learning-stages" aria-label="유아 스테이지">' + renderStages('kids') +
+                '<div class="learning-stages" aria-label="유아 스테이지">' +
+                renderStages('kids') +
                 '</div><h3 class="campaign-chapter">성인 · 심화 연산 <small>8~' +
-                Learning.stages.length + '</small></h3><div class="learning-stages" aria-label="성인 스테이지">' +
-                renderStages('adult') + '</div>',
+                Learning.stages.length +
+                '</small></h3><div class="learning-stages" aria-label="성인 스테이지">' +
+                renderStages('adult') +
+                '</div>',
             'stages',
         );
         modal.querySelector('.learning-stage.latest')?.scrollIntoView({ block: 'nearest' });
@@ -264,7 +295,9 @@
                 '<p><b>병력 준비</b> · 부대 미리 준비</p>' +
                 '<p><b>일꾼 배정</b> · 광산 일꾼 조절</p>' +
                 '</details>' +
-                (kidsMode ? '<p><b>캠페인</b><span>적 유닛·타워·본진을 처치하면 공통 XP를 얻고 다음 스테이지가 열려요.</span></p>' : '') +
+                (kidsMode
+                    ? '<p><b>캠페인</b><span>적 유닛·타워·본진을 처치하면 공통 XP를 얻고 다음 스테이지가 열려요.</span></p>'
+                    : '') +
                 '</div>',
             'help',
         );
@@ -742,7 +775,9 @@
         $('[data-act="labor"]').setAttribute('aria-expanded', 'false');
         const showFTUE =
             economy.freeCampaign ||
-            (!kidsMode && (tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params))));
+            (!kidsMode &&
+                (tutorial ||
+                    (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params))));
         ftue = showFTUE
             ? globalThis.NumoriFTUE.create({
                   screen: $('#gameScreen'),
@@ -921,8 +956,7 @@
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : learning
-                      ? (won &&
-                        Learning.canPlay(learning.profile, learning.stage + 1)
+                      ? (won && Learning.canPlay(learning.profile, learning.stage + 1)
                             ? button('nextStage', '다음 스테이지', 'wide stage-next')
                             : '') +
                         button('restart', won ? '다시 플레이' : '다시 도전') +
@@ -948,12 +982,20 @@
                 const progress = state.progress;
                 const previous = Number(panel.dataset.level);
                 if (previous && previous < progress.level) {
-                    showFieldReceipt('스테이지 ' + progress.level + ' 해금', 'Lv.' + progress.level + ' · 레벨 UP!', 'level');
+                    showFieldReceipt(
+                        '스테이지 ' + progress.level + ' 해금',
+                        'Lv.' + progress.level + ' · 레벨 UP!',
+                        'level',
+                    );
                     audio.play('bonus');
                 }
                 panel.dataset.level = String(progress.level);
-                panel.querySelector('strong').textContent = '스테이지 ' + state.stage + ' · Lv.' + progress.level;
-                panel.querySelector('small').textContent = progress.next === null ? '최고 레벨' : progress.current + ' / ' + progress.next + ' XP';
+                panel.querySelector('strong').textContent =
+                    '스테이지 ' + state.stage + ' · Lv.' + progress.level;
+                panel.querySelector('small').textContent =
+                    progress.next === null
+                        ? '최고 레벨'
+                        : progress.current + ' / ' + progress.next + ' XP';
                 panel.querySelector('i').style.width = progress.ratio * 100 + '%';
             }
         }

@@ -35,7 +35,8 @@ globalThis.NumoriFTUE = (() => {
     function guideActions(sample) {
         const actions = [];
         const M = globalThis.MathCore;
-        const add = (ast, selector, label) => actions.push({ ast: JSON.stringify(ast), selector, label });
+        const add = (ast, selector, label) =>
+            actions.push({ ast: JSON.stringify(ast), selector, label });
         const number = (node) => '[data-number="' + node.key + '"]';
         const operator = (node) => '[data-op="' + node.id + '"]';
         function fill(node, wrap) {
@@ -98,11 +99,14 @@ globalThis.NumoriFTUE = (() => {
                     guidedSample = sample;
                     guidedActions = guideActions(sample);
                 }
-                const step = guidedActions.find((action) => action.ast === JSON.stringify(editor.ast()));
+                const step = guidedActions.find(
+                    (action) => action.ast === JSON.stringify(editor.ast()),
+                );
                 label.textContent = '스테이지 ' + economy.sides[side].kidStage + ' · 자유 사칙연산';
                 const formula = guidedSample ? MathCore.format(guidedSample) + ' = ' + goal : '';
                 if (stage === 'launch') {
-                    message.textContent = '정답! 출격을 눌러요. 사칙연산을 자유롭게 조합해 병력을 만들어요.';
+                    message.textContent =
+                        '정답! 출격을 눌러요. 사칙연산을 자유롭게 조합해 병력을 만들어요.';
                     suggested = screen.querySelector('#editor [data-action="produce"]');
                 } else if (step) {
                     message.textContent = step.label + ' 선택 · ' + formula;
@@ -156,7 +160,11 @@ globalThis.NumoriFTUE = (() => {
             const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey);
             show(
                 result.ok && (!guided || result.matched) ? 'launch' : 'solve',
-                result.ok && (!guided || result.matched) ? '' : needsNumber(ast) ? 'number' : 'operator',
+                result.ok && (!guided || result.matched)
+                    ? ''
+                    : needsNumber(ast)
+                      ? 'number'
+                      : 'operator',
             );
         }
 

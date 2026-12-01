@@ -24,7 +24,12 @@ async function campaignTransition(screen) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
-    await page.evaluate(() => localStorage.setItem('numori.campaign.progress.v3', JSON.stringify({ xp: 1049, cleared: [] })));
+    await page.evaluate(() =>
+        localStorage.setItem(
+            'numori.campaign.progress.v3',
+            JSON.stringify({ xp: 1049, cleared: [] }),
+        ),
+    );
     await page.locator('#titleScreen [data-act="campaign"]').click();
     assert.equal(await page.locator('#modal .learning-stage').count(), 21);
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 7);
@@ -50,7 +55,7 @@ async function campaignTransition(screen) {
     for (let i = 0; i < 10; i++) {
         const suggested = page.locator('#editor .is-ftue-suggested');
         assert.equal(await suggested.count(), 1, 'guided step ' + i);
-        if (await suggested.getAttribute('data-action') === 'produce') break;
+        if ((await suggested.getAttribute('data-action')) === 'produce') break;
         await suggested.click();
     }
     assert.equal(await page.locator('#gameScreen').getAttribute('data-ftue'), 'launch');
@@ -60,9 +65,16 @@ async function campaignTransition(screen) {
     await page.evaluate(() => {
         const battle = globalThis.Numori.battle;
         battle.spawn(1, 'archer', 1);
-        battle.damage(battle.units.find((unit) => unit.side === 1 && unit.hp > 0), battle.bases[0], 1e6, 0);
+        battle.damage(
+            battle.units.find((unit) => unit.side === 1 && unit.hp > 0),
+            battle.bases[0],
+            1e6,
+            0,
+        );
     });
-    await page.waitForFunction(() => globalThis.document.querySelector('#campaignHud')?.dataset.level === '9');
+    await page.waitForFunction(
+        () => globalThis.document.querySelector('#campaignHud')?.dataset.level === '9',
+    );
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.stage), 8);
     await page.evaluate(() => {
         const battle = globalThis.Numori.battle;

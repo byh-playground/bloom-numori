@@ -9,7 +9,9 @@ globalThis.NumoriLearningProgress = (() => {
     const curriculum = (mode) => (mode === 'adult' ? A : K);
     const stages = Object.freeze([
         ...K.stages.map((stage, i) => Object.freeze({ ...stage, number: i + 1, mode: 'kids' })),
-        ...A.stages.map((stage, i) => Object.freeze({ ...stage, number: A.firstStage + i, mode: 'adult' })),
+        ...A.stages.map((stage, i) =>
+            Object.freeze({ ...stage, number: A.firstStage + i, mode: 'adult' }),
+        ),
     ]);
     const stage = (number) => stages[number - 1];
     const validXp = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
@@ -28,7 +30,11 @@ globalThis.NumoriLearningProgress = (() => {
         const xp = validXp(profile?.xp);
         const level = progress(xp).level;
         const cleared = Array.isArray(profile?.cleared)
-            ? [...new Set(profile.cleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= level))].sort((a, b) => a - b)
+            ? [
+                  ...new Set(
+                      profile.cleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= level),
+                  ),
+              ].sort((a, b) => a - b)
             : [];
         return { xp, cleared };
     }
@@ -38,7 +44,12 @@ globalThis.NumoriLearningProgress = (() => {
         let index = thresholds.length - 1;
         while (index > 0 && value < thresholds[index]) index--;
         const next = thresholds[index + 1];
-        const partial = next === undefined ? 0 : Math.floor(((value - thresholds[index]) / (next - thresholds[index])) * XP_PER_LEVEL);
+        const partial =
+            next === undefined
+                ? 0
+                : Math.floor(
+                      ((value - thresholds[index]) / (next - thresholds[index])) * XP_PER_LEVEL,
+                  );
         return { xp: index * XP_PER_LEVEL + partial, cleared: [] };
     }
     function readOld(mode, store) {
@@ -48,7 +59,10 @@ globalThis.NumoriLearningProgress = (() => {
                 try {
                     const parsed = JSON.parse(raw);
                     if (parsed && Number.isSafeInteger(parsed.xp) && parsed.xp >= 0)
-                        return { xp: parsed.xp, cleared: Array.isArray(parsed.cleared) ? parsed.cleared : [] };
+                        return {
+                            xp: parsed.xp,
+                            cleared: Array.isArray(parsed.cleared) ? parsed.cleared : [],
+                        };
                 } catch {
                     // Fall back to the original answer-based progress.
                 }
@@ -73,14 +87,18 @@ globalThis.NumoriLearningProgress = (() => {
         const mappedAdult = oldAdultLevel <= 4 ? A.firstStage : A.firstStage + oldAdultLevel - 4;
         // A player who previously earned adult XP keeps access to that advanced content.
         // An unopened/empty adult profile must not unlock stages for a new player.
-        const floor = adultXp > 0 || oldAdultCleared.length
-            ? (mappedAdult - 1) * XP_PER_LEVEL + (adultXp % XP_PER_LEVEL)
-            : 0;
+        const floor =
+            adultXp > 0 || oldAdultCleared.length
+                ? (mappedAdult - 1) * XP_PER_LEVEL + (adultXp % XP_PER_LEVEL)
+                : 0;
         const xp = Math.min(Number.MAX_SAFE_INTEGER, Math.max(kidXp + adultXp, floor));
         return normalize({
             xp,
             // Old individual arithmetic victories are not wins in the new free-form stage.
-            cleared: [...oldKidCleared, ...oldAdultCleared.filter((n) => n >= 5).map((n) => A.firstStage + n - 4)],
+            cleared: [
+                ...oldKidCleared,
+                ...oldAdultCleared.filter((n) => n >= 5).map((n) => A.firstStage + n - 4),
+            ],
         });
     }
     function load(store) {

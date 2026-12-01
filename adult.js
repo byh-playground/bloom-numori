@@ -44,7 +44,9 @@ globalThis.NumoriAdult = (() => {
     ];
     const lastStage = firstStage + stages.length - 1;
     // v0.24.2 had four separate arithmetic stages before the advanced lessons.
-    const legacyXpThresholds = Object.freeze(Array.from({ length: definitions.length + 5 }, (_, i) => i * 5));
+    const legacyXpThresholds = Object.freeze(
+        Array.from({ length: definitions.length + 5 }, (_, i) => i * 5),
+    );
     const stage = (level) => stages[level - firstStage];
     const routes = () => ['bridge', 'upper', 'supply'];
     const ops = (level) => stage(level)?.ops ?? [];

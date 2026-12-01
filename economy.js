@@ -315,8 +315,13 @@
             this.learningMode = !!kidsMode;
             this.curriculum = kidsMode === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids;
             const lesson = this.learningMode ? this.curriculum.stage(learningStage) : null;
-            if (this.learningMode && (!Number.isInteger(learningStage) || !lesson ||
-                globalThis.NumoriLearningProgress.stage(learningStage)?.mode !== (kidsMode === 'adult' ? 'adult' : 'kids')))
+            if (
+                this.learningMode &&
+                (!Number.isInteger(learningStage) ||
+                    !lesson ||
+                    globalThis.NumoriLearningProgress.stage(learningStage)?.mode !==
+                        (kidsMode === 'adult' ? 'adult' : 'kids'))
+            )
                 throw new RangeError('유효하지 않은 학습 스테이지');
             this.freeCampaign = !!lesson?.free;
             this.kidsMode = this.learningMode && !this.freeCampaign;
