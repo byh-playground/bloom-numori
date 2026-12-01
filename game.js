@@ -543,6 +543,7 @@
                     ? result.then(finish)
                     : finish(result);
             },
+            onExact: () => audio.play('ready'),
             onChange: (ast) => {
                 if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
                 ftue?.onExpression(ast);
