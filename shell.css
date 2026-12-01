@@ -610,7 +610,9 @@ dialog label {
     border-radius: 7px;
     background: #e5eede;
     color: #244732;
-    font: 750 11px/1.2 system-ui, sans-serif;
+    font:
+        750 11px/1.2 system-ui,
+        sans-serif;
     cursor: pointer;
 }
 #guide button:focus-visible {

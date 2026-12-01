@@ -72,9 +72,13 @@ globalThis.NumoriFTUE = (() => {
             } else if (stage === 'solve') {
                 label.textContent = '첫 출격 · 2/3';
                 if (need === 'number')
-                    message.textContent = '빈칸에 숫자를 넣어요.' + (example ? ' 예: ' + example : '');
+                    message.textContent =
+                        '빈칸에 숫자를 넣어요.' + (example ? ' 예: ' + example : '');
                 else
-                    message.textContent = '연산자를 눌러 목표 ' + goal + '을 맞혀요.' +
+                    message.textContent =
+                        '연산자를 눌러 목표 ' +
+                        goal +
+                        '을 맞혀요.' +
                         (example ? ' 예: ' + example : '');
             } else if (stage === 'launch') {
                 label.textContent = '첫 출격 · 3/3';
@@ -84,7 +88,10 @@ globalThis.NumoriFTUE = (() => {
                 message.textContent = '병사는 자동으로 싸워요. 적 본진을 먼저 부수세요!';
             }
             skip.textContent = stage === 'success' ? '닫기' : '건너뛰기';
-            skip.setAttribute('aria-label', stage === 'success' ? '안내 닫기' : '첫 출격 안내 건너뛰기');
+            skip.setAttribute(
+                'aria-label',
+                stage === 'success' ? '안내 닫기' : '첫 출격 안내 건너뛰기',
+            );
         }
 
         function onExpression(ast) {
@@ -95,7 +102,10 @@ globalThis.NumoriFTUE = (() => {
             }
             const routeKey = route();
             const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey);
-            show(result.ok ? 'launch' : 'solve', result.ok ? '' : needsNumber(ast) ? 'number' : 'operator');
+            show(
+                result.ok ? 'launch' : 'solve',
+                result.ok ? '' : needsNumber(ast) ? 'number' : 'operator',
+            );
         }
 
         function onLaunch(outcome) {

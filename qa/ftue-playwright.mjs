@@ -15,7 +15,12 @@ const cases = [
     { name: 'pc', viewport: { width: 1440, height: 900 } },
     { name: 'mobile-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     { name: 'mobile-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
-    { name: 'landscape-780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
+    {
+        name: 'landscape-780',
+        viewport: { width: 780, height: 360 },
+        isMobile: true,
+        hasTouch: true,
+    },
 ];
 
 async function startAI(page) {
@@ -28,7 +33,9 @@ async function startAI(page) {
 
 async function test(view) {
     const context = await browser.newContext({
-        ...view, deviceScaleFactor: 1, serviceWorkers: 'block',
+        ...view,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
     });
     const page = await context.newPage();
     const errors = [];
@@ -42,16 +49,22 @@ async function test(view) {
     assert.equal(await banner.getAttribute('data-step'), 'start');
     assert.match(await banner.innerText(), /목표/);
     assert.equal((await page.locator('.ne-goal').textContent()).trim(), '32');
-    assert.equal(await page.locator('[data-act="guideNext"]').count(), 0, 'Next cannot skip interaction');
+    assert.equal(
+        await page.locator('[data-act="guideNext"]').count(),
+        0,
+        'Next cannot skip interaction',
+    );
 
     const guideBox = await banner.boundingBox();
     const deskBox = await page.locator('#editor').boundingBox();
     assert.ok(guideBox && deskBox);
-    assert.ok(guideBox.y + guideBox.height <= deskBox.y + 1 ||
+    assert.ok(
+        guideBox.y + guideBox.height <= deskBox.y + 1 ||
             deskBox.y + deskBox.height <= guideBox.y + 1 ||
             guideBox.x + guideBox.width <= deskBox.x + 1 ||
             deskBox.x + deskBox.width <= guideBox.x + 1,
-        view.name + ': onboarding covers keypad');
+        view.name + ': onboarding covers keypad',
+    );
     const firstKey = await page.locator('.ne-key.is-ftue-suggested').count();
     assert.equal(firstKey, 1, view.name + ': suggested starting digit must be visible');
 
@@ -87,10 +100,17 @@ async function test(view) {
     assert.equal(await page.locator('#gameScreen').getAttribute('data-ftue'), null);
     assert.ok(await page.locator('#gameScreen [data-number="8"]').isEnabled());
     assert.deepEqual(errors, [], view.name + ': browser errors');
-    console.log('FTUE_PASS ' + JSON.stringify({
-        view: view.name, produced, wrongAnswerBlocked: true, saved: true,
-        firstKey, guideOverlapsDesk: false,
-    }));
+    console.log(
+        'FTUE_PASS ' +
+            JSON.stringify({
+                view: view.name,
+                produced,
+                wrongAnswerBlocked: true,
+                saved: true,
+                firstKey,
+                guideOverlapsDesk: false,
+            }),
+    );
     await context.close();
 }
 
@@ -109,7 +129,10 @@ async function skipAndReplay() {
     assert.equal(await page.locator('#guide').isVisible(), true);
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
-    assert.equal(await page.evaluate(() => localStorage.getItem('numori.first-deployment.v1')), 'done');
+    assert.equal(
+        await page.evaluate(() => localStorage.getItem('numori.first-deployment.v1')),
+        'done',
+    );
 
     // The first-time banner stays absent on a normal second AI match.
     await page.goto(new URL('?seed=193', origin).href, { waitUntil: 'domcontentloaded' });
@@ -124,9 +147,15 @@ async function skipAndReplay() {
     assert.equal(await page.locator('#guide').getAttribute('data-step'), 'start');
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
-    console.log('FTUE_PASS ' + JSON.stringify({
-        view: 'persistence', skip: true, returningPlayer: true, replay: true,
-    }));
+    console.log(
+        'FTUE_PASS ' +
+            JSON.stringify({
+                view: 'persistence',
+                skip: true,
+                returningPlayer: true,
+                replay: true,
+            }),
+    );
     await context.close();
 }
 

@@ -76,14 +76,14 @@ async function check(view) {
         await page.screenshot({ path: shots + '/' + view.name + '-guide.png' });
     const digit = (n) => page.locator('#gameScreen [data-number="' + n + '"]');
     await digit('8').click();
-    assert.equal((await page.locator('#guide').getAttribute('data-step')), 'solve');
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'solve');
     await page.locator('#gameScreen [data-op="mul"]').click();
     assert.match(await page.locator('#guideText').textContent(), /빈칸/);
     await digit('4').click();
-    assert.equal((await page.locator('#guide').getAttribute('data-step')), 'launch');
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'launch');
     assert.match(await page.locator('#guideText').textContent(), /출격/);
     await page.locator('#gameScreen [data-action="produce"]').click();
-    assert.equal((await page.locator('#guide').getAttribute('data-step')), 'success');
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'success');
     assert.match(await page.locator('#guideText').textContent(), /본진/);
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
