@@ -27,7 +27,10 @@ try {
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
         const xp = (level - 1) * 5;
-        await page.evaluate((value) => localStorage.setItem('numori.adult.xp.v1', String(value)), xp);
+        await page.evaluate(
+            (value) => localStorage.setItem('numori.adult.xp.v1', String(value)),
+            xp,
+        );
         await page.locator('#titleScreen [data-act="adult"]').click();
         const editor = page.locator('#gameScreen.adult-mode .adult-editor');
         await editor.waitFor({ timeout: 30000 });
@@ -46,7 +49,10 @@ try {
         assert.equal(state.xp, xp);
         assert.equal(await editor.locator('[data-slot]').count(), 2);
         assert.ok(await page.locator('.ki-stage-toast').isVisible());
-        assert.equal(await editor.locator('.ki-goal strong').getAttribute('aria-label'), '목표 ' + state.target);
+        assert.equal(
+            await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+            '목표 ' + state.target,
+        );
         if (state.kind === 'matrix') {
             assert.ok(await editor.locator('.ki-goal .ki-matrix').isVisible());
         }

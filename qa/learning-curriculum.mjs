@@ -28,7 +28,13 @@ let rejected = 0;
 
 for (let level = 1; level <= A.stages.length; level++) {
     for (let i = 0; i < 50; i++) {
-        const q = A.chooseGoal(stock, level, null, () => ((i * 37 + level * 13) % 997) / 997, i + 1);
+        const q = A.chooseGoal(
+            stock,
+            level,
+            null,
+            () => ((i * 37 + level * 13) % 997) / 997,
+            i + 1,
+        );
         assert.ok(q && A.evaluateAnswer(q, q.ast).matched);
         const slots = JSON.stringify(A.expression(q)).match(/"slot":[01]/g);
         assert.equal(slots.length, 2);
@@ -112,9 +118,6 @@ for (const xp of K.xpThresholds) {
 const normal = Match.create({ seed: 193 });
 normal.open();
 assert.ok(normal.produce(normal.economy.sides[0].summonWitness).ok);
-assert.equal(
-    normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok,
-    false,
-);
+assert.equal(normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
 normal.close();
 console.log({ generated, matches, rejected, kids: K.stages.length, normal: true });

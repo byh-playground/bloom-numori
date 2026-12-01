@@ -45,8 +45,7 @@ globalThis.NumoriAdult = (() => {
     const stages = definitions.map(([id, name]) => ({ name, ops: [id] }));
     stages.push({ name: '종합 복습', ops: definitions.map(([id]) => id) });
     const xpThresholds = stages.map((_, i) => i * STAGE_XP);
-    const normalizeXp = (xp) =>
-        Number.isSafeInteger(xp) && xp >= 0 ? Math.min(xp, 999999) : 0;
+    const normalizeXp = (xp) => (Number.isSafeInteger(xp) && xp >= 0 ? Math.min(xp, 999999) : 0);
     const levelForXp = (xp) => Math.min(stages.length, Math.floor(normalizeXp(xp) / STAGE_XP) + 1);
     const stage = (level) => stages[Math.max(0, Math.min(stages.length - 1, level - 1))];
     const routes = (level) =>
@@ -107,7 +106,10 @@ globalThis.NumoriAdult = (() => {
             rows,
             key: JSON.stringify(rows),
             text: rows.map((row) => '[' + row.join(', ') + ']').join(' '),
-            basis: Math.max(1, rows.flat().reduce((sum, n) => sum + Math.abs(n), 0)),
+            basis: Math.max(
+                1,
+                rows.flat().reduce((sum, n) => sum + Math.abs(n), 0),
+            ),
             basisNote: '성분 크기의 합',
         };
     }
@@ -182,7 +184,8 @@ globalThis.NumoriAdult = (() => {
             Array.isArray(ast.args) &&
             ast.args.length === 2 &&
             ast.args.every(
-                (arg) => arg?.type === 'num' && typeof arg.key === 'string' && /^[1-9]$/.test(arg.key),
+                (arg) =>
+                    arg?.type === 'num' && typeof arg.key === 'string' && /^[1-9]$/.test(arg.key),
             )
         );
     }
@@ -260,11 +263,28 @@ globalThis.NumoriAdult = (() => {
             case 'angleDot':
                 return [a, '×', b, '× cos ' + c * 15 + '°'];
             case 'matvec':
-                return [grid([[c, d], [e, f]]), '×', grid([[a], [b]])];
+                return [
+                    grid([
+                        [c, d],
+                        [e, f],
+                    ]),
+                    '×',
+                    grid([[a], [b]]),
+                ];
             case 'outer':
                 return [grid([[a], [c]]), '×', grid([[d, b]])];
             case 'matmul':
-                return [grid([[a, c], [d, b]]), '×', grid([[e, f], [g, h]])];
+                return [
+                    grid([
+                        [a, c],
+                        [d, b],
+                    ]),
+                    '×',
+                    grid([
+                        [e, f],
+                        [g, h],
+                    ]),
+                ];
             default:
                 return [];
         }

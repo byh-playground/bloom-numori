@@ -130,7 +130,9 @@ globalThis.NumoriKidsEditor = (() => {
             }
             equation.replaceChildren(...K.expression(question).map(mathPart));
             goal.replaceChildren(
-                mathPart(question.target.kind === 'matrix' ? question.target : question.target.text),
+                mathPart(
+                    question.target.kind === 'matrix' ? question.target : question.target.text,
+                ),
             );
             equation.setAttribute('aria-label', '빈칸 두 개를 채워 목표 결과 만들기');
             goal.setAttribute('aria-label', '목표 ' + question.target.text);
@@ -200,10 +202,16 @@ globalThis.NumoriKidsEditor = (() => {
             const ready = !!formula;
             const adultAnswer = adult && ready ? K.evaluateAnswer(target.question, formula) : null;
             const result = !adult && ready ? M.evaluate(formula) : null;
-            const value = adult ? (adultAnswer?.result.text ?? null) : (result?.ok ? result.value : null);
+            const value = adult
+                ? (adultAnswer?.result.text ?? null)
+                : result?.ok
+                  ? result.value
+                  : null;
             const evaluation = ready ? options.preview(formula, {}, options.route()) : null;
             const correct = !!evaluation?.ok && evaluation.matched;
-            const rawCorrect = adult ? !!adultAnswer?.matched : value === target.goal && value !== null;
+            const rawCorrect = adult
+                ? !!adultAnswer?.matched
+                : value === target.goal && value !== null;
             if (!adult) {
                 set('.ki-answer', value === null ? '?' : String(value));
                 $('.ki-answer').classList.toggle('is-correct', correct);
@@ -223,11 +231,11 @@ globalThis.NumoriKidsEditor = (() => {
                             : value < target.goal
                               ? '↑ 조금 더 크게!'
                               : '↓ 조금 더 작게!'
-                      : first === null
-                        ? '숫자를 골라봐!'
-                        : second === null
-                          ? '한 개 더 골라봐!'
-                          : '숫자를 바꿔봐!';
+                        : first === null
+                          ? '숫자를 골라봐!'
+                          : second === null
+                            ? '한 개 더 골라봐!'
+                            : '숫자를 바꿔봐!';
             set('.ki-feedback', feedback);
             launch.disabled = !correct || awaiting || options.active?.() === false;
             launch.textContent = correct ? '출격 · ' + evaluation.actual + '명' : '출격';
@@ -272,11 +280,7 @@ globalThis.NumoriKidsEditor = (() => {
             }
             if (example !== hint.textContent) hint.textContent = example;
             if (adult && !example && target.question?.target.basisNote) {
-                example =
-                    '병종 기준 ' +
-                    target.goal +
-                    ' · ' +
-                    target.question.target.basisNote;
+                example = '병종 기준 ' + target.goal + ' · ' + target.question.target.basisNote;
                 hint.textContent = example;
             }
             hint.hidden = !example;

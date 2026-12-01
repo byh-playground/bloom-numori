@@ -414,7 +414,9 @@
             difficulty: kids ? 'easy' : level,
             kidsMode: role === 'solo' && kids,
             kidsXp: kids
-                ? (kids === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids).read(localStorage)
+                ? (kids === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids).read(
+                      localStorage,
+                  )
                 : 0,
             perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
@@ -517,9 +519,7 @@
                       economy.preview(localSide, 'summon', ast, reservations, route),
                   produce(ast, reservations, route) {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                      if (
-                          !curriculum.routes(economy.sides[localSide].kidLevel).includes(route)
-                      )
+                      if (!curriculum.routes(economy.sides[localSide].kidLevel).includes(route))
                           return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
                       const opening = economy.sides[localSide].stats.firstProduction === null;
                       const finish = (outcome) => {

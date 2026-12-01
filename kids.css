@@ -430,7 +430,9 @@
     background: #fffdf0;
     box-shadow: 0 3px 12px #163f3029;
     color: #214537;
-    font: 700 12px/1.4 system-ui, sans-serif;
+    font:
+        700 12px/1.4 system-ui,
+        sans-serif;
     pointer-events: none;
 }
 .ki-stage-toast[hidden] {
