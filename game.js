@@ -292,6 +292,7 @@
     function cleanView() {
         kidsMode = false;
         $('#gameScreen').classList.remove('kids-mode');
+        delete $('#gameScreen').dataset.kidsRouteCount;
         ftue?.destroy();
         ftue = null;
         $('#guide').hidden = true;
@@ -443,7 +444,11 @@
         $('#gameScreen').hidden = false;
         $('#gameScreen').classList.toggle('kids-mode', kidsMode);
         fieldFocus(false);
-        world = NumoriWorld.mount($('#world'), { localSide, role: instance.role });
+        world = NumoriWorld.mount($('#world'), {
+            localSide,
+            role: instance.role,
+            kidsLevel: kids ? economy.sides[localSide].kidLevel : 0,
+        });
         // Prepared orders share one HUD/navigation path, whether released singly or together.
         const finishPrepared = (p, followOpening) => {
             if (p?.ok && match === instance) {
@@ -781,6 +786,11 @@
     }
     function hud() {
         const s = economy.sides[localSide];
+        if (kidsMode) {
+            world?.setKidsLevel(s.kidLevel);
+            $('#gameScreen').dataset.kidsRouteCount =
+                String(globalThis.NumoriKids.routes(s.kidLevel).length);
+        }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
         if (hintGoal !== null && hintGoal !== s.targets.summon) closeHint();
