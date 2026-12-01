@@ -64,8 +64,10 @@ for (const [mode, C] of [
             );
             assert.ok(q, mode + ' stage ' + stage);
             assert.ok(q.op !== 'div' || (String(q.b) !== '1' && q.a !== q.b && q.target > 1));
+            if (q.op === 'mul') assert.ok(String(q.a) !== '1' && String(q.b) !== '1');
             if (mode === 'adult') {
                 assert.ok(A.evaluateAnswer(q, q.ast).matched);
+                assert.ok(A.meaningful(q, q.a, q.b));
                 const slots = JSON.stringify(A.expression(q)).match(/"slot":[01]/g);
                 assert.equal(slots.length, 2);
                 assert.equal(new Set(slots).size, 2);
@@ -242,8 +244,137 @@ assert.equal(A.chooseGoal({ 1: 3 }, 8), null);
 assert.equal(A.chooseGoal({ 7: 2 }, 12, null), null);
 assert.equal(A.calculate({ op: 'matmul', fixed: [2, 1, 1, 2, 3, 1] }, 3, 2).text, '[9, 8] [7, 4]');
 assert.equal(A.calculate({ op: 'norm', fixed: [] }, 3, 4).text, '5');
-assert.equal(A.calculate({ op: 'tan', fixed: [] }, 3, 2).text, '√3');
+assert.equal(A.calculate({ op: 'tan', fixed: [2] }, 3, 2).text, '2√3');
 assert.equal(A.calculate({ op: 'log', fixed: [] }, 2, 8).text, '3');
+
+assert.equal(K.chooseGoal({ 1: 2, 7: 1, mul: 1 }, 4), null);
+assert.equal(K.isTwoDigits(M.op('mul', M.num(1), M.num(7)), 'mul'), false);
+assert.equal(K.isTwoDigits(M.op('mul', M.num(3), M.num(3)), 'mul'), true);
+assert.equal(A.calculate({ op: 'root', fixed: [] }, 4, 8).text, '4√3');
+assert.equal(A.meaningful({ op: 'root', fixed: [] }, 6, 7), false);
+assert.equal(A.meaningful({ op: 'root', fixed: [] }, 2, 5), true);
+assert.equal(A.meaningful({ op: 'pow', fixed: [] }, 7, 1), false);
+assert.equal(A.meaningful({ op: 'pow', fixed: [] }, 2, 3), true);
+assert.equal(A.meaningful({ op: 'log', fixed: [] }, 2, 2), false);
+assert.equal(A.calculate({ op: 'log', fixed: [] }, 4, 4), null);
+assert.equal(A.calculate({ op: 'log', form: 'two-digit', fixed: [2] }, 3, 2).text, '5');
+assert.equal(A.calculate({ op: 'log', form: 'two-digit', fixed: [3] }, 8, 1).text, '4');
+assert.equal(A.calculate({ op: 'log', form: 'two-digit', fixed: [4] }, 1, 6), null);
+assert.equal(A.meaningful({ op: 'sin', fixed: [] }, 5, 3), false);
+assert.equal(A.meaningful({ op: 'cos', fixed: [] }, 8, 4), true);
+assert.equal(A.meaningful({ op: 'tan', fixed: [2] }, 6, 3), false);
+assert.equal(A.calculate({ op: 'tan', fixed: [2] }, 6, 2).text, '4√3');
+assert.equal(A.meaningful({ op: 'norm', fixed: [] }, 5, 5), false);
+assert.equal(A.meaningful({ op: 'norm', fixed: [] }, 1, 7), false);
+assert.equal(A.meaningful({ op: 'norm', fixed: [] }, 2, 5), true);
+assert.equal(A.meaningful({ op: 'dot', fixed: [2, 3] }, 1, 1), false);
+assert.equal(A.meaningful({ op: 'dot', fixed: [1, 2] }, 1, 2), false);
+assert.equal(A.meaningful({ op: 'dot', fixed: [2, 3] }, 4, 5), true);
+assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 2, 5), false);
+assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 3, 4), false);
+assert.equal(A.meaningful({ op: 'angleDot', fixed: [4] }, 4, 6), true);
+assert.equal(A.meaningful({ op: 'matvec', fixed: [1, 1, 2, 2] }, 3, 4), false);
+assert.equal(A.meaningful({ op: 'matvec', fixed: [2, 3, 3, 1] }, 3, 4), true);
+assert.equal(A.meaningful({ op: 'outer', fixed: [1, 1] }, 4, 5), false);
+assert.equal(A.meaningful({ op: 'outer', fixed: [2, 3] }, 2, 5), false);
+assert.equal(A.meaningful({ op: 'outer', fixed: [2, 3] }, 4, 5), true);
+assert.equal(A.meaningful({ op: 'matmul', fixed: [3, 2, 2, 1, 3, 2] }, 2, 3), false);
+assert.equal(A.meaningful({ op: 'matmul', fixed: [2, 1, 1, 2, 3, 1] }, 3, 2), true);
+
+const power = { id: 1, op: 'pow', fixed: [], target: A.calculate({ op: 'pow', fixed: [] }, 2, 3) };
+const shortcut = A.evaluateAnswer(power, A.makeAnswer(power, 8, 1));
+assert.equal(shortcut.mathMatched, true, 'mathematics is still correct');
+assert.equal(shortcut.eligible, false, 'identity is not a learning solution');
+assert.equal(shortcut.matched, false, 'no deployment through an identity');
+
+// Every possible two-digit stock (including two copies of one tile) is checked.
+// The expected availability uses an independent mathematical inventory oracle.
+let scarcityCases = 0;
+const hasSquareFactor = (n) => [2, 3, 4, 5, 6, 7, 8, 9].some((k) => n % (k * k) === 0);
+for (let a = 1; a <= 9; a++) {
+    for (let b = a; b <= 9; b++) {
+        const pairStock = { [a]: a === b ? 2 : 1 };
+        if (a !== b) pairStock[b] = 1;
+        const order = [
+            [a, b],
+            [b, a],
+        ];
+        const any = (predicate) => order.some(([x, y]) => predicate(x, y));
+        const expected = {
+            9: any((x, y) => x > 1 && y > 1 && x ** y <= 729),
+            10: any((x, y) => hasSquareFactor(10 * x + y)),
+            11: any(
+                (x, y) =>
+                    (x === 2 && [4, 8].includes(y)) ||
+                    (x === 3 && y === 9) ||
+                    [16, 32, 64, 27, 81].includes(10 * x + y),
+            ),
+            12: any((x, y) => x % 2 === 0 && [2, 3, 4].includes(y)),
+            13: any((x, y) => x % 2 === 0 && [2, 3, 4].includes(y)),
+            14: any((x, y) => [2, 4].includes(y)),
+            15: !Number.isInteger(Math.sqrt((a * a + b * b) / 2)),
+            16: a > 1 || b > 1,
+            17: a * b > 9,
+            18: a > 1 || b > 1,
+            19: a > 1 && b > 1,
+            20: true,
+            21: true,
+        };
+        for (const [level, possible] of Object.entries(expected)) {
+            const q = A.chooseGoal(pairStock, Number(level), null, () => 0);
+            assert.equal(Boolean(q), possible, 'scarcity ' + level + ': ' + a + ',' + b);
+            if (q) {
+                assert.ok(A.evaluateAnswer(q, q.ast).matched);
+                assert.ok(pairStock[q.a] > 0 && pairStock[q.b] > Number(q.a === q.b));
+            }
+            scarcityCases++;
+        }
+    }
+}
+
+// All accepted goals are nontrivial even when every other digit is available.
+// The only mathematical equality deliberately restricted by an explicit slot
+// constraint is a small power that could otherwise be written as n^1.
+let educationalGoals = 0;
+let alternateAnswers = 0;
+const logForms = new Set();
+const logBases = new Set();
+const normTargets = new Set();
+for (let stage = 9; stage <= 21; stage++) {
+    let previous = null;
+    for (let i = 0; i < 150; i++) {
+        const q = A.chooseGoal(
+            stock,
+            stage,
+            previous,
+            () => ((i * 53 + stage * 29) % 997) / 997,
+            i + 1,
+        );
+        assert.ok(q && A.evaluateAnswer(q, q.ast).matched);
+        assert.ok(A.meaningful(q, q.a, q.b));
+        if (q.op === 'log') {
+            logForms.add(q.form);
+            logBases.add(q.form === 'two-digit' ? q.fixed[0] : q.a);
+        }
+        if (q.op === 'norm') normTargets.add(q.target.key);
+        for (let a = 1; a <= 9; a++) {
+            for (let b = 1; b <= 9; b++) {
+                const answer = A.evaluateAnswer(q, A.makeAnswer(q, a, b));
+                if (answer?.mathMatched && !answer.eligible)
+                    assert.equal(q.op, 'pow', 'unexpected shortcut: ' + q.op);
+                alternateAnswers++;
+            }
+        }
+        previous = q;
+        educationalGoals++;
+    }
+}
+assert.equal(logForms.size, 2);
+assert.equal(logBases.size, 2);
+assert.ok(
+    normTargets.size > 10,
+    'radical vector lengths must not be starved by the integer preference',
+);
 
 function tempoScenario(active) {
     const match = Match.create({ seed: 193, kidsMode: true, learningStage: 1 });
@@ -331,8 +462,10 @@ assert.equal(free.economy.freeCampaign, true);
 assert.equal(free.economy.adultMode, false);
 assert.equal(free.economy.kidsMode, false);
 assert.equal(JSON.stringify(f.inventory), JSON.stringify(n.inventory));
-assert.equal(f.targets.summon, n.targets.summon);
-assert.equal(JSON.stringify(f.summonWitness), JSON.stringify(n.summonWitness));
+assert.ok(f.targets.summon >= 10);
+assert.equal(M.matches(M.evaluate(f.summonWitness), f.targets.summon), true);
+// Compare identical commands and goals: only the campaign target policy differs.
+n.targets.summon = f.targets.summon;
 assert.equal(free.battle.layout.activeRoutes.length, 3);
 assert.ok(free.battle.station);
 const witness = f.summonWitness;
@@ -368,6 +501,20 @@ assert.equal(f.kidStage, 8);
 free.battle.damage(free.battle.bases[1], free.battle.bases[0], 1e6, 0);
 const nextProfile = free.learning.profile;
 assert.ok(nextProfile.cleared.includes(8) && nextProfile.cleared.includes(7));
+// A sparse hand must not fall back to a single-digit goal.
+const savedStock = { ...f.inventory };
+for (const key of Object.keys(f.inventory)) f.inventory[key] = 0;
+f.inventory['7'] = 1;
+f.inventory['='] = 1;
+free.economy.refreshTarget(0);
+assert.equal(f.targets.summon, null);
+assert.equal(f.summonWitness, null);
+f.inventory['7'] = 2;
+f.inventory.add = 1;
+free.economy.refreshTarget(0);
+assert.equal(f.targets.summon, 14);
+Object.assign(f.inventory, savedStock);
+
 const next = Match.create({
     seed: 193,
     kidsMode: 'adult',
@@ -391,4 +538,14 @@ assert.equal(normal.economy.learningTempo, null);
 assert.ok(normal.produce(normal.economy.sides[0].summonWitness).ok);
 assert.equal(normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
 normal.close();
-console.log({ generated, matches, rejected, passive, active, normal: true });
+console.log({
+    generated,
+    matches,
+    rejected,
+    scarcityCases,
+    educationalGoals,
+    alternateAnswers,
+    passive,
+    active,
+    normal: true,
+});

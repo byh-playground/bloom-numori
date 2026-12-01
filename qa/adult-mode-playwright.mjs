@@ -136,6 +136,9 @@ try {
                 b: String(s.adultQuestion.b),
                 target: s.adultQuestion.target.text,
                 kind: s.adultQuestion.target.kind,
+                op: s.adultQuestion.op,
+                form: s.adultQuestion.form ?? '',
+                fixed: s.adultQuestion.fixed,
                 lanes: globalThis.Numori.battle.layout.activeRoutes.length,
                 towers: globalThis.Numori.battle.towers.map((side) => Object.keys(side).length),
                 station: Boolean(globalThis.Numori.battle.station),
@@ -149,6 +152,22 @@ try {
         assert.equal(state.station, lanes === 3);
         if (level === 9) assert.equal(await editor.getAttribute('data-op'), 'pow');
         assert.equal(await editor.locator('[data-slot]').count(), 2);
+        if (state.op === 'root') {
+            assert.equal(await editor.locator('.ki-radical .ki-digit-pair [data-slot]').count(), 2);
+        }
+        if (state.op === 'log') {
+            assert.ok(
+                [2, 3].includes(state.form === 'two-digit' ? state.fixed[0] : Number(state.a)),
+            );
+            assert.ok(Number(state.target) >= 2);
+            if (state.form === 'two-digit') {
+                assert.equal(await editor.locator('.ki-digit-pair [data-slot]').count(), 2);
+            }
+        }
+        if (state.op === 'tan') {
+            assert.ok([2, 4].includes(state.fixed[0]));
+            assert.notEqual(state.b, '3');
+        }
         assert.ok(await page.locator('.ki-stage-toast').isVisible());
         assert.equal(
             await editor.locator('.ki-goal strong').getAttribute('aria-label'),
@@ -175,7 +194,7 @@ try {
                 if ((side.inventory[b] || 0) <= Number(q.a === b)) continue;
                 const answer = A.evaluateAnswer(q, A.makeAnswer(q, q.a, b));
                 if (!answer) invalid.push({ b: String(b), result: null });
-                else if (!answer.matched) {
+                else if (!answer.mathMatched) {
                     const result = answer.result;
                     const count =
                         result.kind === 'matrix'
@@ -248,7 +267,7 @@ try {
         const bounds = await editor.boundingBox();
         const desk = await page.locator('.desk').boundingBox();
         assert.ok(bounds && desk && bounds.x + bounds.width <= desk.x + desk.width + 1);
-        if ([9, 12, 15, 18, 19, 20].includes(level)) {
+        if ([9, 10, 11, 12, 14, 15, 18, 19, 20].includes(level)) {
             await page.screenshot({ path: capture + '/' + name + '-lv' + level + '.png' });
         }
         await editor.locator('.ki-produce').click();
@@ -261,6 +280,80 @@ try {
         assert.equal(result.saved, xp);
         assert.equal(result.xp, xp);
         assert.equal(result.produced, 24);
+
+        if (level === 9) {
+            await page.evaluate(() => {
+                const game = globalThis.Numori;
+                const A = globalThis.NumoriAdult;
+                const side = game.economy.sides[0];
+                const q = A.chooseGoal({ 2: 1, 3: 1 }, 9, null, () => 0, side.adultQuestionId + 1);
+                side.adultQuestionId = q.id;
+                side.adultQuestion = q;
+                side.kidOp = q.op;
+                side.targets.summon = q.target.basis;
+                side.summonWitness = q.ast;
+                for (const n of [1, 2, 3, 8])
+                    side.inventory[n] = Math.max(side.inventory[n] || 0, 2);
+                game.editor.refresh();
+            });
+            assert.equal(
+                await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+                '목표 8',
+            );
+            await keys.locator('[data-number="8"]').click();
+            await keys.locator('[data-number="1"]').click();
+            assert.equal(await editor.getAttribute('data-answer-state'), 'constraint');
+            assert.equal(await editor.locator('.ki-equals').textContent(), '=');
+            assert.match(await editor.locator('.ki-feedback-message').textContent(), /밑과 지수/);
+            assert.ok(await editor.locator('.ki-produce').isDisabled());
+            await editor.locator('[data-slot="0"]').click();
+            await keys.locator('[data-number="2"]').click();
+            await editor.locator('[data-slot="1"]').click();
+            await keys.locator('[data-number="3"]').click();
+            assert.equal(await editor.getAttribute('data-answer-state'), 'correct');
+            assert.ok(await editor.locator('.ki-produce').isEnabled());
+        }
+        if (level === 11) {
+            for (const scenario of [
+                { stock: { 2: 1, 8: 1 }, form: 'base-digit', base: 2, a: '2', b: '8', target: '3' },
+                { stock: { 3: 1, 2: 1 }, form: 'two-digit', base: 2, a: '3', b: '2', target: '5' },
+                { stock: { 2: 1, 7: 1 }, form: 'two-digit', base: 3, a: '2', b: '7', target: '3' },
+            ]) {
+                const question = await page.evaluate((stock) => {
+                    const game = globalThis.Numori;
+                    const A = globalThis.NumoriAdult;
+                    const side = game.economy.sides[0];
+                    const q = A.chooseGoal(stock, 11, null, () => 0, side.adultQuestionId + 1);
+                    side.adultQuestionId = q.id;
+                    side.adultQuestion = q;
+                    side.kidOp = q.op;
+                    side.targets.summon = q.target.basis;
+                    side.summonWitness = q.ast;
+                    for (const [n, count] of Object.entries(stock))
+                        side.inventory[n] = Math.max(side.inventory[n] || 0, count);
+                    game.editor.refresh();
+                    return { form: q.form, base: q.form === 'two-digit' ? q.fixed[0] : q.a };
+                }, scenario.stock);
+                assert.equal(question.form, scenario.form);
+                assert.equal(question.base, scenario.base);
+                assert.equal(
+                    await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+                    '목표 ' + scenario.target,
+                );
+                assert.equal(await editor.locator('[data-slot]').count(), 2);
+                if (scenario.form === 'two-digit') {
+                    assert.equal(await editor.locator('.ki-digit-pair [data-slot]').count(), 2);
+                    assert.equal(
+                        await editor.locator('.ki-sub').textContent(),
+                        String(scenario.base),
+                    );
+                }
+                await keys.locator('[data-number="' + scenario.a + '"]').click();
+                await keys.locator('[data-number="' + scenario.b + '"]').click();
+                assert.equal(await editor.getAttribute('data-answer-state'), 'correct');
+                assert.ok(await editor.locator('.ki-produce').isEnabled());
+            }
+        }
         assert.deepEqual(errors, []);
         console.log('ADULT_PASS', level, name, state.target);
         await context.close();

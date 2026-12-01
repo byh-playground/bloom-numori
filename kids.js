@@ -31,14 +31,22 @@ globalThis.NumoriKids = (() => {
     const stage = (level) => stages[Math.max(0, Math.min(stages.length - 1, level - 1))];
     const routes = (level) => stage(level).routes;
     const ops = (level) => stage(level).ops;
-    const usefulDivision = (a, b) => b !== '1' && a !== b;
+    function meaningful(op, a, b) {
+        if (op === 'mul') return a !== '1' && b !== '1';
+        if (op === 'div') return b !== '1' && a !== b;
+        return true;
+    }
+    const constraint = (op) =>
+        op === 'mul'
+            ? '1을 곱하지 않고 목표를 만들어봐요.'
+            : '1로 나누거나 같은 수끼리 나누지 않아요.';
     function isTwoDigits(ast, op) {
         return (
             ast?.type === 'op' &&
             ast.id === op &&
             ast.args?.length === 2 &&
             ast.args.every((arg) => arg?.type === 'num') &&
-            (op !== 'div' || usefulDivision(ast.args[0].key, ast.args[1].key))
+            meaningful(op, ast.args[0].key, ast.args[1].key)
         );
     }
     function chooseGoal(inventory, level, previous = null, rng = Math.random) {
@@ -51,7 +59,7 @@ globalThis.NumoriKids = (() => {
             if (!(inventory[operator] > 0)) continue;
             for (const a of digits) {
                 for (const b of digits) {
-                    if (operator === 'div' && !usefulDivision(a, b)) continue;
+                    if (!meaningful(operator, a, b)) continue;
                     if (a === b && inventory[a] < 2) continue;
                     const ast = math.op(operator, math.num(a), math.num(b));
                     const result = math.evaluate(ast);
@@ -92,5 +100,7 @@ globalThis.NumoriKids = (() => {
         stage,
         chooseGoal,
         isTwoDigits,
+        meaningful,
+        constraint,
     });
 })();

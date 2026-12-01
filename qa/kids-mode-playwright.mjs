@@ -76,6 +76,10 @@ async function run(level, screen, number) {
     assert.equal(state.level, level.level);
     assert.equal(state.xp, level.xp);
     assert.ok(level.ops.includes(state.op), level.level + ': forbidden operator');
+    if (state.op === 'mul') {
+        assert.notEqual(state.a, '1');
+        assert.notEqual(state.b, '1');
+    }
     if (state.op === 'div') {
         assert.notEqual(state.b, '1');
         assert.notEqual(state.a, state.b);
@@ -387,6 +391,7 @@ try {
             allStages: K.stages.length === 7,
             divisionByOne: K.chooseGoal({ 1: 2, 7: 1, div: 1 }, 5) === null,
             divisionResultOne: K.chooseGoal({ 4: 2, div: 1 }, 5) === null,
+            multiplicationByOne: K.chooseGoal({ 1: 2, 7: 1, mul: 1 }, 4) === null,
             levelStart: globalThis.NumoriLearningProgress.progress(0).level === 1,
             levelEnd: globalThis.NumoriLearningProgress.progress(900).level === 7,
         };
