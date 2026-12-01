@@ -30,7 +30,9 @@ const screens = [
 ];
 async function run(level, screen, number) {
     const context = await browser.newContext({
-        ...screen, deviceScaleFactor: 1, serviceWorkers: 'block',
+        ...screen,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
     });
     const page = await context.newPage();
     const errors = [];
@@ -43,8 +45,11 @@ async function run(level, screen, number) {
         const s = globalThis.Numori.economy.sides[0];
         const M = globalThis.MathCore;
         return {
-            xp: s.kidXp, level: s.kidLevel, op: s.kidOp,
-            goal: s.targets.summon, witness: M.format(s.summonWitness),
+            xp: s.kidXp,
+            level: s.kidLevel,
+            op: s.kidOp,
+            goal: s.targets.summon,
+            witness: M.format(s.summonWitness),
             a: s.summonWitness.args[0].key,
             b: s.summonWitness.args[1].key,
             available: { ...s.inventory },
@@ -59,10 +64,15 @@ async function run(level, screen, number) {
     assert.ok(state.goal >= 1, 'must have solvable target at match start');
     assert.ok(state.available[state.a] >= (state.a === state.b ? 2 : 1));
     assert.ok(state.available[state.b] >= 1);
-    assert.equal((await page.locator('.ki-op').textContent()).trim(),
-        { add: '+', sub: '−', mul: '×', div: '÷' }[state.op]);
-    assert.equal(await page.locator('.kids-editor [data-op]').count(), 0,
-        'kids should not choose operators');
+    assert.equal(
+        (await page.locator('.ki-op').textContent()).trim(),
+        { add: '+', sub: '−', mul: '×', div: '÷' }[state.op],
+    );
+    assert.equal(
+        await page.locator('.kids-editor [data-op]').count(),
+        0,
+        'kids should not choose operators',
+    );
     assert.equal(await page.locator('.kids-editor [data-slot]').count(), 2);
     assert.equal(await page.locator('.ki-produce').isDisabled(), true);
     assert.equal(await page.locator('.ki-route-note').isVisible(), level.routes.length > 1);
@@ -70,12 +80,20 @@ async function run(level, screen, number) {
     assert.ok(totalHeight > 180 && totalHeight < 700);
     const desk = await page.locator('.desk').boundingBox();
     const editor = await page.locator('.kids-editor').boundingBox();
-    assert.ok(desk && editor && editor.x >= desk.x && editor.x + editor.width <= desk.x + desk.width + 1,
-        'kids board width exceeds the desk');
-    if (number < 4) await page.screenshot({ path: capture + '/' + screen.name + '-lv' + level.level + '-start.png' });
+    assert.ok(
+        desk && editor && editor.x >= desk.x && editor.x + editor.width <= desk.x + desk.width + 1,
+        'kids board width exceeds the desk',
+    );
+    if (number < 4)
+        await page.screenshot({
+            path: capture + '/' + screen.name + '-lv' + level.level + '-start.png',
+        });
     const first = page.locator('.ki-numbers [data-number="' + state.a + '"]');
     await first.click();
-    assert.equal((await page.locator('.ki-equation [data-slot="0"]').textContent()).trim(), state.a);
+    assert.equal(
+        (await page.locator('.ki-equation [data-slot="0"]').textContent()).trim(),
+        state.a,
+    );
     const second = page.locator('.ki-numbers [data-number="' + state.b + '"]');
     await second.click();
     assert.match(await page.locator('.ki-feedback').textContent(), /정답/);
@@ -92,28 +110,37 @@ async function run(level, screen, number) {
         assert.equal(r.ok, level.routes.includes(r.route), 'lane gate: ' + r.route);
         if (r.ok) assert.ok(r.matched && r.actual === 24);
     }
-    if (number < 4) await page.screenshot({ path: capture + '/' + screen.name + '-lv' + level.level + '-ready.png' });
+    if (number < 4)
+        await page.screenshot({
+            path: capture + '/' + screen.name + '-lv' + level.level + '-ready.png',
+        });
     const lane = level.level >= 6 ? 'supply' : level.level >= 3 ? 'upper' : 'bridge';
     if (lane === 'bridge') {
         await page.locator('.ki-produce').click();
     } else {
         const rect = await page.locator('.ki-produce').boundingBox();
         assert.ok(rect);
-        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        const x = rect.x + rect.width / 2,
+            y = rect.y + rect.height / 2;
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x + (lane === 'upper' ? -50 : 50), y, { steps: 3 });
         await page.mouse.up();
     }
-    await page.waitForFunction((initial) =>
-        globalThis.Numori.economy.sides[0].kidXp === initial + 1,
-        level.xp, { timeout: 8000 });
+    await page.waitForFunction(
+        (initial) => globalThis.Numori.economy.sides[0].kidXp === initial + 1,
+        level.xp,
+        { timeout: 8000 },
+    );
     const result = await page.evaluate(() => {
         const s = globalThis.Numori.economy.sides[0];
         return {
-            produced: s.stats.produced, byRoute: { ...s.stats.byRoute },
-            xp: s.kidXp, level: s.kidLevel,
-            target: s.targets.summon, op: s.kidOp,
+            produced: s.stats.produced,
+            byRoute: { ...s.stats.byRoute },
+            xp: s.kidXp,
+            level: s.kidLevel,
+            target: s.targets.summon,
+            op: s.kidOp,
             saved: Number(localStorage.getItem('numori.kids.xp.v1')),
         };
     });
@@ -121,38 +148,57 @@ async function run(level, screen, number) {
     assert.equal(result.saved, result.xp, 'XP must persist');
     assert.equal(result.produced, 24);
     assert.equal(result.byRoute[lane], 24, 'lane swipe sent to wrong route');
-    assert.ok(result.target === null || Number.isSafeInteger(result.target),
-        'new objective must be valid or wait for real mined stock');
+    assert.ok(
+        result.target === null || Number.isSafeInteger(result.target),
+        'new objective must be valid or wait for real mined stock',
+    );
     assert.equal(await page.locator('.ki-equation [data-slot="0"]').textContent(), '□');
     assert.deepEqual(errors, [], 'browser errors in kids mode');
-    if (number < 4) await page.screenshot({ path: capture + '/' + screen.name + '-lv' + level.level + '-after.png' });
+    if (number < 4)
+        await page.screenshot({
+            path: capture + '/' + screen.name + '-lv' + level.level + '-after.png',
+        });
     if (number === 0) {
         await page.locator('#gameScreen [data-act="menu"]').click();
         await page.locator('#modal [data-act="restart"]').click();
         await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
-        assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].kidXp), 1,
-            'kids restart must retain current learned XP and mode');
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].kidXp),
+            1,
+            'kids restart must retain current learned XP and mode',
+        );
     }
-    console.log('KIDS_PASS ' + JSON.stringify({
-        screen: screen.name, level: level.level, op: state.op, target: state.goal,
-        example: state.witness, dispatched: lane, xp: result.xp,
-        backend: state.backend,
-    }));
+    console.log(
+        'KIDS_PASS ' +
+            JSON.stringify({
+                screen: screen.name,
+                level: level.level,
+                op: state.op,
+                target: state.goal,
+                example: state.witness,
+                dispatched: lane,
+                xp: result.xp,
+                backend: state.backend,
+            }),
+    );
     await context.close();
 }
 try {
     for (let i = 0; i < levels.length; i++) {
         await run(levels[i], screens[i % screens.length], i);
     }
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        serviceWorkers: 'block',
+    });
     const page = await context.newPage();
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
     const unit = await page.evaluate(() => {
         const K = globalThis.NumoriKids;
         return {
-            notEnoughCopies: K.chooseGoal({ '2': 1, add: 1 }, 1) === null,
-            indivisible: K.chooseGoal({ '2': 1, '5': 1, div: 1 }, 5) === null,
-            validDivision: K.chooseGoal({ '2': 1, '4': 1, div: 1 }, 5)?.target === 2,
+            notEnoughCopies: K.chooseGoal({ 2: 1, add: 1 }, 1) === null,
+            indivisible: K.chooseGoal({ 2: 1, 5: 1, div: 1 }, 5) === null,
+            validDivision: K.chooseGoal({ 2: 1, 4: 1, div: 1 }, 5)?.target === 2,
             allStages: K.stages.length === 7,
             levelStart: K.levelForXp(0) === 1,
             levelEnd: K.levelForXp(33) === 7,

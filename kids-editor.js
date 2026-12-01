@@ -4,7 +4,7 @@ globalThis.NumoriKidsEditor = (() => {
     'use strict';
     const M = globalThis.MathCore;
     const K = globalThis.NumoriKids;
-    const display = (node) => node === null ? '□' : String(node);
+    const display = (node) => (node === null ? '□' : String(node));
     function mount(element, options) {
         const digits = [null, null];
         let selected = 0;
@@ -52,7 +52,8 @@ globalThis.NumoriKidsEditor = (() => {
         cue.className = 'ki-route-cue';
         cue.hidden = true;
         cue.setAttribute('aria-hidden', 'true');
-        cue.innerHTML = '<span data-route="upper">← 상단</span><span data-route="bridge">중앙</span><span data-route="supply">하단 →</span>';
+        cue.innerHTML =
+            '<span data-route="upper">← 상단</span><span data-route="bridge">중앙</span><span data-route="supply">하단 →</span>';
         document.body.append(cue);
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
         const set = (selector, value) => {
@@ -68,8 +69,10 @@ globalThis.NumoriKidsEditor = (() => {
         }
         function available(number, replacing = selected) {
             const stock = current().inventory;
-            return (stock[number] || 0) >
-                digits.reduce((used, n, i) => used + Number(i !== replacing && n === number), 0);
+            return (
+                (stock[number] || 0) >
+                digits.reduce((used, n, i) => used + Number(i !== replacing && n === number), 0)
+            );
         }
         function refresh() {
             if (destroyed) return;
@@ -91,24 +94,25 @@ globalThis.NumoriKidsEditor = (() => {
             set('.ki-goal strong', target.goal == null ? '…' : String(target.goal));
             set('.ki-op', K.symbol[target.op] || '·');
             const progress = K.progress(target.xp);
-            $('.ki-xp-fill').style.width = (progress.next
-                ? Math.min(100, 100 * progress.current / progress.next)
-                : 100) + '%';
-            const first = digits[0], second = digits[1];
+            $('.ki-xp-fill').style.width =
+                (progress.next ? Math.min(100, (100 * progress.current) / progress.next) : 100) +
+                '%';
+            const first = digits[0],
+                second = digits[1];
             for (const [i, digit] of digits.entries()) {
                 const node = element.querySelector('[data-slot="' + i + '"]');
                 if (node.textContent !== display(digit)) node.textContent = display(digit);
                 node.classList.toggle('is-selected', selected === i);
                 node.setAttribute('aria-pressed', String(selected === i));
-                node.setAttribute('aria-label',
-                    (i ? '두 번째' : '첫 번째') + ' 숫자 ' + (digit ?? '빈칸'));
+                node.setAttribute(
+                    'aria-label',
+                    (i ? '두 번째' : '첫 번째') + ' 숫자 ' + (digit ?? '빈칸'),
+                );
             }
             const ready = !!ast();
             const result = ready ? M.evaluate(ast()) : null;
             const value = result?.ok ? result.value : null;
-            const evaluation = ready
-                ? options.preview(ast(), {}, options.route())
-                : null;
+            const evaluation = ready ? options.preview(ast(), {}, options.route()) : null;
             const correct = !!evaluation?.ok && evaluation.matched;
             const rawCorrect = value === target.goal && value !== null;
             set('.ki-answer', value === null ? '?' : String(value));
@@ -121,8 +125,8 @@ globalThis.NumoriKidsEditor = (() => {
                     ? '✓ 정답! 출격!'
                     : value !== null
                       ? value < target.goal
-                        ? '↑ 조금 더 크게!'
-                        : '↓ 조금 더 작게!'
+                          ? '↑ 조금 더 크게!'
+                          : '↓ 조금 더 작게!'
                       : first === null
                         ? '숫자를 골라봐!'
                         : second === null
@@ -131,27 +135,34 @@ globalThis.NumoriKidsEditor = (() => {
             set('.ki-feedback', feedback);
             launch.disabled = !correct || awaiting || options.active?.() === false;
             launch.textContent = correct ? '출격 · ' + evaluation.actual + '명' : '출격';
-            launch.setAttribute('aria-label', correct
-                ? options.routeName(options.route()) + ' · ' + evaluation.actual + '명 출격'
-                : '정답을 맞히면 출격할 수 있어요');
+            launch.setAttribute(
+                'aria-label',
+                correct
+                    ? options.routeName(options.route()) + ' · ' + evaluation.actual + '명 출격'
+                    : '정답을 맞히면 출격할 수 있어요',
+            );
             if (correct && !lastQualified) options.onExact?.();
             lastQualified = correct;
             for (const keyNode of $('.ki-numbers').children) {
                 const n = keyNode.dataset.number;
-                const count = Math.max(0, (target.inventory[n] || 0) -
-                    digits.filter((d) => d === n).length);
+                const count = Math.max(
+                    0,
+                    (target.inventory[n] || 0) - digits.filter((d) => d === n).length,
+                );
                 keyNode.lastElementChild.textContent = count + '개';
                 keyNode.disabled = !available(n, selected) || !target.op || awaiting;
                 keyNode.classList.toggle('is-suggested', false);
             }
             const xpWithinStage = progress.current;
             const showDetailed = hintRequested || mistakes >= 2 || xpWithinStage === 0;
-            const showPartial = !showDetailed &&
+            const showPartial =
+                !showDetailed &&
                 (xpWithinStage < 2 || mistakes >= 1 || performance.now() - lastInteraction > 7000);
             const sample = target.sample?.args;
             let example = '';
             if (sample && (showDetailed || showPartial)) {
-                const a = sample[0].key, b = sample[1].key;
+                const a = sample[0].key,
+                    b = sample[1].key;
                 const symbol = K.symbol[target.op];
                 example = showDetailed
                     ? a + ' ' + symbol + ' ' + b + ' = ' + target.goal
@@ -164,11 +175,12 @@ globalThis.NumoriKidsEditor = (() => {
             if (example !== hint.textContent) hint.textContent = example;
             hint.hidden = !example;
             const routes = K.routes(target.level);
-            routeTip.textContent = routes.length === 1
-                ? ''
-                : routes.length === 2
-                  ? '누르면 중앙 · ← 밀면 상단'
-                  : '← 상단 · 누르면 중앙 · 하단 →';
+            routeTip.textContent =
+                routes.length === 1
+                    ? ''
+                    : routes.length === 2
+                      ? '누르면 중앙 · ← 밀면 상단'
+                      : '← 상단 · 누르면 중앙 · 하단 →';
             const now = performance.now();
             if (notice && now - noticeAt >= 2600) notice = '';
             element.dataset.ready = String(correct || rawCorrect);
@@ -224,11 +236,14 @@ globalThis.NumoriKidsEditor = (() => {
                 noticeAt = performance.now();
                 const pulse = launch;
                 if (!reduced.matches && pulse.animate)
-                    pulse.animate([
-                        { transform: 'scale(0.94)' },
-                        { transform: 'scale(1.07)' },
-                        { transform: 'scale(1)' },
-                    ], { duration: 300, easing: 'ease-out' });
+                    pulse.animate(
+                        [
+                            { transform: 'scale(0.94)' },
+                            { transform: 'scale(1.07)' },
+                            { transform: 'scale(1)' },
+                        ],
+                        { duration: 300, easing: 'ease-out' },
+                    );
                 if (!reduced.matches) navigator.vibrate?.(15);
             } else {
                 notice = result?.reason || '다시 해봐요';
@@ -251,16 +266,23 @@ globalThis.NumoriKidsEditor = (() => {
             options.onAim?.(visible ? route : null);
         }
         function onPointerDown(event) {
-            if (gesture || event.target.closest('.ki-produce') !== launch ||
-                launch.disabled || (event.pointerType === 'mouse' && event.button !== 0))
+            if (
+                gesture ||
+                event.target.closest('.ki-produce') !== launch ||
+                launch.disabled ||
+                (event.pointerType === 'mouse' && event.button !== 0)
+            )
                 return;
             gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
             if (K.routes(current().level).length > 1) {
                 const rect = launch.getBoundingClientRect();
                 const width = Math.min(250, window.innerWidth - 12);
                 cue.style.width = width + 'px';
-                cue.style.left = Math.max(6, Math.min(window.innerWidth - width - 6,
-                    rect.x + (rect.width - width) / 2)) + 'px';
+                cue.style.left =
+                    Math.max(
+                        6,
+                        Math.min(window.innerWidth - width - 6, rect.x + (rect.width - width) / 2),
+                    ) + 'px';
                 cue.style.top = Math.max(6, rect.top - 50) + 'px';
             }
             launch.setPointerCapture(event.pointerId);
@@ -269,8 +291,7 @@ globalThis.NumoriKidsEditor = (() => {
         function onPointerMove(event) {
             if (gesture?.id !== event.pointerId) return;
             const route = routeForX(event.clientX - gesture.x);
-            if (Math.abs(event.clientX - gesture.x) > 8)
-                routeCue(route, true);
+            if (Math.abs(event.clientX - gesture.x) > 8) routeCue(route, true);
         }
         function onPointerUp(event, cancelled = false) {
             if (gesture?.id !== event.pointerId) return;
@@ -312,7 +333,9 @@ globalThis.NumoriKidsEditor = (() => {
             ast,
             otherCosts: () => ({}),
             reservations: () => ({}),
-            get digits() { return digits.slice(); },
+            get digits() {
+                return digits.slice();
+            },
             destroy() {
                 destroyed = true;
                 element.removeEventListener('click', onClick);

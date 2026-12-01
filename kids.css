@@ -9,7 +9,9 @@
     border-radius: 9px;
     background: #f9d985;
     color: #4f391d;
-    font: 850 clamp(13px, 1.2vw, 17px)/1.1 system-ui, sans-serif;
+    font:
+        850 clamp(13px, 1.2vw, 17px)/1.1 system-ui,
+        sans-serif;
     cursor: pointer;
 }
 #gameScreen.kids-mode #enemyForces {
@@ -29,7 +31,9 @@
     min-width: 0;
     width: 100%;
     color: var(--ki-ink);
-    font: 750 15px/1.3 system-ui, sans-serif;
+    font:
+        750 15px/1.3 system-ui,
+        sans-serif;
     container-type: inline-size;
 }
 .kids-editor * {
@@ -289,7 +293,9 @@
     min-width: 0;
     display: grid;
     place-items: center;
-    font: 800 13px/1.1 system-ui, sans-serif;
+    font:
+        800 13px/1.1 system-ui,
+        sans-serif;
     border-radius: 6px;
     padding: 7px 2px;
 }
@@ -297,7 +303,7 @@
     background: #267755;
     color: white;
 }
-@media (hover:hover) {
+@media (hover: hover) {
     .ki-numbers button:not(:disabled):hover,
     .ki-produce:not(:disabled):hover {
         filter: brightness(1.06);
@@ -306,7 +312,7 @@
 .ki-numbers button:not(:disabled):active {
     transform: scale(0.96);
 }
-@media (max-width: 720px) and (orientation:portrait) {
+@media (max-width: 720px) and (orientation: portrait) {
     .title-play .kids-launch {
         min-height: 48px;
     }
@@ -401,7 +407,7 @@
         font-size: 17px !important;
     }
 }
-@media (prefers-reduced-motion:reduce) {
+@media (prefers-reduced-motion: reduce) {
     .ki-numbers button:active {
         transform: none;
     }

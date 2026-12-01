@@ -490,7 +490,11 @@
                       economy.preview(localSide, 'summon', ast, reservations, route),
                   produce(ast, reservations, route) {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                      if (!globalThis.NumoriKids.routes(economy.sides[localSide].kidLevel).includes(route))
+                      if (
+                          !globalThis.NumoriKids.routes(economy.sides[localSide].kidLevel).includes(
+                              route,
+                          )
+                      )
                           return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
                       const opening = economy.sides[localSide].stats.firstProduction === null;
                       const finish = (outcome) => {
@@ -521,93 +525,97 @@
                   },
               })
             : NumoriEditor.mount($('#editor'), {
-            inventory: () => economy.sides[localSide].inventory,
-            selectedRoute: () => aimRoute ?? selectedRoute,
-            routeName: (route) => routeNames[route],
-            onAim(route) {
-                aimRoute = route;
-                editor?.refresh();
-            },
-            targetGoal: () => economy.sides[localSide].targets.summon,
-            held: () => economy.sides[localSide].held,
-            heldCount: (slot) => economy.heldCount(localSide, slot),
-            accuracy: () => economy.sides[localSide].accuracy,
-            eliteReady: () => economy.sides[localSide].eliteReady,
-            boostUntil: () => economy.sides[localSide].boostUntil,
-            matchTime: () => economy.time,
-            active,
-            unitMatchup: (type) => {
-                const enemy = enemyLead();
-                if (!enemy) return '';
-                if (type === 'spear' && enemy === 'charger') return '돌격 저지';
-                if (type === 'shield' && enemy === 'archer') return '화살 방어';
-                if (Battle.roles?.[type]?.strongAgainst?.includes(enemy))
-                    return Battle.types[enemy].name + '에 유리';
-                if (Battle.roles?.[enemy]?.strongAgainst?.includes(type))
-                    return Battle.types[enemy].name + ' 주의';
-                return '';
-            },
-            preview: (ast, res, route) => economy.preview(localSide, 'summon', ast, res, route),
-            produce: (ast, res, route) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
-                const finish = (p) => {
-                    if (p?.ok && match === instance) {
-                        selectedRoute = 'bridge';
-                        routePreselected = false;
-                        audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
-                        if (followOpening) world.followFirstDeployment();
-                        else world.followDeployment(p.route);
-                        showLaunchReceipt(p);
-                        closeHint();
-                        ftue?.onLaunch(p);
-                    }
-                    return p;
-                };
-                const p = instance.produce(ast, res, route);
-                return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
-            },
-            hold: (ast, res) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const finish = (p) => {
-                    if (p?.ok && match === instance) {
-                        audio.play('merge');
-                        closeHint();
-                        lastHud = -Infinity;
-                    }
-                    return p;
-                };
-                const p = instance.hold(ast, res);
-                return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
-            },
-            release: (slot, route) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
-                const result = instance.release(slot, route);
-                const finish = (p) => finishPrepared(p, followOpening);
-                return result && typeof result.then === 'function'
-                    ? result.then(finish)
-                    : finish(result);
-            },
-            releaseAll: (route) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
-                const result = instance.releaseAll(route);
-                const finish = (p) => finishPrepared(p, followOpening);
-                return result && typeof result.then === 'function'
-                    ? result.then(finish)
-                    : finish(result);
-            },
-            onExact: () => audio.play('ready'),
-            onChange: (ast) => {
-                if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
-                ftue?.onExpression(ast);
-                lastHud = -Infinity;
-            },
-        });
+                  inventory: () => economy.sides[localSide].inventory,
+                  selectedRoute: () => aimRoute ?? selectedRoute,
+                  routeName: (route) => routeNames[route],
+                  onAim(route) {
+                      aimRoute = route;
+                      editor?.refresh();
+                  },
+                  targetGoal: () => economy.sides[localSide].targets.summon,
+                  held: () => economy.sides[localSide].held,
+                  heldCount: (slot) => economy.heldCount(localSide, slot),
+                  accuracy: () => economy.sides[localSide].accuracy,
+                  eliteReady: () => economy.sides[localSide].eliteReady,
+                  boostUntil: () => economy.sides[localSide].boostUntil,
+                  matchTime: () => economy.time,
+                  active,
+                  unitMatchup: (type) => {
+                      const enemy = enemyLead();
+                      if (!enemy) return '';
+                      if (type === 'spear' && enemy === 'charger') return '돌격 저지';
+                      if (type === 'shield' && enemy === 'archer') return '화살 방어';
+                      if (Battle.roles?.[type]?.strongAgainst?.includes(enemy))
+                          return Battle.types[enemy].name + '에 유리';
+                      if (Battle.roles?.[enemy]?.strongAgainst?.includes(type))
+                          return Battle.types[enemy].name + ' 주의';
+                      return '';
+                  },
+                  preview: (ast, res, route) =>
+                      economy.preview(localSide, 'summon', ast, res, route),
+                  produce: (ast, res, route) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const followOpening =
+                          economy.sides[localSide].stats.firstProduction === null &&
+                          !routePreselected;
+                      const finish = (p) => {
+                          if (p?.ok && match === instance) {
+                              selectedRoute = 'bridge';
+                              routePreselected = false;
+                              audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
+                              if (followOpening) world.followFirstDeployment();
+                              else world.followDeployment(p.route);
+                              showLaunchReceipt(p);
+                              closeHint();
+                              ftue?.onLaunch(p);
+                          }
+                          return p;
+                      };
+                      const p = instance.produce(ast, res, route);
+                      return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
+                  },
+                  hold: (ast, res) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const finish = (p) => {
+                          if (p?.ok && match === instance) {
+                              audio.play('merge');
+                              closeHint();
+                              lastHud = -Infinity;
+                          }
+                          return p;
+                      };
+                      const p = instance.hold(ast, res);
+                      return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
+                  },
+                  release: (slot, route) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const followOpening =
+                          economy.sides[localSide].stats.firstProduction === null &&
+                          !routePreselected;
+                      const result = instance.release(slot, route);
+                      const finish = (p) => finishPrepared(p, followOpening);
+                      return result && typeof result.then === 'function'
+                          ? result.then(finish)
+                          : finish(result);
+                  },
+                  releaseAll: (route) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const followOpening =
+                          economy.sides[localSide].stats.firstProduction === null &&
+                          !routePreselected;
+                      const result = instance.releaseAll(route);
+                      const finish = (p) => finishPrepared(p, followOpening);
+                      return result && typeof result.then === 'function'
+                          ? result.then(finish)
+                          : finish(result);
+                  },
+                  onExact: () => audio.play('ready'),
+                  onChange: (ast) => {
+                      if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
+                      ftue?.onExpression(ast);
+                      lastHud = -Infinity;
+                  },
+              });
         $('#mines').innerHTML = Object.entries(mines)
             .map(
                 ([k, n]) =>

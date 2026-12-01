@@ -11,7 +11,11 @@ globalThis.NumoriKids = (() => {
         { ops: ['mul'], routes: ['bridge', 'upper'], name: '곱하기' },
         { ops: ['div'], routes: ['bridge', 'upper'], name: '나누기' },
         { ops: ['mul', 'div'], routes: ['bridge', 'upper', 'supply'], name: '곱하기·나누기' },
-        { ops: ['add', 'sub', 'mul', 'div'], routes: ['bridge', 'upper', 'supply'], name: '모든 연산' },
+        {
+            ops: ['add', 'sub', 'mul', 'div'],
+            routes: ['bridge', 'upper', 'supply'],
+            name: '모든 연산',
+        },
     ]);
     const symbol = { add: '+', sub: '−', mul: '×', div: '÷' };
     function normalizeXp(value) {

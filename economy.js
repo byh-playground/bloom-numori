@@ -336,9 +336,10 @@
                 ),
             );
             this.sides = this.bases.map((_, side) => ({
-                inventory: side === 0 && this.kidsMode
-                    ? { ...this.config.initial, add: 8, sub: 8, mul: 8, div: 8, '=': 8 }
-                    : { ...this.config.initial },
+                inventory:
+                    side === 0 && this.kidsMode
+                        ? { ...this.config.initial, add: 8, sub: 8, mul: 8, div: 8, '=': 8 }
+                        : { ...this.config.initial },
                 workers: [],
                 targets: {},
                 summonWitness: null,
@@ -868,8 +869,10 @@
                 if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
                     return 'bridge';
                 return allowed.reduce(
-                    (best, route) => this.sides[side].stats.byRoute[route] <
-                        this.sides[side].stats.byRoute[best] ? route : best,
+                    (best, route) =>
+                        this.sides[side].stats.byRoute[route] < this.sides[side].stats.byRoute[best]
+                            ? route
+                            : best,
                     'bridge',
                 );
             }
