@@ -1,11 +1,11 @@
-name: Comprehensive QA temporary
+name: Comprehensive QA follow-up
 on:
   pull_request:
     branches: [main]
 permissions:
   contents: read
 jobs:
-  engine:
+  fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -13,19 +13,24 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - name: Discover existing QA
-        run: git ls-files qa/
-      - name: Curriculum and progression
-        run: node qa/learning-curriculum.mjs
-      - name: Existing unit regression
-        run: node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
+      - name: Verify stale fixture diagnosis without changing product
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ('qa/perks.test.cjs', 'qa/tactical-hold.test.cjs'):
+              path = Path(name)
+              source = path.read_text()
+              assert '        winner: -1,\n        totals:' in source
+              path.write_text(source.replace('        winner: -1,\n        totals:', '        layout: { routes: Battle.routes },\n        winner: -1,\n        totals:', 1))
+          PY
+          node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
-        suite: [kids-mode, adult-mode, tactical-ux, partial-bank-ux, perks-ui, dense-army-render]
+        suite: [ftue, help-ux, ui-polish, title-showcase]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -38,12 +43,62 @@ jobs:
         run: |
           python -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-server.log 2>&1 &
           timeout 180s node qa/${{ matrix.suite }}-playwright.mjs http://127.0.0.1:8765/
-  deployment:
+  live:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Public Pages build check
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Deployed mobile smoke and visual captures
         run: |
-          curl --fail --show-error --silent --max-time 20 -L https://byh-playground.github.io/bloom-numori/version.js
-          curl --fail --show-error --silent --max-time 20 -L https://byh-playground.github.io/bloom-numori/ | grep -E 'data-act="campaign"|script src="adult.js"|script src="learning-progress.js"'
-          curl --fail --show-error --silent --max-time 20 -L https://byh-playground.github.io/bloom-numori/adult.js | grep -F '10 * a + b'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+          const base = 'https://byh-playground.github.io/bloom-numori/?debug=1&seed=193';
+          for(const viewport of [{width:320,height:700},{width:780,height:360}]){
+            const context = await browser.newContext({viewport,isMobile:true,hasTouch:true,serviceWorkers:'block'});
+            const page = await context.newPage();
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            for(const stage of [1,8,10,11,17,20]){
+              await page.goto(base,{waitUntil:'domcontentloaded',timeout:30000});
+              assert.equal(await page.evaluate(()=>globalThis.NumoriVersion),'0.25.4');
+              await page.evaluate(()=>localStorage.setItem('numori.campaign.progress.v3',JSON.stringify({xp:3000,cleared:[]})));
+              await page.locator('[data-act="campaign"]').click();
+              await page.locator('#modal [data-stage="'+stage+'"]').click();
+              await page.waitForFunction(()=>globalThis.Numori?.battle&&globalThis.Numori.learning?.stage>0);
+              if(stage===8){
+                await page.locator('.numori-editor').waitFor();
+                for(let i=0;i<16;i++){
+                  const suggested=page.locator('#editor .is-ftue-suggested');
+                  if(await suggested.getAttribute('data-action')==='produce')break;
+                  await suggested.click();
+                }
+                await page.locator('.ne-produce').click();
+              }else{
+                await page.locator('.kids-editor').waitFor();
+                const solution=await page.evaluate(()=>globalThis.Numori.economy.sides[0].summonWitness.args.map(x=>x.key));
+                for(const digit of solution)await page.locator('.ki-numbers [data-number="'+digit+'"]').click();
+                assert.equal(await page.locator('.kids-editor').getAttribute('data-answer-state'),'correct');
+                const eq=await page.locator('.ki-equation').evaluate(n=>({width:n.clientWidth,scroll:n.scrollWidth}));
+                assert.ok(eq.scroll<=eq.width+2,JSON.stringify(eq));
+                if((stage===10||stage===20)&&viewport.width===320){
+                  const screenshot=await page.screenshot({type:'jpeg',quality:55});
+                  console.log('LIVE_SCREEN_'+stage+' '+screenshot.toString('base64'));
+                }
+                await page.locator('.ki-produce').click();
+              }
+              await page.waitForFunction(()=>globalThis.Numori.economy.sides[0].stats.produced===24);
+              console.log('LIVE_PASS',viewport.width,stage,await page.evaluate(()=>globalThis.Numori.world.renderStats.backend));
+            }
+            assert.deepEqual(errors,[]);
+            await context.close();
+          }
+          await browser.close();
+          JS
