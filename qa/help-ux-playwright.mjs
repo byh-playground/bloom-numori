@@ -17,7 +17,12 @@ const viewports = [
     { name: 'desktop', viewport: { width: 1440, height: 900 } },
     { name: 'mobile-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     { name: 'mobile-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
-    { name: 'landscape-780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
+    {
+        name: 'landscape-780',
+        viewport: { width: 780, height: 360 },
+        isMobile: true,
+        hasTouch: true,
+    },
 ];
 
 async function check(view) {
@@ -42,7 +47,10 @@ async function check(view) {
     assert.match(core, /5 \+ 5 = 10/);
     assert.match(core, /출격/);
     assert.match(core, /왼쪽/);
-    assert.ok(core.length < 175, view.name + ': main help requires too much reading: ' + core.length);
+    assert.ok(
+        core.length < 175,
+        view.name + ': main help requires too much reading: ' + core.length,
+    );
     assert.doesNotMatch(core, /0\.2초|초마다|30초|블록을 임시 예약|입력 2개|오버클럭/);
     assert.equal(await page.locator('.help-more').getAttribute('open'), null);
 
@@ -64,8 +72,10 @@ async function check(view) {
     const messages = [];
     for (let i = 0; i < 5; i++) {
         const line = (await page.locator('#guideText').textContent()).trim();
-        assert.ok(line.length > 4 && line.length < 92,
-            view.name + ': tutorial step ' + (i + 1) + ' is too long');
+        assert.ok(
+            line.length > 4 && line.length < 92,
+            view.name + ': tutorial step ' + (i + 1) + ' is too long',
+        );
         messages.push(line);
         if (i === 0) await page.screenshot({ path: shots + '/' + view.name + '-guide.png' });
         await page.locator('#guide [data-act="guideNext"]').click();
@@ -86,10 +96,16 @@ async function check(view) {
     await page.locator('#modal [data-act="close"]').click();
 
     assert.deepEqual(pageErrors, [], view.name + ': page errors');
-    console.log('HELP_UX_PASS ' + JSON.stringify({
-        view: view.name, coreChars: core.length, practiceSteps: messages.length,
-        unitRows: 5, advancedClosed: true,
-    }));
+    console.log(
+        'HELP_UX_PASS ' +
+            JSON.stringify({
+                view: view.name,
+                coreChars: core.length,
+                practiceSteps: messages.length,
+                unitRows: 5,
+                advancedClosed: true,
+            }),
+    );
     await context.close();
 }
 
