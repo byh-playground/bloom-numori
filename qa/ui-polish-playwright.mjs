@@ -83,6 +83,19 @@ async function review(view) {
     assert.match(await status(page), /✓.*정답.*출격 가능/);
     assert.equal((await page.locator('.ne-dispatch-count').textContent()).trim(), '24마리');
     assert.equal(await page.evaluate(() => globalThis.__readyAudio), 1);
+    const activeBackground = await page.locator('.ne-produce').evaluate(
+        (node) => globalThis.getComputedStyle(node).backgroundColor,
+    );
+    const channels = activeBackground.match(/[0-9.]+/g)?.slice(0, 3).map(Number) ?? [];
+    assert.equal(channels.length, 3, view.name + ': expected RGB active launch color');
+    assert.ok(Math.max(...channels) < 175,
+        view.name + ': ready text must not sit on a pale transitioning button: ' + activeBackground);
+    assert.equal(
+        await page.locator('.ne-route-hint').isVisible(),
+        !view.isMobile,
+        view.name + ': context-only route hint should not crowd the mobile CTA',
+    );
+
     const normalAnimation = await page
         .locator('.ne-dispatch-count')
         .evaluate((node) => globalThis.getComputedStyle(node).animationName);
