@@ -61,6 +61,7 @@ globalThis.NumoriMatch = (() => {
         }
         add(battle.tick);
         add(battle.winner);
+        add(battle.criticalRollSerial);
         for (const side of [0, 1]) {
             for (const structure of [battle.bases[side], ...Object.values(battle.towers[side])]) {
                 add(Math.round(structure.hp * 100));
