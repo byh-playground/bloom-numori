@@ -288,6 +288,47 @@ globalThis.NumoriAdult = (() => {
         matmul: '왼쪽 행과 오른쪽 열을 내적해요.',
     };
     const rule = (op) => rules[op] ?? '';
+    function example(q) {
+        if (!q) return '';
+        const { a, b, op, fixed, target } = q;
+        const [c, d, e, , g] = fixed;
+        switch (op) {
+            case 'pow':
+                return a + '의 ' + b + '제곱 = ' + target.text;
+            case 'root':
+                return a + ' × √' + b + ' = ' + target.text;
+            case 'log':
+                return a + '의 ' + target.text + '제곱 = ' + b;
+            case 'sin':
+            case 'cos':
+            case 'tan':
+                return (
+                    '15° × ' +
+                    b +
+                    ' = ' +
+                    b * 15 +
+                    '°, ' +
+                    op +
+                    ' ' +
+                    b * 15 +
+                    '° = ' +
+                    trig(op, 1, b).text
+                );
+            case 'norm':
+                return '√(' + a + '² + ' + b + '²) = ' + target.text;
+            case 'dot':
+            case 'matvec':
+                return c + ' × ' + a + ' + ' + d + ' × ' + b + ' = ' + (c * a + d * b);
+            case 'angleDot':
+                return a + ' × ' + b + ' × cos ' + c * 15 + '° = ' + target.text;
+            case 'outer':
+                return a + ' × ' + d + ' = ' + a * d + ' (첫 번째 칸)';
+            case 'matmul':
+                return a + ' × ' + e + ' + ' + c + ' × ' + g + ' = ' + (a * e + c * g);
+            default:
+                return a + ' ' + symbols[op] + ' ' + b + ' = ' + target.text;
+        }
+    }
     const use = (level, op) => uses[op] || (level === stages.length ? '배운 연산을 복습해요.' : '');
     const format = (q, ast) => {
         const [a, b] = ast.args.map((arg) => arg.key);
@@ -312,6 +353,7 @@ globalThis.NumoriAdult = (() => {
         expression,
         use,
         rule,
+        example,
         format,
     });
 })();
