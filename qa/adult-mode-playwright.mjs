@@ -17,8 +17,94 @@ const screens = [
     { name: 'landscape780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
 ];
 
+async function campaignTransition(screen) {
+    const { name, ...options } = screen;
+    const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() =>
+        localStorage.setItem(
+            'numori.campaign.progress.v3',
+            JSON.stringify({ xp: 1049, cleared: [] }),
+        ),
+    );
+    await page.locator('#titleScreen [data-act="campaign"]').click();
+    assert.equal(await page.locator('#modal .learning-stage').count(), 21);
+    assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 7);
+    assert.equal(await page.locator('#modal [data-stage="8"]').isDisabled(), true);
+    await page.locator('#modal [data-stage="7"]').click();
+    await page.locator('#gameScreen .kids-editor').waitFor();
+    await page.evaluate(() => {
+        const battle = globalThis.Numori.battle;
+        battle.damage(battle.towers[1].bridge, battle.bases[0], 1e6, 0);
+        battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
+    });
+    await page.locator('.learning-result').waitFor();
+    assert.match(await page.locator('.learning-result').textContent(), /Lv.8/);
+    await page.locator('#modal [data-act="nextStage"]').click();
+    await page.locator('#gameScreen.free-campaign .numori-editor').waitFor();
+    assert.ok(await page.locator('#campaignHud').isVisible());
+    assert.equal(await page.locator('.ne-basic-operators [data-op]').count(), 4);
+    assert.equal(await page.locator('.kids-editor').count(), 0);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.stage), 8);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1199);
+    assert.equal(await page.evaluate(() => globalThis.Numori.battle.layout.activeRoutes.length), 3);
+    await page.screenshot({ path: capture + '/' + name + '-stage8-start.png' });
+    for (let i = 0; i < 10; i++) {
+        const suggested = page.locator('#editor .is-ftue-suggested');
+        assert.equal(await suggested.count(), 1, 'guided step ' + i);
+        if ((await suggested.getAttribute('data-action')) === 'produce') break;
+        await suggested.click();
+    }
+    assert.equal(await page.locator('#gameScreen').getAttribute('data-ftue'), 'launch');
+    await page.locator('.ne-produce').click();
+    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1199);
+    await page.evaluate(() => {
+        const battle = globalThis.Numori.battle;
+        battle.spawn(1, 'archer', 1);
+        battle.damage(
+            battle.units.find((unit) => unit.side === 1 && unit.hp > 0),
+            battle.bases[0],
+            1e6,
+            0,
+        );
+    });
+    await page.waitForFunction(
+        () => globalThis.document.querySelector('#campaignHud')?.dataset.level === '9',
+    );
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.stage), 8);
+    await page.evaluate(() => {
+        const battle = globalThis.Numori.battle;
+        battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
+    });
+    await page.locator('.learning-result').waitFor();
+    await page.locator('#modal [data-act="nextStage"]').click();
+    await page.locator('#gameScreen.adult-mode .adult-editor').waitFor();
+    assert.equal(await page.locator('.adult-editor').getAttribute('data-stage'), '9');
+    assert.equal(await page.locator('.adult-editor').getAttribute('data-op'), 'pow');
+    assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1300);
+    assert.equal(await page.locator('#campaignHud').isVisible(), false);
+    await page.locator('[data-act="menu"]').click();
+    await page.locator('#modal [data-act="stages"]').click();
+    assert.match(await page.locator('#modal [data-stage="7"]').textContent(), /클리어/);
+    assert.match(await page.locator('#modal [data-stage="8"]').textContent(), /클리어/);
+    assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 9);
+    await page.locator('#modal [data-stage="1"]').click();
+    await page.locator('#gameScreen.kids-mode .kids-editor').waitFor();
+    assert.equal(await page.locator('.kids-editor').getAttribute('data-stage'), '1');
+    assert.equal(await page.locator('.ki-lv').textContent(), 'Lv.9');
+    assert.equal(await page.evaluate(() => globalThis.Numori.battle.layout.activeRoutes.length), 1);
+    assert.deepEqual(errors, []);
+    console.log('CAMPAIGN_TRANSITION_PASS', name);
+    await context.close();
+}
 try {
-    for (let level = 1; level <= 17; level++) {
+    await campaignTransition(screens[0]);
+    await campaignTransition(screens[3]);
+    for (let level = 9; level <= 21; level++) {
         const screen = screens[(level - 1) % screens.length];
         const { name, ...options } = screen;
         const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
@@ -30,12 +116,12 @@ try {
         await page.evaluate(
             (value) =>
                 localStorage.setItem(
-                    'numori.adult.progress.v2',
+                    'numori.campaign.progress.v3',
                     JSON.stringify({ xp: value, cleared: [] }),
                 ),
             xp,
         );
-        await page.locator('#titleScreen [data-act="adult"]').click();
+        await page.locator('#titleScreen [data-act="campaign"]').click();
         await page.locator('#modal [data-stage="' + level + '"]').waitFor();
         assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level);
         await page.locator('#modal [data-stage="' + level + '"]').click();
@@ -57,11 +143,11 @@ try {
         });
         assert.equal(state.level, level);
         assert.equal(state.xp, xp);
-        const lanes = level < 3 ? 1 : level < 6 ? 2 : 3;
+        const lanes = 3;
         assert.equal(state.lanes, lanes);
         assert.deepEqual(state.towers, [lanes, lanes]);
         assert.equal(state.station, lanes === 3);
-        if (level === 4) assert.notEqual(state.b, '1');
+        if (level === 9) assert.equal(await editor.getAttribute('data-op'), 'pow');
         assert.equal(await editor.locator('[data-slot]').count(), 2);
         assert.ok(await page.locator('.ki-stage-toast').isVisible());
         assert.equal(
@@ -83,71 +169,19 @@ try {
         const bounds = await editor.boundingBox();
         const desk = await page.locator('.desk').boundingBox();
         assert.ok(bounds && desk && bounds.x + bounds.width <= desk.x + desk.width + 1);
-        if ([1, 8, 11, 14, 15, 16].includes(level)) {
+        if ([9, 12, 15, 18, 19, 20].includes(level)) {
             await page.screenshot({ path: capture + '/' + name + '-lv' + level + '.png' });
         }
         await editor.locator('.ki-produce').click();
         await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
         const result = await page.evaluate(() => ({
-            saved: JSON.parse(localStorage.getItem('numori.adult.progress.v2')).xp,
+            saved: JSON.parse(localStorage.getItem('numori.campaign.progress.v3')).xp,
             xp: globalThis.Numori.learning.profile.xp,
             produced: globalThis.Numori.economy.sides[0].stats.produced,
         }));
         assert.equal(result.saved, xp);
         assert.equal(result.xp, xp);
         assert.equal(result.produced, 24);
-        if (level === 1) {
-            const earned = await page.evaluate(() => {
-                const game = globalThis.Numori;
-                const battle = game.battle;
-                battle.spawn(1, 'archer', 101);
-                for (const unit of battle.units.filter((u) => u.side === 1 && u.hp > 0))
-                    battle.damage(unit, battle.bases[0], 1e6, 0);
-                battle.damage(battle.towers[1].bridge, battle.bases[0], 1e6, 0);
-                return game.learning.earned.total;
-            });
-            assert.ok(earned >= 151);
-            await page.waitForFunction(
-                () => globalThis.document.querySelector('.ki-lv')?.textContent === 'Lv.2',
-            );
-            assert.equal(await editor.getAttribute('data-stage'), '1');
-            assert.equal(
-                await page.locator('#gameScreen').getAttribute('data-kids-route-count'),
-                '1',
-            );
-            await page.evaluate(() => {
-                const battle = globalThis.Numori.battle;
-                battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
-            });
-            await page.locator('.learning-result').waitFor();
-            assert.equal(await page.getByText('확보한 거인', { exact: true }).count(), 0);
-            assert.match(await page.locator('.learning-result').textContent(), /\+100 XP/);
-            const profile = await page.evaluate(() =>
-                JSON.parse(localStorage.getItem('numori.adult.progress.v2')),
-            );
-            assert.ok(profile.xp >= earned + 100);
-            assert.deepEqual(profile.cleared, [1]);
-            await page.locator('#modal [data-act="nextStage"]').click();
-            await page.waitForFunction(
-                () =>
-                    globalThis.Numori.learning?.stage === 2 &&
-                    globalThis.document.querySelector('.adult-editor')?.dataset.stage === '2',
-            );
-            await page.locator('[data-act="menu"]').click();
-            await page.locator('#modal [data-act="stages"]').click();
-            assert.match(await page.locator('#modal [data-stage="1"]').textContent(), /클리어/);
-            assert.ok(await page.locator('#modal [data-stage="1"]').isEnabled());
-            await page.locator('#modal [data-stage="1"]').click();
-            await page.waitForFunction(
-                () =>
-                    globalThis.Numori.learning?.stage === 1 &&
-                    globalThis.document.querySelector('.adult-editor')?.dataset.stage === '1',
-            );
-            assert.ok(
-                await page.locator('.ki-numbers .is-suggested').count(),
-                'replayed stage starts with a guided question',
-            );
-        }
         assert.deepEqual(errors, []);
         console.log('ADULT_PASS', level, name, state.target);
         await context.close();

@@ -312,9 +312,20 @@
                 mineralWeights: allowedWeights(config.mineralWeights, CONFIG.mineralWeights),
                 gasWeights: allowedWeights(config.gasWeights, CONFIG.gasWeights),
             });
-            this.adultMode = kidsMode === 'adult';
-            this.curriculum = this.adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids;
-            this.kidsMode = !!kidsMode && !!this.curriculum;
+            this.learningMode = !!kidsMode;
+            this.curriculum = kidsMode === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids;
+            const lesson = this.learningMode ? this.curriculum.stage(learningStage) : null;
+            if (
+                this.learningMode &&
+                (!Number.isInteger(learningStage) ||
+                    !lesson ||
+                    globalThis.NumoriLearningProgress.stage(learningStage)?.mode !==
+                        (kidsMode === 'adult' ? 'adult' : 'kids'))
+            )
+                throw new RangeError('유효하지 않은 학습 스테이지');
+            this.freeCampaign = !!lesson?.free;
+            this.kidsMode = this.learningMode && !this.freeCampaign;
+            this.adultMode = kidsMode === 'adult' && !this.freeCampaign;
             this.nextId = 1;
             this.battle = battle;
             this.rng = seeded(seed);
@@ -326,7 +337,7 @@
                     ? NumoriPerks.unique(perks).slice(0, NumoriPerks.maxEquipped)
                     : [];
             this.routeHistory = [[], []];
-            this.ai = this.kidsMode ? this.config.ai.easy : this.config.ai[this.difficulty];
+            this.ai = this.learningMode ? this.config.ai.easy : this.config.ai[this.difficulty];
             this.time = 0;
             this.bases = battle.bases;
             this.mines = this.bases.map((base, side) => {
@@ -360,13 +371,7 @@
                 lastHeldAt: -Infinity,
                 stats: stats(),
             }));
-            if (this.kidsMode) {
-                if (
-                    !Number.isInteger(learningStage) ||
-                    learningStage < 1 ||
-                    learningStage > this.curriculum.stages.length
-                )
-                    throw new RangeError('유효하지 않은 학습 스테이지');
+            if (this.learningMode) {
                 this.sides[0].kidStage = learningStage;
                 this.sides[0].kidOp = null;
                 this.#learningAiRandom = seeded((seed >>> 0) ^ 0x85ebca6b);
@@ -385,7 +390,7 @@
             return this.#aiView;
         }
         get learningTempo() {
-            if (!this.kidsMode) return null;
+            if (!this.learningMode) return null;
             const stage = this.sides[0].kidStage;
             const baseline = LEARNING_AI.basePerMinute + (stage - 1) * LEARNING_AI.stageStep;
             const cutoff = this.time - LEARNING_AI.windowSeconds;
@@ -788,7 +793,7 @@
             recordAccuracy(s, p.matched, this.time);
             if (p.matched) {
                 stats.hits++;
-                if (this.kidsMode && side === 0) this.#learningLaunchTimes.push(this.time);
+                if (this.learningMode && side === 0) this.#learningLaunchTimes.push(this.time);
                 this.refreshTarget(side, reserved);
             }
             stats.maxValue = Math.max(stats.maxValue, p.value);
@@ -828,6 +833,7 @@
             recordAccuracy(s, p.matched, this.time);
             if (p.matched) {
                 s.stats.hits++;
+                if (this.learningMode && side === 0) this.#learningLaunchTimes.push(this.time);
                 this.refreshTarget(side, reserved);
             }
             return {
@@ -939,7 +945,7 @@
             }
         }
         chooseRoute(side) {
-            if (this.kidsMode) {
+            if (this.learningMode) {
                 const allowed = this.battle.layout.activeRoutes;
                 if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
                     return 'bridge';
@@ -1082,7 +1088,7 @@
                 return;
             }
             this.#lastAILaunch = this.time;
-            if (this.kidsMode) {
+            if (this.learningMode) {
                 this.#learningAiCredit = Math.max(
                     0,
                     this.#learningAiCredit - this.#learningAiThreshold,
@@ -1108,7 +1114,7 @@
                 return;
             }
             if (
-                !this.kidsMode &&
+                !this.learningMode &&
                 this.#aiView.phase === 'launched' &&
                 this.time < this.#aiView.until
             )
@@ -1125,7 +1131,7 @@
             const lead = (army - this.battle.count(0)) / Math.max(1, usualBatch * 2);
             const tempo = underSiege ? 0.55 : Math.min(1.35, Math.max(0.7, 1 + 0.2 * lead));
             if (
-                this.kidsMode
+                this.learningMode
                     ? this.#learningAiCredit < this.#learningAiThreshold
                     : this.time - this.#lastAILaunch < this.ai.recovery * tempo
             ) {
@@ -1157,10 +1163,10 @@
             const opening = cpu.stats.firstProduction === null;
             const cardSeconds = opening
                 ? 0.16
-                : this.kidsMode
+                : this.learningMode
                   ? LEARNING_AI.cardSeconds
                   : this.ai.cardSeconds;
-            const hold = opening ? 0.22 : this.kidsMode ? LEARNING_AI.holdSeconds : 0.62;
+            const hold = opening ? 0.22 : this.learningMode ? LEARNING_AI.holdSeconds : 0.62;
             const ready = this.time + (tokens.length - 1) * cardSeconds + hold;
             const draft = {
                 ast: choice.ast,
@@ -1179,7 +1185,7 @@
         tick(dt) {
             if (!(dt > 0) || !Number.isFinite(dt) || this.battle.winner !== -1) return;
             this.time += dt;
-            if (this.kidsMode) this.#updateLearningTempo(dt);
+            if (this.learningMode) this.#updateLearningTempo(dt);
             for (const side of this.sides)
                 for (const worker of side.workers) this.updateWorker(worker, dt);
             if (this.computerOpponent) this.#playAITurn();

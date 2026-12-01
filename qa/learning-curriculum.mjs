@@ -44,7 +44,9 @@ for (const [mode, C] of [
     ['kids', K],
     ['adult', A],
 ]) {
-    for (let stage = 1; stage <= C.stages.length; stage++) {
+    for (const stage of P.stages
+        .filter((lesson) => lesson.mode === mode && !lesson.free)
+        .map((lesson) => lesson.number)) {
         for (let i = 0; i < 50; i++) {
             const q = C.chooseGoal(
                 stock,
@@ -173,32 +175,36 @@ for (const [mode, C] of [
             assert.equal(match.learning.earned.total, 161);
             assert.equal(match.learning.profile.xp, xp + 161);
             assert.ok(match.learning.profile.cleared.includes(stage));
-            assert.equal(match.learning.progress.level, Math.min(stage + 1, C.stages.length));
+            assert.equal(match.learning.progress.level, Math.min(stage + 1, P.stages.length));
             assert.equal(side.kidStage, stage, 'a running match never changes stages');
             assert.equal(battle.layout.activeRoutes.join('/'), activeRoutes.join('/'));
             match.close();
             matches++;
         }
     }
-    assert.equal(P.progress(mode, P.migrate(mode, C.legacyXpThresholds[2]).xp).level, 3);
-    assert.equal(P.migrate(mode, C.legacyXpThresholds[2]).cleared.length, 0);
     assert.throws(
         () => Match.create({ kidsMode: mode === 'adult' ? 'adult' : true, learningStage: 2 }),
         /해금/,
     );
-    const loss = Match.create({ kidsMode: mode === 'adult' ? 'adult' : true });
+    const first = mode === 'adult' ? A.firstStage : 1;
+    const xp = (first - 1) * P.XP_PER_LEVEL;
+    const loss = Match.create({
+        kidsMode: mode === 'adult' ? 'adult' : true,
+        learningStage: first,
+        learningProfile: { xp },
+    });
     loss.open();
     loss.battle.spawn(1, 'archer', 1);
     loss.battle.damage(loss.battle.units[0], loss.battle.bases[0], 1e6, 0);
     loss.battle.damage(loss.battle.bases[0], loss.battle.bases[1], 1e6, 0);
     assert.equal(loss.battle.winner, 1);
-    assert.equal(loss.learning.profile.xp, 1);
+    assert.equal(loss.learning.profile.xp, xp + 1);
     assert.equal(loss.learning.profile.cleared.length, 0);
     loss.close();
 }
 assert.equal(K.chooseGoal({ 1: 2, 7: 1, div: 1 }, 5), null);
-assert.equal(A.chooseGoal({ 1: 3 }, 4), null);
-assert.equal(A.chooseGoal({ 7: 2 }, 8, null), null);
+assert.equal(A.chooseGoal({ 1: 3 }, 8), null);
+assert.equal(A.chooseGoal({ 7: 2 }, 12, null), null);
 assert.equal(A.calculate({ op: 'matmul', fixed: [2, 1, 1, 2, 3, 1] }, 3, 2).text, '[9, 8] [7, 4]');
 assert.equal(A.calculate({ op: 'norm', fixed: [] }, 3, 4).text, '5');
 assert.equal(A.calculate({ op: 'tan', fixed: [] }, 3, 2).text, '√3');
@@ -245,6 +251,89 @@ assert.ok(
     'stage one must be near a five-second baseline',
 );
 assert.ok(active.firstMinute > passive.firstMinute, 'AI adapts to higher player pace');
+
+assert.equal(P.stages.length, 21);
+assert.equal(P.stage(8).free, true);
+assert.equal(P.stage(9).ops[0], 'pow');
+assert.equal(P.stage(20).ops[0], 'matmul');
+assert.equal(P.stage(21).ops.length, 12);
+assert.equal(P.canPlay({ xp: 1049 }, 8), false);
+assert.equal(P.canPlay({ xp: 1050 }, 8), true);
+assert.equal(P.canPlay({ xp: 1199 }, 9), false);
+assert.equal(P.canPlay({ xp: 1200 }, 9), true);
+const migrated = P.migrate({ xp: 900, cleared: [1, 7] }, { xp: 600, cleared: [1, 5] });
+assert.equal(P.progress(migrated.xp).level, 11);
+assert.equal(migrated.cleared.join('/'), '1/7/9');
+assert.equal(P.migrate({ xp: 0 }, { xp: 0 }).xp, 0);
+assert.equal(P.progress(P.migrate({ xp: 0 }, { xp: 600 }).xp).level, 9);
+const memory = new Map([['numori.kids.progress.v2', JSON.stringify({ xp: 900, cleared: [7] })]]);
+const store = {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+};
+assert.equal(P.load(store).xp, 900);
+assert.equal(P.load(store).xp, 900, 'migration must run once');
+const free = Match.create({
+    seed: 193,
+    kidsMode: 'adult',
+    learningStage: 8,
+    learningProfile: { xp: 1199, cleared: [7] },
+});
+const ordinary = Match.create({ seed: 193, difficulty: 'easy' });
+free.open();
+ordinary.open();
+const f = free.economy.sides[0];
+const n = ordinary.economy.sides[0];
+assert.equal(free.economy.freeCampaign, true);
+assert.equal(free.economy.adultMode, false);
+assert.equal(free.economy.kidsMode, false);
+assert.equal(JSON.stringify(f.inventory), JSON.stringify(n.inventory));
+assert.equal(f.targets.summon, n.targets.summon);
+assert.equal(JSON.stringify(f.summonWitness), JSON.stringify(n.summonWitness));
+assert.equal(free.battle.layout.activeRoutes.length, 3);
+assert.ok(free.battle.station);
+const witness = f.summonWitness;
+const expected = ordinary.economy.preview(0, 'summon', witness, {}, 'upper');
+assert.equal(
+    JSON.stringify(free.economy.preview(0, 'summon', witness, {}, 'upper')),
+    JSON.stringify(expected),
+);
+assert.equal(free.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
+const prepared = free.hold(witness);
+assert.ok(prepared.ok && prepared.matched);
+assert.equal(f.held.length, 1);
+assert.equal(free.learning.profile.xp, 1199);
+assert.equal(free.economy.learningTempo.playerPerMinute, 1);
+assert.ok(free.release(0, 'supply').ok);
+assert.equal(
+    free.economy.learningTempo.playerPerMinute,
+    1,
+    'release must not count a prepared equation twice',
+);
+free.battle.spawn(1, 'archer', 1);
+free.battle.damage(
+    free.battle.units.find((u) => u.side === 1),
+    free.battle.bases[0],
+    1e6,
+    0,
+);
+assert.equal(free.learning.progress.level, 9);
+assert.equal(f.kidStage, 8);
+free.battle.damage(free.battle.bases[1], free.battle.bases[0], 1e6, 0);
+const nextProfile = free.learning.profile;
+assert.ok(nextProfile.cleared.includes(8) && nextProfile.cleared.includes(7));
+const next = Match.create({
+    seed: 193,
+    kidsMode: 'adult',
+    learningStage: 9,
+    learningProfile: nextProfile,
+});
+next.open();
+assert.equal(next.economy.sides[0].kidOp, 'pow');
+assert.equal(next.learning.profile.xp, nextProfile.xp);
+next.close();
+free.close();
+ordinary.close();
 
 const normal = Match.create({ seed: 193 });
 normal.open();

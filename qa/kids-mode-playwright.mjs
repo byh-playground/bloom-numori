@@ -40,10 +40,13 @@ async function run(level, screen, number) {
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
     await page.evaluate(
         (xp) =>
-            localStorage.setItem('numori.kids.progress.v2', JSON.stringify({ xp, cleared: [] })),
+            localStorage.setItem(
+                'numori.campaign.progress.v3',
+                JSON.stringify({ xp, cleared: [] }),
+            ),
         level.xp,
     );
-    await page.locator('#titleScreen [data-act="kids"]').click();
+    await page.locator('#titleScreen [data-act="campaign"]').click();
     await page.locator('#modal [data-stage="' + level.level + '"]').waitFor();
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level.level);
     await page.locator('#modal [data-stage="' + level.level + '"]').click();
@@ -162,7 +165,7 @@ async function run(level, screen, number) {
             level: s.kidStage,
             target: s.targets.summon,
             op: s.kidOp,
-            saved: JSON.parse(localStorage.getItem('numori.kids.progress.v2')).xp,
+            saved: JSON.parse(localStorage.getItem('numori.campaign.progress.v3')).xp,
         };
     });
     assert.equal(result.xp, level.xp, 'exact solve grants no combat XP');
@@ -225,11 +228,11 @@ async function checkTerrain() {
         });
         await page.evaluate(() =>
             localStorage.setItem(
-                'numori.kids.progress.v2',
+                'numori.campaign.progress.v3',
                 JSON.stringify({ xp: 900, cleared: [] }),
             ),
         );
-        await page.locator('#titleScreen [data-act="kids"]').click();
+        await page.locator('#titleScreen [data-act="campaign"]').click();
         await page.locator('#modal [data-stage="' + stage + '"]').click();
         await page.locator('#gameScreen.kids-mode .kids-editor').waitFor();
         await page.locator('.nr-camera [data-camera="overview"]').click();
@@ -288,8 +291,8 @@ try {
             validDivision: K.chooseGoal({ 2: 1, 4: 1, div: 1 }, 5)?.target === 2,
             allStages: K.stages.length === 7,
             divisionByOne: K.chooseGoal({ 1: 2, 7: 1, div: 1 }, 5) === null,
-            levelStart: globalThis.NumoriLearningProgress.progress('kids', 0).level === 1,
-            levelEnd: globalThis.NumoriLearningProgress.progress('kids', 900).level === 7,
+            levelStart: globalThis.NumoriLearningProgress.progress(0).level === 1,
+            levelEnd: globalThis.NumoriLearningProgress.progress(900).level === 7,
         };
     });
     for (const [name, value] of Object.entries(unit)) assert.equal(value, true, name);

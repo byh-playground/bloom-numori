@@ -1,18 +1,24 @@
-/* Persistent player progression, independent of the selected match stage. */
+/* One campaign profile: levels and stage numbers share a single sequence. */
 globalThis.NumoriLearningProgress = (() => {
     'use strict';
     const XP_PER_LEVEL = 150;
     const rewards = Object.freeze({ unit: 1, tower: 50, base: 100 });
-    const curriculum = (mode) =>
-        mode === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids;
-    const key = (mode) => 'numori.' + mode + '.progress.v2';
-    const legacyKey = (mode) => 'numori.' + mode + '.xp.v1';
-    const maxStage = (mode) => curriculum(mode).stages.length;
+    const K = globalThis.NumoriKids;
+    const A = globalThis.NumoriAdult;
+    const key = 'numori.campaign.progress.v3';
+    const curriculum = (mode) => (mode === 'adult' ? A : K);
+    const stages = Object.freeze([
+        ...K.stages.map((stage, i) => Object.freeze({ ...stage, number: i + 1, mode: 'kids' })),
+        ...A.stages.map((stage, i) =>
+            Object.freeze({ ...stage, number: A.firstStage + i, mode: 'adult' }),
+        ),
+    ]);
+    const stage = (number) => stages[number - 1];
     const validXp = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
-    function progress(mode, xp) {
+    function progress(xp) {
         const value = validXp(xp);
-        const level = Math.min(maxStage(mode), Math.floor(value / XP_PER_LEVEL) + 1);
-        const max = level === maxStage(mode);
+        const level = Math.min(stages.length, Math.floor(value / XP_PER_LEVEL) + 1);
+        const max = level === stages.length;
         return {
             level,
             current: max ? XP_PER_LEVEL : value % XP_PER_LEVEL,
@@ -20,9 +26,9 @@ globalThis.NumoriLearningProgress = (() => {
             ratio: max ? 1 : (value % XP_PER_LEVEL) / XP_PER_LEVEL,
         };
     }
-    function normalize(mode, profile = {}) {
+    function normalize(profile = {}) {
         const xp = validXp(profile?.xp);
-        const level = progress(mode, xp).level;
+        const level = progress(xp).level;
         const cleared = Array.isArray(profile?.cleared)
             ? [
                   ...new Set(
@@ -32,7 +38,7 @@ globalThis.NumoriLearningProgress = (() => {
             : [];
         return { xp, cleared };
     }
-    function migrate(mode, oldXp) {
+    function fromLegacyXp(mode, oldXp) {
         const thresholds = curriculum(mode).legacyXpThresholds;
         const value = validXp(oldXp);
         let index = thresholds.length - 1;
@@ -44,37 +50,85 @@ globalThis.NumoriLearningProgress = (() => {
                 : Math.floor(
                       ((value - thresholds[index]) / (next - thresholds[index])) * XP_PER_LEVEL,
                   );
-        // Preserve old unlocks and partial progress, but never invent stage victories.
-        return normalize(mode, { xp: index * XP_PER_LEVEL + partial, cleared: [] });
+        return { xp: index * XP_PER_LEVEL + partial, cleared: [] };
     }
-    function load(mode, store) {
+    function readOld(mode, store) {
         try {
-            const raw = store.getItem(key(mode));
+            const raw = store.getItem('numori.' + mode + '.progress.v2');
             if (raw !== null) {
                 try {
                     const parsed = JSON.parse(raw);
                     if (parsed && Number.isSafeInteger(parsed.xp) && parsed.xp >= 0)
-                        return normalize(mode, parsed);
+                        return {
+                            xp: parsed.xp,
+                            cleared: Array.isArray(parsed.cleared) ? parsed.cleared : [],
+                        };
                 } catch {
-                    // Fall back to the old profile if the new record is corrupt.
+                    // Fall back to the original answer-based progress.
                 }
             }
-            const profile = migrate(mode, Number(store.getItem(legacyKey(mode))));
-            save(mode, store, profile);
+            return fromLegacyXp(mode, Number(store.getItem('numori.' + mode + '.xp.v1')));
+        } catch {
+            return { xp: 0, cleared: [] };
+        }
+    }
+    function migrate(kids, adult) {
+        const kidXp = validXp(kids?.xp);
+        const adultXp = validXp(adult?.xp);
+        const adultOldMax = A.legacyXpThresholds.length;
+        const oldAdultLevel = Math.min(adultOldMax, Math.floor(adultXp / XP_PER_LEVEL) + 1);
+        const oldKidLevel = Math.min(K.stages.length, Math.floor(kidXp / XP_PER_LEVEL) + 1);
+        const oldAdultCleared = Array.isArray(adult?.cleared)
+            ? adult.cleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= oldAdultLevel)
+            : [];
+        const oldKidCleared = Array.isArray(kids?.cleared)
+            ? kids.cleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= oldKidLevel)
+            : [];
+        const mappedAdult = oldAdultLevel <= 4 ? A.firstStage : A.firstStage + oldAdultLevel - 4;
+        // A player who previously earned adult XP keeps access to that advanced content.
+        // An unopened/empty adult profile must not unlock stages for a new player.
+        const floor =
+            adultXp > 0 || oldAdultCleared.length
+                ? (mappedAdult - 1) * XP_PER_LEVEL + (adultXp % XP_PER_LEVEL)
+                : 0;
+        const xp = Math.min(Number.MAX_SAFE_INTEGER, Math.max(kidXp + adultXp, floor));
+        return normalize({
+            xp,
+            // Old individual arithmetic victories are not wins in the new free-form stage.
+            cleared: [
+                ...oldKidCleared,
+                ...oldAdultCleared.filter((n) => n >= 5).map((n) => A.firstStage + n - 4),
+            ],
+        });
+    }
+    function load(store) {
+        try {
+            const raw = store.getItem(key);
+            if (raw !== null) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Number.isSafeInteger(parsed.xp) && parsed.xp >= 0)
+                        return normalize(parsed);
+                } catch {
+                    // A damaged profile can be recovered from old progression.
+                }
+            }
+            const profile = migrate(readOld('kids', store), readOld('adult', store));
+            save(store, profile);
             return profile;
         } catch {
-            return normalize(mode);
+            return normalize();
         }
     }
-    function save(mode, store, profile) {
+    function save(store, profile) {
         try {
-            store.setItem(key(mode), JSON.stringify(normalize(mode, profile)));
+            store.setItem(key, JSON.stringify(normalize(profile)));
         } catch {
-            // A private or full storage must not prevent the current session from progressing.
+            // Private mode or a full store must not prevent session progression.
         }
     }
-    function canPlay(mode, profile, stage) {
-        return Number.isInteger(stage) && stage >= 1 && stage <= progress(mode, profile.xp).level;
+    function canPlay(profile, number) {
+        return Number.isInteger(number) && number >= 1 && number <= progress(profile.xp).level;
     }
     function reward(battle, side = 0) {
         const enemy = 1 - side;
@@ -86,20 +140,20 @@ globalThis.NumoriLearningProgress = (() => {
         const baseXp = base * rewards.base;
         return { kills, towers, base, unitXp, towerXp, baseXp, total: unitXp + towerXp + baseXp };
     }
-    function snapshot(mode, initial, stage, battle, side = 0) {
+    function snapshot(initial, number, battle, side = 0) {
         const earned = reward(battle, side);
         const won = battle.winner === side;
-        const profile = normalize(mode, {
+        const profile = normalize({
             xp: Math.min(Number.MAX_SAFE_INTEGER, initial.xp + earned.total),
-            cleared: won ? [...initial.cleared, stage] : initial.cleared,
+            cleared: won ? [...initial.cleared, number] : initial.cleared,
         });
         return {
-            mode,
-            stage,
+            mode: stage(number).mode,
+            stage: number,
             earned,
             profile,
-            progress: progress(mode, profile.xp),
-            initialLevel: progress(mode, initial.xp).level,
+            progress: progress(profile.xp),
+            initialLevel: progress(initial.xp).level,
             won,
         };
     }
@@ -107,6 +161,8 @@ globalThis.NumoriLearningProgress = (() => {
         XP_PER_LEVEL,
         rewards,
         key,
+        stages,
+        stage,
         curriculum,
         progress,
         normalize,

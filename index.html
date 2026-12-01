@@ -114,21 +114,12 @@
                     </button>
                     <button
                         type="button"
-                        class="kids-launch"
-                        data-act="kids"
+                        class="kids-launch campaign-launch"
+                        data-act="campaign"
                         aria-haspopup="dialog"
                         aria-controls="modal"
                     >
-                        유아 모드
-                    </button>
-                    <button
-                        type="button"
-                        class="kids-launch adult-launch"
-                        data-act="adult"
-                        aria-haspopup="dialog"
-                        aria-controls="modal"
-                    >
-                        성인 모드
+                        캠페인
                     </button>
                 </section>
             </div>
@@ -205,6 +196,10 @@
                     </div>
                 </section>
                 <aside class="desk" aria-label="출격 작업대">
+                    <div id="campaignHud" hidden aria-label="캠페인 진행도">
+                        <strong></strong><small></small>
+                        <span class="learning-bar" aria-hidden="true"><i></i></span>
+                    </div>
                     <div id="editor" tabindex="-1"></div>
                     <div id="fieldToolsDock"></div>
                 </aside>

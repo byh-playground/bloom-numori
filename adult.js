@@ -3,10 +3,6 @@
 globalThis.NumoriAdult = (() => {
     'use strict';
     const definitions = [
-        ['add', '덧셈', '수량을 합치거나 여러 값을 누적할 때 사용해요.'],
-        ['sub', '뺄셈', '두 값의 차이와 예측 오차를 계산할 때 사용해요.'],
-        ['mul', '곱셈', '가중치나 비율을 적용할 때 사용해요.'],
-        ['div', '나눗셈', '비율과 데이터의 크기를 조절할 때 사용해요.'],
         ['pow', '거듭제곱', '지수적 변화와 여러 제곱 계산의 기초예요.'],
         ['root', '제곱근', '거리, 표준편차와 벡터 길이에 쓰여요.'],
         ['log', '로그', '지수의 역연산으로, 정보량과 손실함수에 쓰여요.'],
@@ -40,13 +36,20 @@ globalThis.NumoriAdult = (() => {
         outer: '외부곱',
         matmul: '행렬곱',
     };
-    const stages = definitions.map(([id, name]) => ({ name, ops: [id] }));
-    stages.push({ name: '종합 복습', ops: definitions.map(([id]) => id) });
-    const legacyXpThresholds = Object.freeze(stages.map((_, i) => i * 5));
-    const stage = (level) => stages[Math.max(0, Math.min(stages.length - 1, level - 1))];
-    const routes = (level) =>
-        level < 3 ? ['bridge'] : level < 6 ? ['bridge', 'upper'] : ['bridge', 'upper', 'supply'];
-    const ops = (level) => stage(level).ops;
+    const firstStage = globalThis.NumoriKids.stages.length + 1;
+    const stages = [
+        { name: '자유 사칙연산', ops: [], free: true },
+        ...definitions.map(([id, name]) => ({ name, ops: [id] })),
+        { name: '종합 복습', ops: definitions.map(([id]) => id) },
+    ];
+    const lastStage = firstStage + stages.length - 1;
+    // v0.24.2 had four separate arithmetic stages before the advanced lessons.
+    const legacyXpThresholds = Object.freeze(
+        Array.from({ length: definitions.length + 5 }, (_, i) => i * 5),
+    );
+    const stage = (level) => stages[level - firstStage];
+    const routes = () => ['bridge', 'upper', 'supply'];
+    const ops = (level) => stage(level)?.ops ?? [];
     function gcd(a, b) {
         while (b) [a, b] = [b, a % b];
         return Math.abs(a);
@@ -323,13 +326,15 @@ globalThis.NumoriAdult = (() => {
                 return a + ' ' + symbols[op] + ' ' + b + ' = ' + target.text;
         }
     }
-    const use = (level, op) => uses[op] || (level === stages.length ? '배운 연산을 복습해요.' : '');
+    const use = (level, op) => uses[op] || (level === lastStage ? '배운 연산을 복습해요.' : '');
     const format = (q, ast) => {
         const [a, b] = ast.args.map((arg) => arg.key);
         return names[q.op] + ' ' + a + ', ' + b + ' = ' + q.target.text;
     };
     return Object.freeze({
         stages,
+        firstStage,
+        lastStage,
         legacyXpThresholds,
         symbol: symbols,
         stage,
