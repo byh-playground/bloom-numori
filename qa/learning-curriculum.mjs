@@ -39,6 +39,13 @@ let generated = 0;
 let matches = 0;
 let rejected = 0;
 const closeTo = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b);
+const baselineByStage = [
+    1.8, 1.5, 1.8, 1.7, 1.5, 1.5, 1.5, 1.5, 1.2, 1, 1.2, 1, 1, 0.9, 0.9, 0.8, 0.8, 0.7, 0.9, 0.6,
+    0.8,
+];
+const secondsByStage = [
+    5, 6, 6, 7, 8, 8, 8, 10, 10, 12, 10, 12, 12, 14, 14, 15, 16, 18, 14, 20, 18,
+];
 
 for (const [mode, C] of [
     ['kids', K],
@@ -145,8 +152,18 @@ for (const [mode, C] of [
             for (const [key, n] of Object.entries(cost)) {
                 if (M.numbers.includes(key)) assert.equal(side.inventory[key], before[key] - n);
             }
-            closeTo(economy.learningTempo.baseline, 12 + (stage - 1) * 0.5);
-            closeTo(economy.learningTempo.targetPerMinute, economy.learningTempo.baseline + 0.65);
+            closeTo(economy.learningTempo.baseline, baselineByStage[stage - 1]);
+            closeTo(economy.learningTempo.referenceSeconds, secondsByStage[stage - 1]);
+            closeTo(economy.learningTempo.observedPerMinute, 1);
+            closeTo(economy.learningTempo.playerPerMinute, 4 + 60 / secondsByStage[stage - 1]);
+            closeTo(
+                economy.learningTempo.targetPerMinute,
+                economy.learningTempo.baseline + 0.65 * economy.learningTempo.playerPerMinute,
+            );
+            const cpu = economy.sides[1];
+            const cpuPreview = economy.preview(1, 'summon', cpu.summonWitness);
+            assert.ok(cpuPreview.ok && cpuPreview.matched);
+            assert.equal(cpuPreview.baseRaw, 24, 'AI exact formula uses the same batch size');
             assert.ok(
                 economy.learningTempo.intervalScale >= 0.8 &&
                     economy.learningTempo.intervalScale < 1.2,
@@ -237,7 +254,12 @@ function tempoScenario(active) {
     for (const side of economy.sides)
         for (const key of [...M.numbers, 'add', 'sub', 'mul', 'div', '='])
             side.inventory[key] = 100;
+    // A long initial think does not start the opponent or drain the warm-up prior.
+    for (let i = 0; i < 150; i++) economy.tick(0.1);
+    assert.equal(economy.sides[1].stats.produced, 0);
+    closeTo(economy.learningTempo.playerPerMinute, 12);
     assert.ok(match.produce(player.summonWitness).ok);
+    const started = economy.time;
     const launches = [];
     const scales = [];
     let produced = 0;
@@ -246,18 +268,21 @@ function tempoScenario(active) {
         economy.tick(0.1);
         if (economy.sides[1].stats.produced > produced) {
             produced = economy.sides[1].stats.produced;
-            launches.push(economy.time);
+            launches.push(economy.time - started);
             scales.push(economy.learningTempo.intervalScale);
         }
         if (i === 600)
             closeTo(
                 economy.learningTempo.targetPerMinute,
-                12 + 0.65 * economy.learningTempo.playerPerMinute,
+                1.8 + 0.65 * economy.learningTempo.playerPerMinute,
             );
     }
-    assert.ok(new Set(scales).size > 3, 'AI interval must vary by wave');
+    assert.ok(new Set(scales).size > 1, 'AI interval must vary by wave');
     assert.ok(scales.every((n) => n >= 0.8 && n < 1.2));
-    if (!active) closeTo(economy.learningTempo.targetPerMinute, 12);
+    if (!active) {
+        closeTo(economy.learningTempo.playerPerMinute, 0);
+        closeTo(economy.learningTempo.targetPerMinute, 1.8);
+    }
     const firstMinute = launches.filter((time) => time <= 60).length;
     match.close();
     return { firstMinute, launches: launches.length };
@@ -265,8 +290,8 @@ function tempoScenario(active) {
 const passive = tempoScenario(false);
 const active = tempoScenario(true);
 assert.ok(
-    passive.firstMinute >= 9 && passive.firstMinute <= 15,
-    'stage one must be near a five-second baseline',
+    passive.firstMinute >= 2 && passive.firstMinute <= 6,
+    'an idle learner must not face the previous high baseline',
 );
 assert.ok(active.firstMinute > passive.firstMinute, 'AI adapts to higher player pace');
 
@@ -321,11 +346,14 @@ const prepared = free.hold(witness);
 assert.ok(prepared.ok && prepared.matched);
 assert.equal(f.held.length, 1);
 assert.equal(free.learning.profile.xp, 1199);
-assert.equal(free.economy.learningTempo.playerPerMinute, 1);
+closeTo(free.economy.learningTempo.baseline, 1.5);
+closeTo(free.economy.learningTempo.referenceSeconds, 10);
+assert.equal(free.economy.learningTempo.observedPerMinute, 1);
+const preparedPace = free.economy.learningTempo.playerPerMinute;
 assert.ok(free.release(0, 'supply').ok);
 assert.equal(
     free.economy.learningTempo.playerPerMinute,
-    1,
+    preparedPace,
     'release must not count a prepared equation twice',
 );
 free.battle.spawn(1, 'archer', 1);
