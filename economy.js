@@ -1065,7 +1065,8 @@
             const weights = Object.fromEntries(
                 TYPES.map((type) => {
                     const ownWaves = friendly[type] / this.config.baseBatch[type];
-                    const balance = 1 / (1 + ownWaves / Math.max(0.25, friendlyArmy / TYPES.length));
+                    const balance =
+                        1 / (1 + ownWaves / Math.max(0.25, friendlyArmy / TYPES.length));
                     const enemyCount = Battle.roles[type].strongAgainst.reduce(
                         (sum, counter) => sum + enemy[counter] / this.config.baseBatch[counter],
                         0,
