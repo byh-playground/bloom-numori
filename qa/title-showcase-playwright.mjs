@@ -61,7 +61,7 @@ async function review(testCase) {
     });
     const deployed = await page.evaluate(() => globalThis.Numori.titleShowcase);
     assert.equal(deployed.wave, 24, 'match math bonus: 8 × 3 = 24');
-    assert.ok(deployed.units >= initial.units + 20, 'correct formula must deploy real soldiers');
+    assert.equal(deployed.produced, 24, 'exact formula must use real economy production');
     assert.match(await page.locator('.title-demo-expression').textContent(), /5 \+ 5 = 10/);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-wave.png' });
     await page.locator('.title-demo-toggle').click();
