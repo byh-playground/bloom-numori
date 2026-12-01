@@ -1,0 +1,49 @@
+name: Comprehensive QA temporary
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Discover existing QA
+        run: git ls-files qa/
+      - name: Curriculum and progression
+        run: node qa/learning-curriculum.mjs
+      - name: Existing unit regression
+        run: node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [kids-mode, adult-mode, tactical-ux, partial-bank-ux, perks-ui, dense-army-render]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Existing browser scenario
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-server.log 2>&1 &
+          timeout 180s node qa/${{ matrix.suite }}-playwright.mjs http://127.0.0.1:8765/
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Public Pages build check
+        run: |
+          curl --fail --show-error --silent --max-time 20 -L https://byh-playground.github.io/bloom-numori/version.js
+          curl --fail --show-error --silent --max-time 20 -L https://byh-playground.github.io/bloom-numori/ | grep -E 'data-act="campaign"|script src="adult.js"|script src="learning-progress.js"'
+          curl --fail --show-error --silent --max-time 20 -L https://byh-playground.github.io/bloom-numori/adult.js | grep -F '10 * a + b'
