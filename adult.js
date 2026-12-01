@@ -109,6 +109,20 @@ globalThis.NumoriAdult = (() => {
             position & 2 ? [b, d] : [d, b],
         ];
     }
+    // Two distinct cells in row-major order across both 2×2 operands.
+    // Keep the original diagonal layout at index zero for older questions.
+    const matmulPositions = [[0, 3]];
+    for (let i = 0; i < 8; i++)
+        for (let j = i + 1; j < 8; j++)
+            if (i !== 0 || j !== 3) matmulPositions.push([i, j]);
+    function matmulOperands(q, a, b) {
+        const [first, second] = matmulPositions[q.position ?? 0];
+        let fixedIndex = 0;
+        const cells = Array.from({ length: 8 }, (_, i) =>
+            i === first ? a : i === second ? b : q.fixed[fixedIndex++],
+        );
+        return [cells.slice(0, 4), cells.slice(4)];
+    }
     function calculate(q, a, b) {
         if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 9)) return null;
         const [c, d, e, f, g, h] = q.fixed;
@@ -151,11 +165,13 @@ globalThis.NumoriAdult = (() => {
                 const [left, right] = outerOperands(q, a, b);
                 return matrix(left.map((n) => right.map((m) => n * m)));
             }
-            case 'matmul':
+            case 'matmul': {
+                const [[x, y, z, w], [p, r, t, u]] = matmulOperands(q, a, b);
                 return matrix([
-                    [a * e + c * g, a * f + c * h],
-                    [d * e + b * g, d * f + b * h],
+                    [x * p + y * t, x * r + y * u],
+                    [z * p + w * t, z * r + w * u],
                 ]);
+            }
             default:
                 return null;
         }
@@ -216,21 +232,18 @@ globalThis.NumoriAdult = (() => {
                 );
             case 'outer':
                 return [a, b, c, d].every((n) => n > 1) && a !== c && b !== d;
-            case 'matmul':
+            case 'matmul': {
+                const [left, right] = matmulOperands(q, a, b);
                 return (
-                    nonsingular(a, c, d, b) &&
-                    nonsingular(e, f, g, h) &&
-                    [
-                        [a, e],
-                        [c, g],
-                        [a, f],
-                        [c, h],
-                        [d, e],
-                        [b, g],
-                        [d, f],
-                        [b, h],
-                    ].some(([x, y]) => nontrivialProduct(x, y))
+                    nonsingular(...left) &&
+                    nonsingular(...right) &&
+                    left.some((n, i) =>
+                        right.slice((i % 2) * 2, (i % 2) * 2 + 2).some(
+                            (m) => nontrivialProduct(n, m),
+                        ),
+                    )
                 );
+            }
             default:
                 return false;
         }
@@ -346,9 +359,10 @@ globalThis.NumoriAdult = (() => {
                 // educational filter just because one random template is unusable.
                 for (let i = 0; i < templates.length; i++) {
                     const fixed = templates[(start + i) % templates.length];
-                    if (op === 'outer') {
-                        const positions = [0, 1, 2, 3].filter(
-                            (position) => previous?.op !== 'outer' || position !== (previous.position ?? 0),
+                    if (op === 'outer' || op === 'matmul') {
+                        const count = op === 'outer' ? 4 : matmulPositions.length;
+                        const positions = Array.from({ length: count }, (_, position) => position).filter(
+                            (position) => previous?.op !== op || position !== (previous.position ?? 0),
                         );
                         let added = false;
                         for (const position of positions)
@@ -370,7 +384,12 @@ globalThis.NumoriAdult = (() => {
         const pool = novel.length ? novel : candidates;
         const selectedOps = [...new Set(pool.map((q) => q.op))];
         const selectedOp = selectedOps[Math.floor(rng() * selectedOps.length)];
-        const sameOp = pool.filter((q) => q.op === selectedOp);
+        let sameOp = pool.filter((q) => q.op === selectedOp);
+        if (selectedOp === 'outer' || selectedOp === 'matmul') {
+            const positions = [...new Set(sameOp.map((q) => q.position))];
+            const position = positions[Math.floor(rng() * positions.length)];
+            sameOp = sameOp.filter((q) => q.position === position);
+        }
         // Choose targets, not ordered input pairs. A frequently occurring solution
         // (including symmetric vectors) must not monopolize a lesson.
         const targets = [...new Set(sameOp.map((q) => q.target.key))];
@@ -423,18 +442,14 @@ globalThis.NumoriAdult = (() => {
                 const [left, right] = outerOperands(q, a, b);
                 return [grid(left.map((n) => [n])), '×', grid([right])];
             }
-            case 'matmul':
+            case 'matmul': {
+                const [left, right] = matmulOperands(q, a, b);
                 return [
-                    grid([
-                        [a, c],
-                        [d, b],
-                    ]),
+                    grid([left.slice(0, 2), left.slice(2)]),
                     '×',
-                    grid([
-                        [e, f],
-                        [g, h],
-                    ]),
+                    grid([right.slice(0, 2), right.slice(2)]),
                 ];
+            }
             default:
                 return [];
         }
@@ -503,8 +518,10 @@ globalThis.NumoriAdult = (() => {
                 const [left, right] = outerOperands(q, a, b);
                 return left[0] + ' × ' + right[0] + ' = ' + left[0] * right[0] + ' (첫 번째 칸)';
             }
-            case 'matmul':
-                return a + ' × ' + e + ' + ' + c + ' × ' + g + ' = ' + (a * e + c * g);
+            case 'matmul': {
+                const [[x, y], [p, , t]] = matmulOperands(q, a, b);
+                return x + ' × ' + p + ' + ' + y + ' × ' + t + ' = ' + (x * p + y * t);
+            }
             default:
                 return a + ' ' + symbols[op] + ' ' + b + ' = ' + target.text;
         }
