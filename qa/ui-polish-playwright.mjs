@@ -72,7 +72,7 @@ async function review(view) {
     assert.equal((await page.locator('.ne-dispatch-count').textContent()).trim(), '24마리');
     assert.equal(await page.evaluate(() => globalThis.__readyAudio), 1);
     const normalAnimation = await page.locator('.ne-dispatch-count').evaluate((node) =>
-        getComputedStyle(node).animationName,
+        globalThis.getComputedStyle(node).animationName,
     );
     assert.equal(normalAnimation, 'ne-reward-punch');
     await page.evaluate(() => {
@@ -136,11 +136,11 @@ async function reducedMotion() {
     await number(page, 4).click();
     assert.equal(await state(page), 'exact');
     assert.equal(
-        await page.locator('.ne-dispatch-count').evaluate((node) => getComputedStyle(node).animationName),
+        await page.locator('.ne-dispatch-count').evaluate((node) => globalThis.getComputedStyle(node).animationName),
         'none',
     );
     assert.equal(
-        await number(page, 8).evaluate((node) => getComputedStyle(node).transitionDuration),
+        await number(page, 8).evaluate((node) => globalThis.getComputedStyle(node).transitionDuration),
         '0s',
     );
     console.log('UI_POLISH_PASS ' + JSON.stringify({ view: 'reduced-motion', noAnimation: true }));
