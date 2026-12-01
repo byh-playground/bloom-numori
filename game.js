@@ -788,8 +788,9 @@
         const s = economy.sides[localSide];
         if (kidsMode) {
             world?.setKidsLevel(s.kidLevel);
-            $('#gameScreen').dataset.kidsRouteCount =
-                String(globalThis.NumoriKids.routes(s.kidLevel).length);
+            $('#gameScreen').dataset.kidsRouteCount = String(
+                globalThis.NumoriKids.routes(s.kidLevel).length,
+            );
         }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
