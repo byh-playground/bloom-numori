@@ -103,7 +103,10 @@ async function run(level, screen, number) {
     );
     assert.equal(await page.locator('.kids-editor [data-slot]').count(), 2);
     assert.equal(await page.locator('.ki-produce').isDisabled(), true);
-    assert.equal(await page.locator('.ki-equation .ki-goal strong').textContent(), String(state.goal));
+    assert.equal(
+        await page.locator('.ki-equation .ki-goal strong').textContent(),
+        String(state.goal),
+    );
     assert.equal(await page.locator('.ki-equation .ki-equals').textContent(), '=');
     assert.equal(await page.locator('.ki-calculation').isVisible(), false);
     assert.equal(await page.locator('.kids-editor').getAttribute('data-answer-state'), 'editing');
@@ -131,29 +134,47 @@ async function run(level, screen, number) {
         const M = globalThis.MathCore;
         const a = side.summonWitness.args[0].key;
         for (const b of M.numbers) {
-            if ((side.inventory[b] || 0) <= Number(a === b) || (side.kidOp === 'div' && b === '1')) continue;
+            if ((side.inventory[b] || 0) <= Number(a === b) || (side.kidOp === 'div' && b === '1'))
+                continue;
             const result = M.evaluate(M.op(side.kidOp, M.num(a), M.num(b)));
             if (result.ok && !M.matches(result, side.targets.summon))
-                return { b, value: result.value, direction: result.value < side.targets.summon ? '부족' : '초과' };
+                return {
+                    b,
+                    value: result.value,
+                    direction: result.value < side.targets.summon ? '부족' : '초과',
+                };
         }
         return null;
     });
     assert.ok(wrong, 'starting inventory should allow a wrong answer');
     await page.locator('.ki-numbers [data-number="' + wrong.b + '"]').click();
     assert.equal(await page.locator('.ki-equation .ki-equals').textContent(), '≠');
-    assert.equal(await page.locator('.ki-equation .ki-goal strong').textContent(), String(state.goal));
+    assert.equal(
+        await page.locator('.ki-equation .ki-goal strong').textContent(),
+        String(state.goal),
+    );
     assert.equal(await page.locator('.kids-editor').getAttribute('data-answer-state'), 'wrong');
     assert.match(await page.locator('.ki-status').textContent(), /오답/);
     assert.ok(await page.locator('.ki-calculation').isVisible());
-    assert.equal(await page.locator('.ki-actual').textContent(), Number(wrong.value.toPrecision(4)) === wrong.value ? String(wrong.value) : '약 ' + Number(wrong.value.toPrecision(4)));
-    assert.match(await page.locator('.ki-feedback-message').textContent(), new RegExp(wrong.direction));
+    assert.equal(
+        await page.locator('.ki-actual').textContent(),
+        Number(wrong.value.toPrecision(4)) === wrong.value
+            ? String(wrong.value)
+            : '약 ' + Number(wrong.value.toPrecision(4)),
+    );
+    assert.match(
+        await page.locator('.ki-feedback-message').textContent(),
+        new RegExp(wrong.direction),
+    );
     assert.equal(await page.locator('.ki-produce').isDisabled(), true);
     assert.equal(await page.locator('[data-slot="0"]').textContent(), state.a);
     assert.equal(await page.locator('[data-slot="1"]').textContent(), wrong.b);
     await page.locator('[data-slot="0"]').click();
     assert.equal(await page.locator('[data-slot="0"]').getAttribute('aria-pressed'), 'true');
     if (number === 2) {
-        const captureWrong = await page.locator('.kids-editor').screenshot({ type: 'jpeg', quality: 65, animations: 'disabled' });
+        const captureWrong = await page
+            .locator('.kids-editor')
+            .screenshot({ type: 'jpeg', quality: 65, animations: 'disabled' });
         console.log('NUMORI_KIDS_WRONG_JPEG ' + captureWrong.toString('base64'));
     }
     await page.locator('[data-slot="1"]').click();
@@ -162,7 +183,10 @@ async function run(level, screen, number) {
     assert.match(await page.locator('.ki-feedback').textContent(), /정답/);
     assert.equal(await page.locator('.ki-produce').isEnabled(), true);
     assert.equal(await page.locator('.ki-equation .ki-equals').textContent(), '=');
-    assert.equal(await page.locator('.ki-equation .ki-goal strong').textContent(), String(state.goal));
+    assert.equal(
+        await page.locator('.ki-equation .ki-goal strong').textContent(),
+        String(state.goal),
+    );
     assert.equal(await page.locator('.kids-editor').getAttribute('data-answer-state'), 'correct');
     assert.equal(await page.locator('.ki-calculation').isVisible(), false);
     if (number === 0) {
@@ -241,7 +265,10 @@ async function run(level, screen, number) {
     );
     assert.equal(await page.locator('.ki-equation [data-slot="0"]').textContent(), '□');
     assert.equal(await page.locator('.ki-equation .ki-equals').textContent(), '=');
-    assert.equal(await page.locator('.ki-equation .ki-goal strong').textContent(), result.target === null ? '—' : String(result.target));
+    assert.equal(
+        await page.locator('.ki-equation .ki-goal strong').textContent(),
+        result.target === null ? '—' : String(result.target),
+    );
     assert.deepEqual(errors, [], 'browser errors in kids mode');
     assert.equal(
         await page.locator('.nr-map').evaluate((canvas) => canvas.height),

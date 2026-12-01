@@ -159,7 +159,11 @@ globalThis.NumoriKidsEditor = (() => {
                 expression.replaceChildren(mathPart({ slot: 0 }), op, mathPart({ slot: 1 }));
             }
             const result = adult ? question?.target : null;
-            const text = adult ? (result?.text ?? '—') : (target.goal == null ? '—' : String(target.goal));
+            const text = adult
+                ? (result?.text ?? '—')
+                : target.goal == null
+                  ? '—'
+                  : String(target.goal);
             goal.replaceChildren(mathPart(result?.kind === 'matrix' ? result : text));
             goal.setAttribute('aria-label', '목표 ' + text);
             element.dataset.resultKind = result?.kind === 'matrix' ? 'matrix' : 'scalar';
@@ -180,32 +184,42 @@ globalThis.NumoriKidsEditor = (() => {
         function renderFeedback(target, check, evaluation, ready, correct) {
             const result = check.result;
             const wrong = ready && !check.matched;
-            const state = !target.op ? 'waiting' : wrong ? 'wrong' : check.matched ? 'correct' : 'editing';
+            const state = !target.op
+                ? 'waiting'
+                : wrong
+                  ? 'wrong'
+                  : check.matched
+                    ? 'correct'
+                    : 'editing';
             element.dataset.answerState = state;
             element.classList.toggle('ki-correct', check.matched);
             element.classList.toggle('ki-wrong', wrong);
             set('.ki-equals', wrong && result ? '≠' : '=');
             let status = '';
-            let message = '';
+            let message;
             let actual = null;
             if (!target.op) {
                 message = '숫자를 가져오는 중…';
             } else if (wrong) {
                 status = '× 오답';
                 if (!result) {
-                    message = target.op === 'log'
-                        ? digits[0] === '1'
-                            ? '로그의 밑은 1보다 커야 해요'
-                            : '밑의 거듭제곱이 되는 진수를 골라요'
-                        : ['sin', 'cos', 'tan'].includes(target.op)
-                          ? '각도 칸은 2, 3, 4 중에서 골라요'
-                          : target.op === 'pow'
-                            ? '계산 범위를 넘었어요. 더 작은 지수를 골라요'
-                            : '계산할 수 없는 조합이에요';
+                    message =
+                        target.op === 'log'
+                            ? digits[0] === '1'
+                                ? '로그의 밑은 1보다 커야 해요'
+                                : '밑의 거듭제곱이 되는 진수를 골라요'
+                            : ['sin', 'cos', 'tan'].includes(target.op)
+                              ? '각도 칸은 2, 3, 4 중에서 골라요'
+                              : target.op === 'pow'
+                                ? '계산 범위를 넘었어요. 더 작은 지수를 골라요'
+                                : '계산할 수 없는 조합이에요';
                 } else if (adult && result.kind === 'matrix') {
                     const expected = target.question.target.rows;
-                    const count = result.rows.reduce((total, row, r) =>
-                        total + row.filter((cell, c) => cell !== expected[r]?.[c]).length, 0);
+                    const count = result.rows.reduce(
+                        (total, row, r) =>
+                            total + row.filter((cell, c) => cell !== expected[r]?.[c]).length,
+                        0,
+                    );
                     actual = { ...result, compareRows: expected };
                     message = count + '개 성분이 달라요';
                 } else if (adult) {
@@ -384,8 +398,11 @@ globalThis.NumoriKidsEditor = (() => {
                 // On a guided retry, direct attention to a remaining unmatched slot.
                 // Manual slot selection itself is never overridden on a HUD refresh.
                 const sample = target.sample?.args;
-                if (sample && (hintRequested || mistakes >= 2 || target.solved === 0) &&
-                    digits[selected] === sample[selected].key) {
+                if (
+                    sample &&
+                    (hintRequested || mistakes >= 2 || target.solved === 0) &&
+                    digits[selected] === sample[selected].key
+                ) {
                     const next = digits.findIndex((digit, i) => digit !== sample[i].key);
                     if (next >= 0) selected = next;
                 }
@@ -393,8 +410,12 @@ globalThis.NumoriKidsEditor = (() => {
             refresh();
             if (wrong && previous !== n && !reduced.matches) {
                 $('.ki-equation').animate?.(
-                    [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' },
-                     { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }],
+                    [
+                        { transform: 'translateX(0)' },
+                        { transform: 'translateX(-3px)' },
+                        { transform: 'translateX(3px)' },
+                        { transform: 'translateX(0)' },
+                    ],
                     { duration: 160, easing: 'ease-out' },
                 );
             }

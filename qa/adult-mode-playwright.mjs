@@ -177,18 +177,31 @@ try {
                 if (!answer) invalid.push({ b: String(b), result: null });
                 else if (!answer.matched) {
                     const result = answer.result;
-                    const count = result.kind === 'matrix'
-                        ? result.rows.reduce((n, row, r) => n + row.filter((v, c) => v !== q.target.rows[r][c]).length, 0)
-                        : 0;
+                    const count =
+                        result.kind === 'matrix'
+                            ? result.rows.reduce(
+                                  (n, row, r) =>
+                                      n + row.filter((v, c) => v !== q.target.rows[r][c]).length,
+                                  0,
+                              )
+                            : 0;
                     mismatches.push({ b: String(b), result, count });
                 }
             }
-            return (['log', 'sin', 'cos', 'tan'].includes(q.op) ? invalid[0] : null) ?? mismatches[0] ?? invalid[0] ?? null;
+            return (
+                (['log', 'sin', 'cos', 'tan'].includes(q.op) ? invalid[0] : null) ??
+                mismatches[0] ??
+                invalid[0] ??
+                null
+            );
         });
         assert.ok(wrong, 'starting inventory must have an alternate answer');
         await keys.locator('[data-number="' + wrong.b + '"]').click();
         assert.equal(await editor.getAttribute('data-answer-state'), 'wrong');
-        assert.equal(await editor.locator('.ki-goal strong').getAttribute('aria-label'), '목표 ' + state.target);
+        assert.equal(
+            await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+            '목표 ' + state.target,
+        );
         assert.equal(await editor.locator('[data-slot="0"]').textContent(), state.a);
         assert.equal(await editor.locator('[data-slot="1"]').textContent(), wrong.b);
         assert.match(await editor.locator('.ki-status').textContent(), /오답/);
@@ -198,8 +211,14 @@ try {
             assert.ok(await editor.locator('.ki-calculation').isVisible());
             if (wrong.result.kind === 'matrix') {
                 assert.equal(await editor.locator('.ki-actual .is-mismatch').count(), wrong.count);
-                assert.deepEqual(await editor.locator('.ki-actual .ki-math-symbol').allTextContents(), wrong.result.rows.flat().map(String));
-                assert.match(await editor.locator('.ki-feedback-message').textContent(), new RegExp(String(wrong.count) + '개 성분'));
+                assert.deepEqual(
+                    await editor.locator('.ki-actual .ki-math-symbol').allTextContents(),
+                    wrong.result.rows.flat().map(String),
+                );
+                assert.match(
+                    await editor.locator('.ki-feedback-message').textContent(),
+                    new RegExp(String(wrong.count) + '개 성분'),
+                );
             } else {
                 assert.equal(await editor.locator('.ki-actual').textContent(), wrong.result.text);
             }
@@ -207,9 +226,17 @@ try {
             assert.equal(await editor.locator('.ki-calculation').isVisible(), false);
             assert.ok((await editor.locator('.ki-feedback-message').textContent()).length > 0);
         }
-        assert.ok(await editor.locator('.ki-equation').evaluate((node) => node.scrollWidth <= node.clientWidth + 2));
+        assert.ok(
+            await editor
+                .locator('.ki-equation')
+                .evaluate((node) => node.scrollWidth <= node.clientWidth + 2),
+        );
         if (level === 19) {
-            const captureWrong = await editor.screenshot({ type: 'jpeg', quality: 65, animations: 'disabled' });
+            const captureWrong = await editor.screenshot({
+                type: 'jpeg',
+                quality: 65,
+                animations: 'disabled',
+            });
             console.log('NUMORI_ADULT_WRONG_JPEG ' + captureWrong.toString('base64'));
         }
         await editor.locator('[data-slot="1"]').click();
