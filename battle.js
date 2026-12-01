@@ -16,7 +16,6 @@ globalThis.Battle = (() => {
         separation: 13,
         scanPeriodMs: 367,
         windupMs: 120,
-        damageWindowMs: 167,
         knockbackDecay: 5,
         separationSpeed: 120,
         maxEffects: 180,
@@ -274,6 +273,7 @@ globalThis.Battle = (() => {
             this.finishedProjectiles = [];
             this.effects = [];
             this.damageFx = new Map();
+            this.damageSerial = 0;
             this.shotSerial = 0;
             this.counts = [emptyCounts(), emptyCounts()];
             this.giantCounts = [
@@ -589,53 +589,31 @@ globalThis.Battle = (() => {
                 other.sy -= dy * force;
             }
         }
-        recordDamage(target, source, amount, style, burst) {
+        // One immutable visual record per actual HP loss, including each blast victim.
+        recordDamage(target, source, amount, style, critical = false) {
             if (!(amount > 0)) return;
-            // Ordinary hits share one short per-target window. Each stone impact has
-            // one distinct record for its victims; siege damage stays with the HQ.
-            const area = burst && !target.isStructure;
-            const key = area
-                ? 'area/' + burst.serial
-                : target.id +
-                  '/' +
-                  style +
-                  '/' +
-                  Math.floor((this.time * 1000) / settings.damageWindowMs);
-            const previous = this.damageFx.get(key);
-            if (previous) {
-                previous.uniformAmount =
-                    previous.uniformAmount && Math.abs(amount - previous.unitAmount) < 1e-9;
-                previous.amount += amount;
-                previous.hits++;
-                previous.kills += Number(target.hp === 0);
-                previous.last = this.time;
-                return;
-            }
-            if (this.damageFx.size >= 112) this.damageFx.delete(this.damageFx.keys().next().value);
+            const key = ++this.damageSerial;
             const dx = target.x - source.x;
             const dy = target.y - source.y;
             const distance = Math.hypot(dx, dy) || 1;
             this.damageFx.set(key, {
                 born: this.time,
-                last: this.time,
                 amount,
-                hits: 1,
-                unitAmount: amount,
-                uniformAmount: true,
                 kills: Number(target.hp === 0),
-                x: area ? burst.x : target.x,
-                y: area ? burst.y : target.y,
+                x: target.x,
+                y: target.y,
                 dx: dx / distance,
                 dy: dy / distance,
                 style,
                 side: source.side,
                 targetSide: target.side,
                 base: !!target.isStructure,
-                targetId: area ? null : target.id,
-                spread: this.random((area ? burst.serial : Math.abs(target.id)) + this.tick),
+                targetId: target.id,
+                critical,
+                spread: this.random(0x4f6b2200 + key),
             });
         }
-        damage(target, source, power, push, style = 'melee', burst = null) {
+        damage(target, source, power, push, style = 'melee') {
             if (target.hp <= 0) return;
             const previousHp = target.hp;
             const siegePower = target.isStructure ? (source.spec?.siegePower ?? 1) : 1;
@@ -643,7 +621,7 @@ globalThis.Battle = (() => {
                 0,
                 target.hp - power * siegePower * (target.isBase ? settings.siegeDamage : 1),
             );
-            this.recordDamage(target, source, previousHp - target.hp, style, burst);
+            this.recordDamage(target, source, previousHp - target.hp, style);
             if (target.kind === 'tower') {
                 if (!target.hp) {
                     this.stats.towerLosses[target.side]++;
@@ -880,7 +858,7 @@ globalThis.Battle = (() => {
                 const distance = distance2(impact, foe);
                 if (distance > radius * radius) continue;
                 const scale = radialFalloff ? 1 - (0.45 * Math.sqrt(distance)) / radius : 1;
-                this.damage(foe, source, spec.damage * scale, spec.push, style, impact);
+                this.damage(foe, source, spec.damage * scale, spec.push, style);
             }
             this.stats.blasts++;
             if (style === 'defenseBlast') this.stats.defenseBlasts++;
@@ -891,7 +869,7 @@ globalThis.Battle = (() => {
                 radius,
                 giantKind: source.giantKind,
             });
-            if (target.isStructure) this.damage(target, source, spec.damage, 0, style, impact);
+            if (target.isStructure) this.damage(target, source, spec.damage, 0, style);
         }
         advanceShots(dt) {
             let keep = 0;
@@ -1130,7 +1108,7 @@ globalThis.Battle = (() => {
             this.tick++;
             this.finishedProjectiles.length = 0;
             for (const [key, floating] of this.damageFx) {
-                if (this.time - floating.last >= 0.88) this.damageFx.delete(key);
+                if (this.time - floating.born >= 0.88) this.damageFx.delete(key);
             }
             const metrics = this.metrics;
             metrics.collisionCandidates = metrics.targetCandidates = metrics.searches = 0;
