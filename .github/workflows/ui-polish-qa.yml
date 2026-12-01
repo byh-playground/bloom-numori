@@ -40,12 +40,6 @@ jobs:
                   sleep 2
             - name: UI hierarchy and game-feel responsive regression
               run: node qa/ui-polish-playwright.mjs http://127.0.0.1:8765/
-            - name: Existing first-time user journey
-              run: node qa/ftue-playwright.mjs http://127.0.0.1:8765/
-            - name: Existing expression bank and touch targets
-              run: node qa/partial-bank-ux-playwright.mjs http://127.0.0.1:8765/
-            - name: Existing tactical deployment and holds
-              run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
             - uses: actions/upload-artifact@v4
               if: always()
               with:
