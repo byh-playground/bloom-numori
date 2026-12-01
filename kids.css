@@ -604,6 +604,11 @@
 .ki-sub {
     align-self: flex-end;
 }
+.ki-digit-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+}
 .ki-radical {
     display: inline-flex;
     align-items: center;

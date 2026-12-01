@@ -32,6 +32,9 @@ globalThis.NumoriKidsEditor = (() => {
         } else if (part && typeof part === 'object' && 'sub' in part) {
             node.className = 'ki-sub';
             node.append(mathPart(part.sub));
+        } else if (part && typeof part === 'object' && part.digits) {
+            node.className = 'ki-digit-pair';
+            node.append(...part.digits.map(mathPart));
         } else if (part && typeof part === 'object' && 'root' in part) {
             node.className = 'ki-radical';
             node.append('√', mathPart(part.root));
@@ -172,10 +175,22 @@ globalThis.NumoriKidsEditor = (() => {
             if (!formula) return { matched: false, result: null };
             if (adult) {
                 const answer = K.evaluateAnswer(target.question, formula);
-                return { matched: !!answer?.matched, result: answer?.result ?? null };
+                return {
+                    matched: !!answer?.matched,
+                    mathMatched: !!answer?.mathMatched,
+                    result: answer?.result ?? null,
+                    constraint: answer?.mathMatched && !answer.matched ? K.constraint(target.question) : '',
+                };
             }
             const result = M.evaluate(formula);
-            return { matched: M.matches(result, target.goal), result: result.ok ? result : null };
+            const mathMatched = M.matches(result, target.goal);
+            const matched = mathMatched && K.isTwoDigits(formula, target.op);
+            return {
+                matched,
+                mathMatched,
+                result: result.ok ? result : null,
+                constraint: mathMatched && !matched ? K.constraint(target.op) : '',
+            };
         }
         function formatValue(n) {
             const rounded = Number(n.toPrecision(4));
@@ -194,19 +209,22 @@ globalThis.NumoriKidsEditor = (() => {
             element.dataset.answerState = state;
             element.classList.toggle('ki-correct', check.matched);
             element.classList.toggle('ki-wrong', wrong);
-            set('.ki-equals', wrong && result ? '≠' : '=');
+            set('.ki-equals', wrong && result && !check.mathMatched ? '≠' : '=');
             let status = '';
             let message;
             let actual = null;
             if (!target.op) {
                 message = '숫자를 가져오는 중…';
+            } else if (wrong && check.mathMatched) {
+                status = '조건 확인';
+                message = check.constraint;
             } else if (wrong) {
                 status = '× 오답';
                 if (!result) {
                     message =
                         target.op === 'log'
-                            ? digits[0] === '1'
-                                ? '로그의 밑은 1보다 커야 해요'
+                            ? target.question?.form !== 'two-digit' && !['2', '3'].includes(digits[0])
+                                ? '로그의 밑은 2 또는 3으로 골라요'
                                 : '밑의 거듭제곱이 되는 진수를 골라요'
                             : ['sin', 'cos', 'tan'].includes(target.op)
                               ? '각도 칸은 2, 3, 4 중에서 골라요'
@@ -282,6 +300,7 @@ globalThis.NumoriKidsEditor = (() => {
             element.dataset.stage = String(target.stage);
             element.dataset.level = String(progress.level);
             element.dataset.op = target.op || '';
+            element.dataset.form = target.question?.form ?? '';
             set('.ki-lv', 'Lv.' + progress.level);
             const stageName = '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
             set('.ki-level-name', stageName);
@@ -567,6 +586,7 @@ globalThis.NumoriKidsEditor = (() => {
                 element.classList.remove('kids-editor', 'adult-editor', 'ki-correct', 'ki-wrong');
                 delete element.dataset.answerState;
                 delete element.dataset.resultKind;
+                delete element.dataset.form;
             },
         };
     }

@@ -115,17 +115,21 @@ globalThis.NumoriAdult = (() => {
             case 'pow':
                 return a ** b <= 729 ? scalar(a ** b) : null;
             case 'root':
-                return scalar(a, 1, b);
-            case 'log':
-                if (a < 2) return null;
-                for (let power = 1; power <= 3; power++) {
-                    if (a ** power === b) return scalar(power);
+                return scalar(1, 1, 10 * a + b);
+            case 'log': {
+                const base = q.form === 'two-digit' ? c : a;
+                const argument = q.form === 'two-digit' ? 10 * a + b : b;
+                if (base !== 2 && base !== 3) return null;
+                for (let power = 1; power <= 6; power++) {
+                    if (base ** power === argument) return scalar(power);
                 }
                 return null;
+            }
             case 'sin':
             case 'cos':
-            case 'tan':
                 return trig(q.op, a, b);
+            case 'tan':
+                return c === 2 || c === 4 ? trig(q.op, c * a, b) : null;
             case 'norm':
                 return scalar(1, 1, a * a + b * b);
             case 'dot':
@@ -148,6 +152,79 @@ globalThis.NumoriAdult = (() => {
                 return null;
         }
     }
+    // Admission to the question pool is distinct from mathematical calculation.
+    // In particular, wrong inputs can still display their real computed values.
+    const nonsingular = (a, b, c, d) => a * d !== b * c;
+    const nontrivialProduct = (a, b) => a > 1 && b > 1;
+    function meaningful(q, a, b, result = calculate(q, a, b)) {
+        if (!result) return false;
+        const [c, d, e, f, g, h] = q.fixed;
+        switch (q.op) {
+            case 'add':
+            case 'sub':
+            case 'mul':
+            case 'div':
+                return globalThis.NumoriKids.meaningful(q.op, String(a), String(b));
+            case 'pow':
+                return a > 1 && b > 1;
+            case 'root':
+                // The two digits are a single radicand. It must actually simplify.
+                return Number(result.key.split('/')[0]) > 1;
+            case 'log':
+                return result.basis >= 2;
+            case 'sin':
+            case 'cos':
+                return a % 2 === 0;
+            case 'tan':
+                return b !== 3;
+            case 'norm': {
+                // Reject all targets that also admit a same-component copy (e.g. 1,7 vs 5,5).
+                const equal = Math.sqrt((a * a + b * b) / 2);
+                return !Number.isInteger(equal);
+            }
+            case 'dot': {
+                if (c === d || !(nontrivialProduct(c, a) || nontrivialProduct(d, b))) return false;
+                // Even an otherwise meaningful witness is rejected if a trivial
+                // alternative can make this target by addition alone.
+                const target = c * a + d * b;
+                if (c === 1 && target - d >= 1 && target - d <= 9) return false;
+                if (d === 1 && target - c >= 1 && target - c <= 9) return false;
+                return true;
+            }
+            case 'angleDot': {
+                const product = a * b;
+                // A product <=9 admits 1×product. At 60°, 2×n cancels cos60°.
+                return product > 9 && !(c === 4 && product % 2 === 0 && product <= 18);
+            }
+            case 'matvec':
+                return nonsingular(c, d, e, f) &&
+                    (nontrivialProduct(c, a) || nontrivialProduct(d, b) ||
+                        nontrivialProduct(e, a) || nontrivialProduct(f, b));
+            case 'outer':
+                return [a, b, c, d].every((n) => n > 1) && a !== c && b !== d;
+            case 'matmul':
+                return nonsingular(a, c, d, b) && nonsingular(e, f, g, h) &&
+                    [[a, e], [c, g], [a, f], [c, h], [d, e], [b, g], [d, f], [b, h]]
+                        .some(([x, y]) => nontrivialProduct(x, y));
+            default:
+                return false;
+        }
+    }
+    const constraints = {
+        pow: '밑과 지수는 모두 2 이상으로 만들어요.',
+        root: '근호가 간단해지는 두 자리 수를 만들어요.',
+        log: '밑은 2 또는 3, 지수는 2 이상이에요.',
+        sin: '짝수 계수로 삼각함수 값을 계산해요.',
+        cos: '짝수 계수로 삼각함수 값을 계산해요.',
+        tan: '30° 또는 60°로 계산해요.',
+        norm: '같은 성분만 반복하지 않는 벡터를 만들어요.',
+        dot: '덧셈만 하지 말고 곱셈이 필요한 식을 만들어요.',
+        angleDot: '1을 곱하거나 코사인 값과 바로 상쇄하지 않아요.',
+        matvec: '중복 없이 실제 곱셈이 필요한 식을 만들어요.',
+        outer: '모든 성분은 2 이상, 각 벡터의 두 성분은 달라야 해요.',
+        matmul: '같거나 비례하는 행·열을 피하고 실제 행렬곱을 계산해요.',
+    };
+    const constraint = (q) => constraints[q.op] || '이번 연산의 조건에 맞게 숫자를 골라요.';
     const makeAnswer = (q, a, b) => ({
         type: 'adult-answer',
         id: q.id,
@@ -173,34 +250,82 @@ globalThis.NumoriAdult = (() => {
         if (!result) return null;
         const cost = { [a]: 1 };
         cost[b] = (cost[b] || 0) + 1;
-        return { result, cost, matched: result.key === q.target.key };
+        const eligible = meaningful(q, a, b, result);
+        const mathMatched = result.key === q.target.key;
+        return { result, cost, eligible, mathMatched, matched: eligible && mathMatched };
+    }
+    const fixedCache = new Map();
+    function tuples(length) {
+        if (length === 0) return [[]];
+        return tuples(length - 1).flatMap((row) => [1, 2, 3, 4].map((n) => [...row, n]));
+    }
+    function fixedChoices(op) {
+        if (!fixedCache.has(op)) {
+            let pool;
+            if (op === 'dot') pool = tuples(2).filter(([c, d]) => c !== d);
+            else if (op === 'outer') pool = tuples(2).filter(([c, d]) => c > 1 && d > 1);
+            else {
+                const matrices = tuples(4).filter(([a, b, c, d]) => nonsingular(a, b, c, d));
+                pool = op === 'matvec'
+                    ? matrices
+                    : tuples(2).flatMap((left) => matrices.map((right) => [...left, ...right]));
+            }
+            fixedCache.set(op, pool.map((fixed) => Object.freeze(fixed)));
+        }
+        return fixedCache.get(op);
     }
     function chooseGoal(stock, level, previous, rng = Math.random, id = 1) {
-        const candidates = [];
-        for (const op of ops(level)) {
-            const fixed = Array.from({ length: 6 }, () => 1 + Math.floor(rng() * 4));
-            if (op === 'angleDot') fixed[0] = 2 + Math.floor(rng() * 3);
-            if (op === 'dot' && fixed[0] === fixed[1]) fixed[1] = (fixed[1] % 4) + 1;
-            const question = { id, op, fixed };
-            for (let a = 1; a <= 9; a++) {
-                for (let b = 1; b <= 9; b++) {
-                    if (!(stock[a] > 0 && stock[b] > (a === b ? 1 : 0))) continue;
-                    const target = calculate(question, a, b);
-                    if (!target) continue;
-                    const priority =
-                        (op === 'log' && target.basis > 1) ||
-                        (op === 'pow' && a > 1 && b > 1) ||
-                        (op === 'norm' && !target.basisNote) ||
-                        (op === 'root' && a > 1)
-                            ? 1
-                            : 0;
-                    candidates.push({ ...question, target, a, b, priority });
-                }
+        const pairs = [];
+        for (let a = 1; a <= 9; a++) {
+            for (let b = 1; b <= 9; b++) {
+                if (stock[a] > 0 && stock[b] > Number(a === b)) pairs.push([a, b]);
             }
+        }
+        if (!pairs.length) return null;
+        const candidates = [];
+        function addQuestion(question) {
+            const start = candidates.length;
+            for (const [a, b] of pairs) {
+                const target = calculate(question, a, b);
+                if (!meaningful(question, a, b, target)) continue;
+                candidates.push({
+                    ...question,
+                    target,
+                    a,
+                    b,
+                    priority: question.op === 'norm' && !target.basisNote ? 1 : 0,
+                });
+            }
+            return candidates.length > start;
+        }
+        for (const op of ops(level)) {
+            if (op === 'log') {
+                // Check all forms before waiting for stock; a random fixed base must
+                // not hide another form that the player can already solve.
+                addQuestion({ id, op, fixed: [], form: 'base-digit' });
+                for (const base of [2, 3])
+                    addQuestion({ id, op, fixed: [base], form: 'two-digit' });
+            } else if (op === 'tan' || op === 'angleDot') {
+                for (const c of op === 'tan' ? [2, 4] : [2, 3, 4])
+                    addQuestion({ id, op, fixed: [c] });
+            } else if (['dot', 'matvec', 'outer', 'matmul'].includes(op)) {
+                if ((op === 'dot' || op === 'matvec') && !pairs.some(([a, b]) => a > 1 || b > 1))
+                    continue;
+                if (op === 'outer' && !pairs.some(([a, b]) => a > 1 && b > 1)) continue;
+                const templates = fixedChoices(op);
+                const start = Math.floor(rng() * templates.length);
+                // Bounded fallback across all valid fixed forms. Never relax the
+                // educational filter just because one random template is unusable.
+                for (let i = 0; i < templates.length; i++) {
+                    const fixed = templates[(start + i) % templates.length];
+                    if (addQuestion({ id, op, fixed })) break;
+                }
+            } else addQuestion({ id, op, fixed: [] });
         }
         if (!candidates.length) return null;
         const novel = candidates.filter(
-            (q) => q.op !== previous?.op || q.target.key !== previous?.target?.key,
+            (q) => q.op !== previous?.op || q.target.key !== previous?.target?.key ||
+                q.form !== previous?.form || q.fixed.join('/') !== previous?.fixed?.join('/'),
         );
         const pool = novel.length ? novel : candidates;
         const selectedOps = [...new Set(pool.map((q) => q.op))];
@@ -226,13 +351,16 @@ globalThis.NumoriAdult = (() => {
             case 'pow':
                 return [a, { sup: b }];
             case 'root':
-                return [a, '×', { root: b }];
+                return [{ root: { digits: [a, b] } }];
             case 'log':
-                return ['log', { sub: a }, '(', b, ')'];
+                return q.form === 'two-digit'
+                    ? ['log', { sub: c }, '(', { digits: [a, b] }, ')']
+                    : ['log', { sub: a }, '(', b, ')'];
             case 'sin':
             case 'cos':
-            case 'tan':
                 return [a, '×', q.op + '(', '15° ×', b, ')'];
+            case 'tan':
+                return [c, '×', a, '× tan(', '15° ×', b, ')'];
             case 'norm':
                 return ['‖', grid([[a], [b]]), '‖'];
             case 'dot':
@@ -271,12 +399,12 @@ globalThis.NumoriAdult = (() => {
         sub: '왼쪽 수에서 오른쪽 수를 빼요.',
         mul: '두 수를 곱해요.',
         div: '왼쪽 수를 오른쪽 수로 나눠요.',
-        pow: '밑을 지수만큼 곱해요.',
-        root: '루트 안의 제곱 인수를 밖으로 꺼내요.',
-        log: '밑의 몇 제곱이 진수가 될까요?',
+        pow: '밑·지수는 2 이상. 밑을 지수만큼 곱해요.',
+        root: '두 칸은 십의 자리·일의 자리예요. 제곱 인수를 밖으로 꺼내요.',
+        log: '밑은 2 또는 3. 몇 제곱이 진수가 될까요?',
         sin: '각도는 15° × 두 번째 숫자예요.',
         cos: '각도는 15° × 두 번째 숫자예요.',
-        tan: '각도는 15° × 두 번째 숫자예요.',
+        tan: '30°·60°의 탄젠트에 표시된 두 계수를 곱해요.',
         norm: '성분의 제곱을 더한 뒤 제곱근을 구해요.',
         dot: '같은 위치의 성분을 곱하고 더해요.',
         angleDot: '두 길이의 곱에 cos 값을 곱해요.',
@@ -292,13 +420,21 @@ globalThis.NumoriAdult = (() => {
         switch (op) {
             case 'pow':
                 return a + '의 ' + b + '제곱 = ' + target.text;
-            case 'root':
-                return a + ' × √' + b + ' = ' + target.text;
+            case 'root': {
+                const n = 10 * a + b;
+                const [factor, , rad] = target.key.split('/').map(Number);
+                return rad === 1
+                    ? factor + ' × ' + factor + ' = ' + n + ', √' + n + ' = ' + target.text
+                    : '√' + n + ' = √(' + factor * factor + ' × ' + rad + ') = ' + target.text;
+            }
             case 'log':
-                return a + '의 ' + target.text + '제곱 = ' + b;
+                return q.form === 'two-digit'
+                    ? c + '의 ' + target.text + '제곱 = ' + (10 * a + b)
+                    : a + '의 ' + target.text + '제곱 = ' + b;
+            case 'tan':
+                return c + ' × ' + a + ' × tan ' + b * 15 + '° = ' + target.text;
             case 'sin':
             case 'cos':
-            case 'tan':
                 return (
                     '15° × ' +
                     b +
@@ -329,6 +465,14 @@ globalThis.NumoriAdult = (() => {
     const use = (level, op) => uses[op] || (level === lastStage ? '배운 연산을 복습해요.' : '');
     const format = (q, ast) => {
         const [a, b] = ast.args.map((arg) => arg.key);
+        if (q.op === 'root') return '√' + a + b + ' = ' + q.target.text;
+        if (q.op === 'log') {
+            const base = q.form === 'two-digit' ? q.fixed[0] : a;
+            const argument = q.form === 'two-digit' ? a + b : b;
+            return 'log_' + base + '(' + argument + ') = ' + q.target.text;
+        }
+        if (q.op === 'tan')
+            return q.fixed[0] + ' × ' + a + ' × tan ' + Number(b) * 15 + '° = ' + q.target.text;
         return names[q.op] + ' ' + a + ', ' + b + ' = ' + q.target.text;
     };
     return Object.freeze({
@@ -345,6 +489,8 @@ globalThis.NumoriAdult = (() => {
         validAnswer,
         evaluateAnswer,
         calculate,
+        meaningful,
+        constraint,
         expression,
         use,
         rule,

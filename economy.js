@@ -630,10 +630,16 @@
                 rank = -1,
                 ties = 0;
             // Finish sampling before the tie-break draws from the same match RNG.
-            const candidates = [...basicCandidates(stock, this.rng, 96)];
+            const requireCalculation = this.freeCampaign && side === 0;
+            const usable = (option) =>
+                positiveInteger(option.r) && (!requireCalculation || option.r.value >= 10);
+            let candidates = [...basicCandidates(stock, this.rng, 96)].filter(usable);
+            if (requireCalculation && !candidates.length) {
+                // Find any real stocked solution before asking the player to wait.
+                candidates = [...basicCandidates(stock, () => 0, Infinity)].filter(usable);
+            }
             for (const option of candidates) {
                 const { r, depth } = option;
-                if (!positiveInteger(r)) continue;
                 const value = r.value;
                 const held = stock[String(value)] > 0 || depth === 0;
                 const score =
@@ -715,10 +721,15 @@
                 return fail('이 스테이지에 존재하지 않는 전선이에요.');
             if (this.kidsMode && side === 0) {
                 if (adult) {
-                    if (!answer.matched) return fail('목표와 결과를 정확히 맞혀야 출격해요.');
+                    if (!answer.matched)
+                        return fail(answer.mathMatched ? this.curriculum.constraint(s.adultQuestion) : '목표와 결과를 정확히 맞혀야 출격해요.');
                     preview.equation = this.curriculum.format(s.adultQuestion, ast);
-                } else if (!this.curriculum.isTwoDigits(ast, s.kidOp))
+                } else if (!this.curriculum.isTwoDigits(ast, s.kidOp)) {
+                    if (ast?.id === s.kidOp && ['mul', 'div'].includes(s.kidOp) &&
+                        ast.args?.length === 2 && ast.args.every((arg) => arg?.type === 'num'))
+                        return fail(this.curriculum.constraint(s.kidOp));
                     return fail('숫자 두 개로 목표를 만들어봐요.');
+                }
             }
             const classification = adult
                 ? {
