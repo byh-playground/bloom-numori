@@ -1,4 +1,4 @@
-/* Real seeded match checks for both learning curricula and the normal command boundary. */
+/* Seeded combat, learning-stage and adaptive AI checks. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
@@ -9,6 +9,7 @@ for (const path of [
     'math.js',
     'kids.js',
     'adult.js',
+    'learning-progress.js',
     'perks.js',
     'ai-solver.js',
     'battle.js',
@@ -19,105 +20,215 @@ for (const path of [
         filename: path,
     });
 }
-
-const { NumoriAdult: A, NumoriKids: K, NumoriMatch: Match, MathCore: M } = scope;
-const stock = Object.fromEntries(M.numbers.map((n) => [n, 2]));
+const {
+    NumoriAdult: A,
+    NumoriKids: K,
+    NumoriMatch: Match,
+    MathCore: M,
+    NumoriLearningProgress: P,
+} = scope;
+const stock = Object.fromEntries([
+    ...M.numbers.map((n) => [n, 2]),
+    ['add', 2],
+    ['sub', 2],
+    ['mul', 2],
+    ['div', 2],
+    ['=', 2],
+]);
 let generated = 0;
 let matches = 0;
 let rejected = 0;
+const closeTo = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b);
 
-for (let level = 1; level <= A.stages.length; level++) {
-    for (let i = 0; i < 50; i++) {
-        const q = A.chooseGoal(
-            stock,
-            level,
-            null,
-            () => ((i * 37 + level * 13) % 997) / 997,
-            i + 1,
-        );
-        assert.ok(q && A.evaluateAnswer(q, q.ast).matched);
-        const slots = JSON.stringify(A.expression(q)).match(/"slot":[01]/g);
-        assert.equal(slots.length, 2);
-        assert.equal(new Set(slots).size, 2);
-        assert.equal(A.evaluateAnswer({ ...q, id: q.id + 1 }, q.ast), null);
-        generated++;
-    }
-    for (const seed of [1, 193, 500]) {
-        const xp = A.xpThresholds[level - 1];
-        const match = Match.create({ seed, kidsMode: 'adult', kidsXp: xp });
-        match.open();
-        const economy = match.economy;
-        const side = economy.sides[0];
-        const q = side.adultQuestion;
-        assert.ok(q);
-        assert.equal(side.kidLevel, level);
-        const before = { ...side.inventory };
-        const answer = A.evaluateAnswer(q, q.ast);
-        for (const route of ['bridge', 'upper', 'supply']) {
-            assert.equal(
-                economy.preview(0, 'summon', q.ast, {}, route).ok,
-                A.routes(level).includes(route),
+for (const [mode, C] of [
+    ['kids', K],
+    ['adult', A],
+]) {
+    for (let stage = 1; stage <= C.stages.length; stage++) {
+        for (let i = 0; i < 50; i++) {
+            const q = C.chooseGoal(
+                stock,
+                stage,
+                null,
+                () => ((i * 37 + stage * 13) % 997) / 997,
+                i + 1,
             );
+            assert.ok(q, mode + ' stage ' + stage);
+            assert.ok(q.op !== 'div' || String(q.b) !== '1');
+            if (mode === 'adult') {
+                assert.ok(A.evaluateAnswer(q, q.ast).matched);
+                const slots = JSON.stringify(A.expression(q)).match(/"slot":[01]/g);
+                assert.equal(slots.length, 2);
+                assert.equal(new Set(slots).size, 2);
+                assert.equal(A.evaluateAnswer({ ...q, id: q.id + 1 }, q.ast), null);
+            }
+            generated++;
         }
-        assert.equal(match.produce({ ...q.ast, id: q.id + 100 }).ok, false);
-        rejected++;
-        for (let a = 1; a <= 9; a++) {
-            for (let b = 1; b <= 9; b++) {
-                if (!(before[a] > 0 && before[b] > (a === b ? 1 : 0))) continue;
-                const ast = A.makeAnswer(q, a, b);
-                const result = A.evaluateAnswer(q, ast);
-                if (!result || result.matched) continue;
-                assert.equal(match.produce(ast).ok, false);
+        for (const seed of [1, 193, 500]) {
+            const xp = (stage - 1) * P.XP_PER_LEVEL;
+            const match = Match.create({
+                seed,
+                kidsMode: mode === 'adult' ? 'adult' : true,
+                learningStage: stage,
+                learningProfile: { xp, cleared: [] },
+            });
+            match.open();
+            const economy = match.economy;
+            const side = economy.sides[0];
+            const battle = match.battle;
+            const ast = side.summonWitness;
+            assert.ok(ast);
+            assert.equal(side.kidStage, stage);
+            assert.ok(C.ops(stage).includes(side.kidOp));
+            assert.equal(match.learning.progress.level, stage);
+            const before = { ...side.inventory };
+            const cost =
+                mode === 'adult' ? A.evaluateAnswer(side.adultQuestion, ast).cost : M.cost(ast);
+            for (const route of ['bridge', 'upper', 'supply']) {
+                assert.equal(
+                    economy.preview(0, 'summon', ast, {}, route).ok,
+                    C.routes(stage).includes(route),
+                );
+            }
+            if (mode === 'adult') {
+                const q = side.adultQuestion;
+                assert.equal(match.produce({ ...ast, id: q.id + 100 }).ok, false);
+                rejected++;
+                for (let a = 1; a <= 9; a++) {
+                    for (let b = 1; b <= 9; b++) {
+                        if (!(before[a] > 0 && before[b] > (a === b ? 1 : 0))) continue;
+                        const wrong = A.makeAnswer(q, a, b);
+                        const result = A.evaluateAnswer(q, wrong);
+                        if (!result || result.matched) continue;
+                        assert.equal(match.produce(wrong).ok, false);
+                        rejected++;
+                    }
+                }
+            }
+            if (side.kidOp === 'div') {
+                const invalid =
+                    mode === 'adult'
+                        ? A.makeAnswer(side.adultQuestion, 2, 1)
+                        : M.op('div', M.num(2), M.num(1));
+                assert.equal(economy.preview(0, 'summon', invalid, {}, 'bridge').ok, false);
                 rejected++;
             }
+            const route = C.routes(stage).at(-1);
+            const output = match.produce(ast, {}, route);
+            assert.ok(output.ok && output.matched);
+            assert.equal(output.actual, 24);
+            assert.equal(match.learning.profile.xp, xp, 'answers must not grant combat XP');
+            assert.equal(side.stats.byRoute[route], 24);
+            for (const [key, n] of Object.entries(cost)) {
+                if (M.numbers.includes(key)) assert.equal(side.inventory[key], before[key] - n);
+            }
+            closeTo(economy.learningTempo.baseline, 12 + (stage - 1) * 0.5);
+            closeTo(economy.learningTempo.targetPerMinute, economy.learningTempo.baseline + 0.65);
+            assert.ok(
+                economy.learningTempo.intervalScale >= 0.8 &&
+                    economy.learningTempo.intervalScale < 1.2,
+            );
+            if (mode === 'adult') assert.equal(match.produce(ast).ok, false);
+            // Exercise the actual authoritative damage accounting. Allied casualties never reward XP.
+            battle.spawn(1, 'archer', 11);
+            for (const unit of battle.units.filter((u) => u.side === 1)) {
+                battle.damage(unit, battle.bases[0], 1e6, 0);
+                battle.damage(unit, battle.bases[0], 1e6, 0);
+            }
+            battle.damage(
+                battle.units.find((u) => u.side === 0),
+                battle.bases[1],
+                1e6,
+                0,
+            );
+            battle.damage(battle.towers[1].bridge, battle.bases[0], 1e6, 0);
+            battle.damage(battle.towers[1].bridge, battle.bases[0], 1e6, 0);
+            assert.equal(match.learning.earned.total, 61);
+            assert.equal(match.learning.profile.xp, xp + 61);
+            assert.equal(match.learning.profile.xp, xp + 61, 'idempotent snapshot');
+            assert.equal(match.learning.profile.cleared.length, 0);
+            battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
+            assert.equal(battle.winner, 0);
+            assert.equal(match.learning.earned.total, 161);
+            assert.equal(match.learning.profile.xp, xp + 161);
+            assert.ok(match.learning.profile.cleared.includes(stage));
+            assert.equal(match.learning.progress.level, Math.min(stage + 1, C.stages.length));
+            assert.equal(side.kidStage, stage, 'a running match never changes stages');
+            match.close();
+            matches++;
         }
-        assert.equal(side.kidXp, xp);
-        const route = A.routes(level).at(-1);
-        const output = match.produce(q.ast, {}, route);
-        assert.ok(output.ok && output.matched);
-        assert.equal(output.actual, 24);
-        assert.equal(side.kidXp, xp + 1);
-        assert.equal(side.stats.byRoute[route], 24);
-        for (const [key, n] of Object.entries(answer.cost)) {
-            assert.equal(side.inventory[key], before[key] - n);
-        }
-        assert.equal(side.stats.operators[q.op], 1);
-        assert.equal(match.produce(q.ast).ok, false);
-        for (let i = 0; i < 10; i++) match.step();
-        match.close();
-        matches++;
     }
-    if (level < A.stages.length) {
-        const xp = A.xpThresholds[level] - 1;
-        const match = Match.create({ seed: 193, kidsMode: 'adult', kidsXp: xp });
-        match.open();
-        const side = match.economy.sides[0];
-        const output = match.produce(side.adultQuestion.ast);
-        assert.ok(output.ok && output.levelUp);
-        assert.equal(side.kidLevel, level + 1);
-        match.close();
-    }
+    assert.equal(P.progress(mode, P.migrate(mode, C.legacyXpThresholds[2]).xp).level, 3);
+    assert.equal(P.migrate(mode, C.legacyXpThresholds[2]).cleared.length, 0);
+    assert.throws(
+        () => Match.create({ kidsMode: mode === 'adult' ? 'adult' : true, learningStage: 2 }),
+        /해금/,
+    );
+    const loss = Match.create({ kidsMode: mode === 'adult' ? 'adult' : true });
+    loss.open();
+    loss.battle.spawn(1, 'archer', 1);
+    loss.battle.damage(loss.battle.units[0], loss.battle.bases[0], 1e6, 0);
+    loss.battle.damage(loss.battle.bases[0], loss.battle.bases[1], 1e6, 0);
+    assert.equal(loss.battle.winner, 1);
+    assert.equal(loss.learning.profile.xp, 1);
+    assert.equal(loss.learning.profile.cleared.length, 0);
+    loss.close();
 }
-
-assert.equal(A.chooseGoal({ 2: 1 }, 1, null), null);
+assert.equal(K.chooseGoal({ 1: 2, 7: 1, div: 1 }, 5), null);
+assert.equal(A.chooseGoal({ 1: 3 }, 4), null);
 assert.equal(A.chooseGoal({ 7: 2 }, 8, null), null);
-const matrix = { op: 'matmul', fixed: [2, 1, 1, 2, 3, 1] };
-assert.equal(A.calculate(matrix, 3, 2).text, '[9, 8] [7, 4]');
+assert.equal(A.calculate({ op: 'matmul', fixed: [2, 1, 1, 2, 3, 1] }, 3, 2).text, '[9, 8] [7, 4]');
 assert.equal(A.calculate({ op: 'norm', fixed: [] }, 3, 4).text, '5');
 assert.equal(A.calculate({ op: 'tan', fixed: [] }, 3, 2).text, '√3');
 assert.equal(A.calculate({ op: 'log', fixed: [] }, 2, 8).text, '3');
 
-for (const xp of K.xpThresholds) {
-    const match = Match.create({ seed: 193, kidsMode: true, kidsXp: xp });
+function tempoScenario(active) {
+    const match = Match.create({ seed: 193, kidsMode: true, learningStage: 1 });
     match.open();
-    const side = match.economy.sides[0];
-    assert.equal(match.produce(side.summonWitness).actual, 24);
-    assert.equal(side.kidXp, xp + 1);
+    const economy = match.economy;
+    const player = economy.sides[0];
+    // Isolate pacing from combat defeat, population pressure and resource scarcity.
+    for (const side of economy.sides)
+        for (const key of [...M.numbers, 'add', 'sub', 'mul', 'div', '='])
+            side.inventory[key] = 100;
+    assert.ok(match.produce(player.summonWitness).ok);
+    const launches = [];
+    const scales = [];
+    let produced = 0;
+    for (let i = 1; i <= 1100; i++) {
+        if (active && i % 50 === 0 && i <= 600) assert.ok(match.produce(player.summonWitness).ok);
+        economy.tick(0.1);
+        if (economy.sides[1].stats.produced > produced) {
+            produced = economy.sides[1].stats.produced;
+            launches.push(economy.time);
+            scales.push(economy.learningTempo.intervalScale);
+        }
+        if (i === 600)
+            closeTo(
+                economy.learningTempo.targetPerMinute,
+                12 + 0.65 * economy.learningTempo.playerPerMinute,
+            );
+    }
+    assert.ok(new Set(scales).size > 3, 'AI interval must vary by wave');
+    assert.ok(scales.every((n) => n >= 0.8 && n < 1.2));
+    if (!active) closeTo(economy.learningTempo.targetPerMinute, 12);
+    const firstMinute = launches.filter((time) => time <= 60).length;
     match.close();
+    return { firstMinute, launches: launches.length };
 }
+const passive = tempoScenario(false);
+const active = tempoScenario(true);
+assert.ok(
+    passive.firstMinute >= 9 && passive.firstMinute <= 15,
+    'stage one must be near a five-second baseline',
+);
+assert.ok(active.firstMinute > passive.firstMinute, 'AI adapts to higher player pace');
+
 const normal = Match.create({ seed: 193 });
 normal.open();
+assert.equal(normal.learning, null);
+assert.equal(normal.economy.learningTempo, null);
 assert.ok(normal.produce(normal.economy.sides[0].summonWitness).ok);
 assert.equal(normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
 normal.close();
-console.log({ generated, matches, rejected, kids: K.stages.length, normal: true });
+console.log({ generated, matches, rejected, passive, active, normal: true });

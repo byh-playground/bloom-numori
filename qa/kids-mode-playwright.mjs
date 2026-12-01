@@ -1,6 +1,6 @@
 /* Reusable deterministic Kids mode acceptance:
  * real solo Economy and Battle, two number inputs, seven lessons,
- * exact production, lane gating, XP persistence and mobile control areas.
+ * exact production, lane gating, stage replay and mobile control areas.
  */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -15,12 +15,12 @@ const browser = await chromium.launch({
 });
 const levels = [
     { xp: 0, level: 1, ops: ['add'], routes: ['bridge'] },
-    { xp: 3, level: 2, ops: ['sub'], routes: ['bridge'] },
-    { xp: 7, level: 3, ops: ['add', 'sub'], routes: ['bridge', 'upper'] },
-    { xp: 12, level: 4, ops: ['mul'], routes: ['bridge', 'upper'] },
-    { xp: 18, level: 5, ops: ['div'], routes: ['bridge', 'upper'] },
-    { xp: 25, level: 6, ops: ['mul', 'div'], routes: ['bridge', 'upper', 'supply'] },
-    { xp: 33, level: 7, ops: ['add', 'sub', 'mul', 'div'], routes: ['bridge', 'upper', 'supply'] },
+    { xp: 150, level: 2, ops: ['sub'], routes: ['bridge'] },
+    { xp: 300, level: 3, ops: ['add', 'sub'], routes: ['bridge', 'upper'] },
+    { xp: 450, level: 4, ops: ['mul'], routes: ['bridge', 'upper'] },
+    { xp: 600, level: 5, ops: ['div'], routes: ['bridge', 'upper'] },
+    { xp: 750, level: 6, ops: ['mul', 'div'], routes: ['bridge', 'upper', 'supply'] },
+    { xp: 900, level: 7, ops: ['add', 'sub', 'mul', 'div'], routes: ['bridge', 'upper', 'supply'] },
 ];
 const screens = [
     { name: 'desktop', viewport: { width: 1440, height: 900 } },
@@ -38,28 +38,36 @@ async function run(level, screen, number) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
-    await page.evaluate((xp) => localStorage.setItem('numori.kids.xp.v1', String(xp)), level.xp);
+    await page.evaluate(
+        (xp) =>
+            localStorage.setItem('numori.kids.progress.v2', JSON.stringify({ xp, cleared: [] })),
+        level.xp,
+    );
     await page.locator('#titleScreen [data-act="kids"]').click();
+    await page.locator('#modal [data-stage="' + level.level + '"]').waitFor();
+    assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level.level);
+    await page.locator('#modal [data-stage="' + level.level + '"]').click();
     await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
     const state = await page.evaluate(() => {
         const s = globalThis.Numori.economy.sides[0];
         const M = globalThis.MathCore;
         return {
-            xp: s.kidXp,
-            level: s.kidLevel,
+            xp: globalThis.Numori.learning.profile.xp,
+            level: s.kidStage,
             op: s.kidOp,
             goal: s.targets.summon,
             witness: M.format(s.summonWitness),
             a: s.summonWitness.args[0].key,
             b: s.summonWitness.args[1].key,
             available: { ...s.inventory },
-            allowed: globalThis.NumoriKids.routes(s.kidLevel),
+            allowed: globalThis.NumoriKids.routes(s.kidStage),
             backend: globalThis.Numori.world.renderStats.backend,
         };
     });
     assert.equal(state.level, level.level);
     assert.equal(state.xp, level.xp);
     assert.ok(level.ops.includes(state.op), level.level + ': forbidden operator');
+    if (state.op === 'div') assert.notEqual(state.b, '1');
     assert.deepEqual(state.allowed, level.routes);
     assert.equal(
         await page.locator('#gameScreen').getAttribute('data-kids-route-count'),
@@ -132,25 +140,22 @@ async function run(level, screen, number) {
         await page.mouse.move(x + (lane === 'upper' ? -50 : 50), y, { steps: 3 });
         await page.mouse.up();
     }
-    await page.waitForFunction(
-        (initial) => globalThis.Numori.economy.sides[0].kidXp === initial + 1,
-        level.xp,
-        { timeout: 8000 },
-    );
+    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
     const result = await page.evaluate(() => {
         const s = globalThis.Numori.economy.sides[0];
         return {
             produced: s.stats.produced,
             byRoute: { ...s.stats.byRoute },
-            xp: s.kidXp,
-            level: s.kidLevel,
+            xp: globalThis.Numori.learning.profile.xp,
+            level: s.kidStage,
             target: s.targets.summon,
             op: s.kidOp,
-            saved: Number(localStorage.getItem('numori.kids.xp.v1')),
+            saved: JSON.parse(localStorage.getItem('numori.kids.progress.v2')).xp,
         };
     });
-    assert.equal(result.xp, level.xp + 1, 'exact solve grants one XP');
-    assert.equal(result.saved, result.xp, 'XP must persist');
+    assert.equal(result.xp, level.xp, 'exact solve grants no combat XP');
+    assert.equal(result.saved, result.xp);
+    assert.equal(result.level, level.level);
     assert.equal(result.produced, 24);
     assert.equal(result.byRoute[lane], 24, 'lane swipe sent to wrong route');
     assert.ok(
@@ -168,9 +173,9 @@ async function run(level, screen, number) {
         await page.locator('#modal [data-act="restart"]').click();
         await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
         assert.equal(
-            await page.evaluate(() => globalThis.Numori.economy.sides[0].kidXp),
-            1,
-            'kids restart must retain current learned XP and mode',
+            await page.evaluate(() => globalThis.Numori.learning.profile.xp),
+            0,
+            'kids restart retains combat progression without awarding answer XP',
         );
     }
     console.log(
@@ -205,8 +210,9 @@ try {
             indivisible: K.chooseGoal({ 2: 1, 5: 1, div: 1 }, 5) === null,
             validDivision: K.chooseGoal({ 2: 1, 4: 1, div: 1 }, 5)?.target === 2,
             allStages: K.stages.length === 7,
-            levelStart: K.levelForXp(0) === 1,
-            levelEnd: K.levelForXp(33) === 7,
+            divisionByOne: K.chooseGoal({ 1: 2, 7: 1, div: 1 }, 5) === null,
+            levelStart: globalThis.NumoriLearningProgress.progress('kids', 0).level === 1,
+            levelEnd: globalThis.NumoriLearningProgress.progress('kids', 900).level === 7,
         };
     });
     for (const [name, value] of Object.entries(unit)) assert.equal(value, true, name);

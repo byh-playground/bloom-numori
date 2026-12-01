@@ -14,6 +14,39 @@
         }
     })();
     let tutorialRunning = false;
+    const Learning = globalThis.NumoriLearningProgress;
+    const learningProfiles = new Map();
+    const learningStore = (() => {
+        try {
+            return localStorage;
+        } catch {
+            return null;
+        }
+    })();
+    const LEARNING_SAVE_INTERVAL = 2000;
+    let learningSave = null;
+    function learningProfile(mode) {
+        if (!learningProfiles.has(mode))
+            learningProfiles.set(mode, Learning.load(mode, learningStore));
+        return learningProfiles.get(mode);
+    }
+    function syncLearning(force = false) {
+        const state = match?.learning;
+        if (!state || !learningSave) return state;
+        learningProfiles.set(state.mode, state.profile);
+        const cleared = state.profile.cleared.join(',');
+        const dirty = state.profile.xp !== learningSave.xp || cleared !== learningSave.cleared;
+        const now = performance.now();
+        if (dirty && (force || now - learningSave.savedAt >= LEARNING_SAVE_INTERVAL)) {
+            Learning.save(state.mode, learningStore, state.profile);
+            learningSave = { xp: state.profile.xp, cleared, savedAt: now };
+        }
+        return state;
+    }
+    window.addEventListener('pagehide', () => syncLearning(true));
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) syncLearning(true);
+    });
     function persistPerks() {
         try {
             NumoriPerks.save(localStorage, perkProfile);
@@ -139,6 +172,66 @@
         modal.close();
         modalPage = '';
     }
+    function openLearningStages(mode) {
+        const curriculum = Learning.curriculum(mode);
+        const profile = learningProfile(mode);
+        const progress = Learning.progress(mode, profile.xp);
+        const xpText =
+            progress.next === null
+                ? '모든 스테이지 해금'
+                : progress.current + ' / ' + progress.next + ' XP';
+        const stages = curriculum.stages
+            .map((stage, i) => {
+                const n = i + 1;
+                const unlocked = Learning.canPlay(mode, profile, n);
+                const cleared = profile.cleared.includes(n);
+                const state = !unlocked
+                    ? '잠김'
+                    : cleared
+                      ? '✓ 클리어'
+                      : n === progress.level
+                        ? '새 도전'
+                        : '플레이 가능';
+                return (
+                    '<button type="button" class="learning-stage' +
+                    (unlocked && n === progress.level ? ' latest' : '') +
+                    '" data-act="playStage" data-mode="' +
+                    mode +
+                    '" data-stage="' +
+                    n +
+                    '"' +
+                    (unlocked ? '' : ' disabled') +
+                    '><span class="stage-number">' +
+                    n +
+                    '</span><span class="stage-description"><strong>' +
+                    stage.name +
+                    '</strong><small>' +
+                    curriculum.routes(n).length +
+                    '라인 · ' +
+                    state +
+                    '</small></span></button>'
+                );
+            })
+            .join('');
+        openPanel(
+            mode === 'adult' ? '성인 모드 · 스테이지' : '유아 모드 · 스테이지',
+            '<section class="learning-profile"><div><strong>Lv.' +
+                progress.level +
+                '</strong><span>' +
+                xpText +
+                '</span></div><div class="learning-bar" aria-hidden="true"><i style="width:' +
+                progress.ratio * 100 +
+                '%"></i></div><small>레벨에 따라 스테이지가 열려요 · 클리어 ' +
+                profile.cleared.length +
+                '/' +
+                curriculum.stages.length +
+                '</small></section><div class="learning-stages" aria-label="스테이지 선택">' +
+                stages +
+                '</div>',
+            'stages',
+        );
+        modal.querySelector('.learning-stage.latest')?.scrollIntoView({ block: 'nearest' });
+    }
     function menu() {
         openPanel(
             '경기 메뉴',
@@ -149,7 +242,9 @@
                 button('help', '플레이 방법') +
                 (series
                     ? button('askSurrender', '기권하기', 'wide')
-                    : button('restart', '다시 시작') + button('leave', '메인 화면')) +
+                    : button('restart', '다시 시작') +
+                      (kidsMode ? button('stages', '스테이지 선택') : '') +
+                      button('leave', '메인 화면')) +
                 '</div>',
             'menu',
         );
@@ -175,7 +270,7 @@
                 '<div class="help-simple">' +
                     '<p><b>① 숫자 두 개</b><span>중앙 수식의 빈칸을 눌러 목표와 같은 결과를 만드세요.</span></p>' +
                     '<p><b>② 첫 문제</b><span>빛나는 숫자를 순서대로 누르면 완성됩니다. 힌트는 언제든 다시 볼 수 있어요.</span></p>' +
-                    '<p><b>③ 출격</b><span>정확한 정답으로 병력을 보내면 학습 경험치가 올라요. 전선은 단계별로 열립니다.</span></p>' +
+                    '<p><b>③ 출격</b><span>적 유닛·타워·본진을 처치하면 XP를 얻어요. 레벨이 오르면 다음 스테이지가 열려요.</span></p>' +
                     '</div>',
                 'help',
             );
@@ -305,6 +400,7 @@
     function cleanView() {
         kidsMode = false;
         adultMode = false;
+        learningSave = null;
         $('#gameScreen').classList.remove('kids-mode', 'adult-mode');
         delete $('#gameScreen').dataset.kidsRouteCount;
         ftue?.destroy();
@@ -324,6 +420,7 @@
         modalPage = '';
     }
     function cleanup() {
+        syncLearning(true);
         const previousSeries = series;
         series = null;
         previousSeries?.close();
@@ -404,7 +501,7 @@
             $('#modalBody p').textContent = reason;
         }
     }
-    function makeMatch(role, send = () => false, tutorial = false, kids = false) {
+    function makeMatch(role, send = () => false, tutorial = false, kids = false, stage = 1) {
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
             : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -413,11 +510,8 @@
             seed,
             difficulty: kids ? 'easy' : level,
             kidsMode: role === 'solo' && kids,
-            kidsXp: kids
-                ? (kids === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids).read(
-                      localStorage,
-                  )
-                : 0,
+            learningStage: stage,
+            learningProfile: kids ? learningProfile(kids === 'adult' ? 'adult' : 'kids') : {},
             perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
@@ -439,9 +533,18 @@
         match = instance;
         return instance;
     }
-    function start(tutorial = false, kids = false) {
+    function start(tutorial = false, kids = false, stage = 1) {
+        if (
+            kids &&
+            !Learning.canPlay(
+                kids === 'adult' ? 'adult' : 'kids',
+                learningProfile(kids === 'adult' ? 'adult' : 'kids'),
+                stage,
+            )
+        )
+            return;
         cleanup();
-        makeMatch('solo', undefined, tutorial, kids).open();
+        makeMatch('solo', undefined, tutorial, kids, stage).open();
     }
     function enterMatch(instance, tutorial, kids = false) {
         titleShowcase.stop();
@@ -452,6 +555,14 @@
         battle = instance.battle;
         economy = instance.economy;
         localSide = instance.side;
+        if (kidsMode) {
+            const profile = instance.learning.profile;
+            learningSave = {
+                xp: profile.xp,
+                cleared: profile.cleared.join(','),
+                savedAt: performance.now(),
+            };
+        }
         paused = false;
         endShown = false;
         lastHud = -Infinity;
@@ -468,7 +579,7 @@
         world = NumoriWorld.mount($('#world'), {
             localSide,
             role: instance.role,
-            kidsLevel: kids ? economy.sides[localSide].kidLevel : 0,
+            kidsLevel: kids ? economy.sides[localSide].kidStage : 0,
         });
         // Prepared orders share one HUD/navigation path, whether released singly or together.
         const finishPrepared = (p, followOpening) => {
@@ -503,8 +614,9 @@
                       question: economy.sides[localSide].adultQuestion,
                       goal: economy.sides[localSide].targets.summon,
                       op: economy.sides[localSide].kidOp,
-                      level: economy.sides[localSide].kidLevel,
-                      xp: economy.sides[localSide].kidXp,
+                      stage: economy.sides[localSide].kidStage,
+                      progress: instance.learning.progress,
+                      solved: economy.sides[localSide].stats.hits,
                       sample: economy.sides[localSide].summonWitness,
                       inventory: economy.sides[localSide].inventory,
                   }),
@@ -519,7 +631,7 @@
                       economy.preview(localSide, 'summon', ast, reservations, route),
                   produce(ast, reservations, route) {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                      if (!curriculum.routes(economy.sides[localSide].kidLevel).includes(route))
+                      if (!curriculum.routes(economy.sides[localSide].kidStage).includes(route))
                           return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
                       const opening = economy.sides[localSide].stats.firstProduction === null;
                       const finish = (outcome) => {
@@ -531,7 +643,6 @@
                               else world.followDeployment(outcome.route);
                               showLaunchReceipt(outcome);
                               closeHint();
-                              curriculum.save(localStorage, economy.sides[localSide].kidXp);
                           }
                           return outcome;
                       };
@@ -541,6 +652,7 @@
                           : finish(result);
                   },
                   onExact: () => audio.play('ready'),
+                  onLevelUp: () => audio.play('bonus'),
                   onChange: () => {
                       audio.play('pick');
                       lastHud = -Infinity;
@@ -717,6 +829,7 @@
     function step() {
         if (paused || battle.winner >= 0) return { status: 'held' };
         const progress = match.step();
+        if (kidsMode) syncLearning();
         if (receiptUntil && battle.time >= receiptUntil) {
             $('#launchReceipt').hidden = true;
             receiptUntil = 0;
@@ -730,8 +843,34 @@
         const won = battle.winner === localSide,
             s = economy.sides[localSide],
             st = s.stats;
+        const learning = syncLearning(true);
         let rewardMessage = '';
-        if (won && match?.role === 'solo' && !tutorialRunning) {
+        if (learning) {
+            const { earned, progress, initialLevel, stage } = learning;
+            const unlocked = progress.level > initialLevel;
+            rewardMessage =
+                '<section class="learning-result"><strong>스테이지 ' +
+                stage +
+                (won ? ' 클리어!' : ' 도전 종료') +
+                '</strong><dl><dt>적 유닛 ' +
+                earned.kills +
+                '마리 처치</dt><dd>+' +
+                earned.unitXp +
+                ' XP</dd><dt>적 타워 ' +
+                earned.towers +
+                '개 파괴</dt><dd>+' +
+                earned.towerXp +
+                ' XP</dd><dt>적 본진 파괴</dt><dd>+' +
+                earned.baseXp +
+                ' XP</dd></dl><div class="learning-total"><span>획득 XP</span><strong>+' +
+                earned.total +
+                '</strong></div><p>Lv.' +
+                progress.level +
+                (unlocked
+                    ? ' · 스테이지 ' + progress.level + '까지 해금!'
+                    : ' · 경험치 누적 완료') +
+                '</p></section>';
+        } else if (won && match?.role === 'solo' && !tutorialRunning) {
             const drop = NumoriPerks.recordWin(perkProfile);
             perkProfile = drop.profile;
             persistPerks();
@@ -752,7 +891,14 @@
             ['경기 시간', formatTime(battle.time)],
             ['총 출격 병력', st.produced],
             ['확보한 거인', battle.station.recruits[localSide] + '마리'],
-            ['파괴한 적 타워', battle.stats.towerLosses[1 - localSide] + ' / 2'],
+            [
+                '파괴한 적 타워',
+                battle.stats.towerLosses[1 - localSide] +
+                    ' / ' +
+                    (learning
+                        ? economy.curriculum.routes(learning.stage).length
+                        : Object.keys(Battle.routes).length),
+            ],
             ['최대 동시 병력', st.maxArmy],
             [
                 '병종별 출격',
@@ -791,14 +937,22 @@
                 : won
                   ? '승리 · 적 본진 함락'
                   : '패배 · 아군 본진 함락',
-            '<dl class="result-stats">' +
+            (learning ? rewardMessage : '') +
+                '<dl class="result-stats">' +
                 rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
                 '</dl>' +
-                rewardMessage +
+                (learning ? '' : rewardMessage) +
                 '<div class="modal-actions">' +
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
-                    : button('restart', '재경기')) +
+                    : learning
+                      ? (won &&
+                        Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
+                            ? button('nextStage', '다음 스테이지', 'wide stage-next')
+                            : '') +
+                        button('restart', won ? '다시 플레이' : '다시 도전') +
+                        button('stages', '스테이지 선택')
+                      : button('restart', '재경기')) +
                 button('leave', '메인 화면') +
                 '</div>',
             'result',
@@ -812,9 +966,9 @@
     function hud() {
         const s = economy.sides[localSide];
         if (kidsMode) {
-            world?.setKidsLevel(s.kidLevel);
+            world?.setKidsLevel(s.kidStage);
             $('#gameScreen').dataset.kidsRouteCount = String(
-                economy.curriculum.routes(s.kidLevel).length,
+                economy.curriculum.routes(s.kidStage).length,
             );
         }
         $('#timer').textContent = formatTime(battle.time);
@@ -931,7 +1085,7 @@
                 break;
             case 'start':
             case 'restart':
-                start(false, adultMode ? 'adult' : kidsMode);
+                start(false, adultMode ? 'adult' : kidsMode, match?.learning?.stage ?? 1);
                 break;
             case 'hint':
                 if ($('#targetHint').hidden) showHint();
@@ -973,11 +1127,40 @@
                 start(true);
                 break;
             case 'kids':
-                start(false, true);
+                openLearningStages('kids');
                 break;
             case 'adult':
-                start(false, 'adult');
+                openLearningStages('adult');
                 break;
+            case 'playStage':
+                if (
+                    modal.open &&
+                    modalPage === 'stages' &&
+                    !b.disabled &&
+                    ['kids', 'adult'].includes(b.dataset.mode)
+                ) {
+                    start(
+                        false,
+                        b.dataset.mode === 'adult' ? 'adult' : true,
+                        Number(b.dataset.stage),
+                    );
+                }
+                break;
+            case 'nextStage': {
+                const learning = syncLearning(true);
+                if (
+                    learning &&
+                    Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
+                )
+                    start(false, learning.mode === 'adult' ? 'adult' : true, learning.stage + 1);
+                break;
+            }
+            case 'stages': {
+                const mode = adultMode ? 'adult' : 'kids';
+                returnToTitle();
+                openLearningStages(mode);
+                break;
+            }
             case 'leave':
                 returnToTitle();
                 break;
@@ -1093,6 +1276,9 @@
             },
             get adultMode() {
                 return adultMode;
+            },
+            get learning() {
+                return match?.learning ?? null;
             },
             get ftue() {
                 return ftue?.diagnostics ?? null;

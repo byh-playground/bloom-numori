@@ -50,15 +50,17 @@ globalThis.NumoriKidsEditor = (() => {
         let noticeAt = 0;
         let gesture = null;
         let suppressedClick = null;
-        let introLevel = 0;
+        let introStage = 0;
+        let lastPlayerLevel = null;
         let introUntil = 0;
         element.classList.add('kids-editor');
         element.classList.toggle('adult-editor', adult);
         element.innerHTML = `
             <div class="ki-head">
                 <div class="ki-level">
+                    <strong class="ki-level-name">스테이지 1 · 더하기</strong>
                     <strong class="ki-lv">Lv.1</strong>
-                    <span class="ki-level-name">더하기</span>
+                    <span class="ki-xp-text">0 / 150 XP</span>
                     <div class="ki-xp-track" aria-hidden="true"><i class="ki-xp-fill"></i></div>
                 </div>
                 <div class="ki-goal"><span>목표</span><strong>—</strong></div>
@@ -113,12 +115,22 @@ globalThis.NumoriKidsEditor = (() => {
                 : M.op(target.op, M.num(digits[0]), M.num(digits[1]));
         }
         function showIntro(target) {
-            introTitle.textContent = 'Lv.' + target.level + ' · ' + K.stage(target.level).name;
-            introText.textContent = K.use(target.level, target.op);
+            introTitle.textContent =
+                '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
+            introText.textContent = K.use(target.stage, target.op);
             introExample.textContent = adult ? K.example(target.question) : '';
             introExample.hidden = !introExample.textContent;
             introUntil = performance.now() + 8500;
             intro.hidden = false;
+        }
+        function showLevelUp(progress) {
+            introTitle.textContent = 'Lv.' + progress.level + ' · 레벨 UP!';
+            introText.textContent =
+                '스테이지 ' + progress.level + '까지 해금됐어요. 현재 전투는 그대로 진행해요.';
+            introExample.hidden = true;
+            introUntil = performance.now() + 3500;
+            intro.hidden = false;
+            options.onLevelUp?.();
         }
         function renderAdultQuestion(question) {
             const equation = $('.ki-equation');
@@ -138,7 +150,9 @@ globalThis.NumoriKidsEditor = (() => {
             goal.setAttribute('aria-label', '목표 ' + question.target.text);
         }
         function available(number, replacing = selected) {
-            const stock = current().inventory;
+            const target = current();
+            if (target.op === 'div' && replacing === 1 && number === '1') return false;
+            const stock = target.inventory;
             return (
                 (stock[number] || 0) >
                 digits.reduce((used, n, i) => used + Number(i !== replacing && n === number), 0)
@@ -147,7 +161,7 @@ globalThis.NumoriKidsEditor = (() => {
         function refresh() {
             if (destroyed) return;
             const target = current();
-            const key = [target.goal, target.op, target.level, target.question?.id].join('/');
+            const key = [target.goal, target.op, target.stage, target.question?.id].join('/');
             if (key !== goalKey) {
                 goalKey = key;
                 digits[0] = digits[1] = null;
@@ -158,33 +172,41 @@ globalThis.NumoriKidsEditor = (() => {
                 lastInteraction = performance.now();
                 if (adult) renderAdultQuestion(target.question);
             }
-            if (target.op && introLevel !== target.level) {
-                introLevel = target.level;
+            if (target.op && introStage !== target.stage) {
+                introStage = target.stage;
                 showIntro(target);
             }
             if (performance.now() >= introUntil) intro.hidden = true;
-            element.dataset.level = String(target.level);
+            const progress = target.progress;
+            if (lastPlayerLevel !== null && progress.level > lastPlayerLevel) showLevelUp(progress);
+            lastPlayerLevel = progress.level;
+            element.dataset.stage = String(target.stage);
+            element.dataset.level = String(progress.level);
             element.dataset.op = target.op || '';
-            set('.ki-lv', 'Lv.' + target.level);
-            set('.ki-level-name', K.stage(target.level).name);
+            set('.ki-lv', 'Lv.' + progress.level);
+            const stageName = '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
+            set('.ki-level-name', stageName);
+            $('.ki-level-name').title = stageName;
+            set(
+                '.ki-xp-text',
+                progress.next === null
+                    ? '최고 레벨'
+                    : progress.current + ' / ' + progress.next + ' XP',
+            );
             if (!adult) {
                 set('.ki-goal strong', target.goal == null ? '…' : String(target.goal));
                 set('.ki-op', K.symbol[target.op] || '·');
             }
-            const progress = K.progress(target.xp);
             const sample = target.sample?.args;
-            const xpWithinStage = progress.current;
-            const showDetailed = hintRequested || mistakes >= 2 || xpWithinStage === 0;
+            const showDetailed = hintRequested || mistakes >= 2 || target.solved === 0;
             const showPartial =
                 !showDetailed &&
-                (xpWithinStage < 2 || mistakes >= 1 || performance.now() - lastInteraction > 7000);
+                (target.solved < 2 || mistakes >= 1 || performance.now() - lastInteraction > 7000);
             if (sample && showDetailed && digits[selected] === sample[selected].key) {
                 const next = digits.findIndex((digit, i) => digit !== sample[i].key);
                 if (next >= 0) selected = next;
             }
-            $('.ki-xp-fill').style.width =
-                (progress.next ? Math.min(100, (100 * progress.current) / progress.next) : 100) +
-                '%';
+            $('.ki-xp-fill').style.width = progress.ratio * 100 + '%';
             const first = digits[0],
                 second = digits[1];
             for (const [i, digit] of digits.entries()) {
@@ -284,7 +306,7 @@ globalThis.NumoriKidsEditor = (() => {
                 hint.textContent = example;
             }
             hint.hidden = !example;
-            const routes = K.routes(target.level);
+            const routes = K.routes(target.stage);
             routeTip.textContent =
                 routes.length === 1
                     ? ''
@@ -319,7 +341,7 @@ globalThis.NumoriKidsEditor = (() => {
             refresh();
         }
         async function deploy(route) {
-            if (destroyed || awaiting || !ast() || !K.routes(current().level).includes(route))
+            if (destroyed || awaiting || !ast() || !K.routes(current().stage).includes(route))
                 return;
             const formula = ast();
             if (!options.preview(formula, {}, route).ok) return;
@@ -339,9 +361,7 @@ globalThis.NumoriKidsEditor = (() => {
                 hintRequested = false;
                 mistakes = 0;
                 options.onSuccess?.(result);
-                notice = result.levelUp
-                    ? '★ Lv.' + result.kidLevel + ' · 새 연산을 배워요!'
-                    : '✓ 잘했어! 다음 목표!';
+                notice = '✓ 잘했어! 다음 목표!';
                 noticeAt = performance.now();
                 const pulse = launch;
                 if (!reduced.matches && pulse.animate)
@@ -363,13 +383,13 @@ globalThis.NumoriKidsEditor = (() => {
         }
         function routeForX(dx) {
             const wanted = dx <= -30 ? 'upper' : dx >= 30 ? 'supply' : 'bridge';
-            return K.routes(current().level).includes(wanted) ? wanted : 'bridge';
+            return K.routes(current().stage).includes(wanted) ? wanted : 'bridge';
         }
         function routeCue(route, visible) {
-            cue.hidden = !visible || K.routes(current().level).length === 1;
+            cue.hidden = !visible || K.routes(current().stage).length === 1;
             if (!cue.hidden)
                 for (const node of cue.children) {
-                    node.hidden = !K.routes(current().level).includes(node.dataset.route);
+                    node.hidden = !K.routes(current().stage).includes(node.dataset.route);
                     node.classList.toggle('chosen', node.dataset.route === route);
                 }
             options.onAim?.(visible ? route : null);
@@ -383,7 +403,7 @@ globalThis.NumoriKidsEditor = (() => {
             )
                 return;
             gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
-            if (K.routes(current().level).length > 1) {
+            if (K.routes(current().stage).length > 1) {
                 const rect = launch.getBoundingClientRect();
                 const width = Math.min(250, window.innerWidth - 12);
                 cue.style.width = width + 'px';

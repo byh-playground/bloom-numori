@@ -74,15 +74,24 @@
     background: #e8f0dd;
 }
 .ki-lv {
-    font-size: 17px;
+    font-size: 13px;
     font-weight: 900;
     white-space: nowrap;
 }
 .ki-level-name {
+    grid-column: 1 / -1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 12px;
+}
+.ki-xp-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
 }
 .ki-xp-track {
     grid-column: 1 / -1;
@@ -97,6 +106,12 @@
     height: 100%;
     width: 0;
     background: #e8ae37;
+    transition: width 180ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+    .ki-xp-fill {
+        transition: none;
+    }
 }
 .ki-goal {
     display: flex;
@@ -578,4 +593,117 @@
     .adult-editor .ki-goal strong {
         font-size: 18px;
     }
+}
+
+/* Stage selection reuses the game's native dialog and preserves the play area. */
+.learning-profile {
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid #94b59c;
+    background: #e8f0dd;
+}
+.learning-profile > div:first-child,
+.learning-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.learning-profile strong,
+.learning-total strong {
+    font-size: 19px;
+    color: #226548;
+}
+.learning-profile span,
+.learning-profile small {
+    font-size: 12px;
+}
+.learning-bar {
+    height: 7px;
+    border-radius: 10px;
+    background: #b6ccb1;
+    overflow: hidden;
+}
+.learning-bar i {
+    display: block;
+    height: 100%;
+    background: #e8ae37;
+}
+.learning-stages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+.learning-stage {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 52px;
+    min-width: 0;
+    padding: 7px;
+    border: 1px solid #9eb49a;
+    border-radius: 9px;
+    background: #f9fbf4;
+    color: #214537;
+    text-align: left;
+    cursor: pointer;
+}
+.learning-stage.latest {
+    border: 2px solid #4c9565;
+    background: #e5f3d9;
+}
+.learning-stage:disabled {
+    color: #777e74;
+    background: #eceee9;
+    border-color: #cfd4ca;
+    cursor: default;
+}
+.stage-number {
+    flex: 0 0 24px;
+    text-align: center;
+    font-size: 17px;
+    font-weight: 900;
+}
+.stage-description {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+}
+.stage-description strong {
+    font-size: 12px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+.stage-description small {
+    font-size: 10px;
+    line-height: 1.25;
+}
+.learning-result {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    background: #e8f0dd;
+    border: 1px solid #94b59c;
+    border-radius: 10px;
+}
+.learning-result dl {
+    font-size: 13px;
+    margin: 8px 0;
+}
+.learning-total {
+    border-top: 1px solid #a9bdaa;
+    padding-top: 7px;
+}
+.learning-result p {
+    margin: 4px 0 0;
+    color: #226548;
+    font-weight: 750;
+}
+#modal .stage-next {
+    background: #226548;
+    color: white;
+    border-color: #226548;
+    font-weight: 800;
 }

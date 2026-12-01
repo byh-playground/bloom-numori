@@ -2,8 +2,8 @@
  * Pure goal selection: every target is built from two resource-owned digit tiles. */
 globalThis.NumoriKids = (() => {
     'use strict';
-    const STORAGE_KEY = 'numori.kids.xp.v1';
-    const xpThresholds = Object.freeze([0, 3, 7, 12, 18, 25, 33]);
+    // Answer-based thresholds are retained only to migrate v1 profiles.
+    const legacyXpThresholds = Object.freeze([0, 3, 7, 12, 18, 25, 33]);
     const stages = Object.freeze([
         { ops: ['add'], routes: ['bridge'], name: '더하기' },
         { ops: ['sub'], routes: ['bridge'], name: '빼기' },
@@ -28,47 +28,16 @@ globalThis.NumoriKids = (() => {
         stage(level).ops.length > 1
             ? '배운 계산을 섞어서 연습해요.'
             : uses[op] || uses[stage(level).ops[0]];
-    function normalizeXp(value) {
-        return Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 999999) : 0;
-    }
-    function levelForXp(xp) {
-        const value = normalizeXp(xp);
-        for (let i = xpThresholds.length - 1; i >= 0; i--) {
-            if (value >= xpThresholds[i]) return i + 1;
-        }
-        return 1;
-    }
     const stage = (level) => stages[Math.max(0, Math.min(stages.length - 1, level - 1))];
     const routes = (level) => stage(level).routes;
     const ops = (level) => stage(level).ops;
-    const progress = (xp) => {
-        const level = levelForXp(xp);
-        return {
-            level,
-            current: normalizeXp(xp) - xpThresholds[level - 1],
-            next: level === 7 ? null : xpThresholds[level] - xpThresholds[level - 1],
-        };
-    };
-    function read(store) {
-        try {
-            return normalizeXp(Number(store.getItem(STORAGE_KEY)));
-        } catch {
-            return 0;
-        }
-    }
-    function save(store, xp) {
-        try {
-            store.setItem(STORAGE_KEY, String(normalizeXp(xp)));
-        } catch {
-            // Private mode can disable persistence without blocking gameplay.
-        }
-    }
     function isTwoDigits(ast, op) {
         return (
             ast?.type === 'op' &&
             ast.id === op &&
             ast.args?.length === 2 &&
-            ast.args.every((arg) => arg?.type === 'num')
+            ast.args.every((arg) => arg?.type === 'num') &&
+            !(op === 'div' && ast.args[1].key === '1')
         );
     }
     function chooseGoal(inventory, level, previous = null, rng = Math.random) {
@@ -81,6 +50,7 @@ globalThis.NumoriKids = (() => {
             if (!(inventory[operator] > 0)) continue;
             for (const a of digits) {
                 for (const b of digits) {
+                    if (operator === 'div' && b === '1') continue;
                     if (a === b && inventory[a] < 2) continue;
                     const ast = math.op(operator, math.num(a), math.num(b));
                     const result = math.evaluate(ast);
@@ -113,16 +83,12 @@ globalThis.NumoriKids = (() => {
     }
     return Object.freeze({
         stages,
-        xpThresholds,
+        legacyXpThresholds,
         symbol,
         use,
-        levelForXp,
         routes,
         ops,
         stage,
-        progress,
-        read,
-        save,
         chooseGoal,
         isTwoDigits,
     });
