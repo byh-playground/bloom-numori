@@ -146,9 +146,8 @@ globalThis.NumoriCombatFx = (() => {
     }
 
     function numberText(amount) {
-        if (amount > 0 && amount < 0.1) return '<0.1';
-        // Display precision is one decimal; underlying records retain the full HP delta.
-        return String(Math.round(amount * 10) / 10);
+        // Battle owns quantization; display the actual integer HP loss.
+        return String(amount);
     }
 
     function create(localSide = 0) {
