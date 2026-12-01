@@ -7,25 +7,25 @@ globalThis.NumoriTitleShowcase = (() => {
     const chapters = Object.freeze([
         {
             title: '목표 숫자를 맞혀요',
-            detail: '게임에서는 숫자·연산 버튼을 눌러 목표값을 만드세요.',
+            detail: '숫자·연산 버튼으로 목표값을 만드세요.',
             length: 3400,
             mode: 'formula',
         },
         {
             title: '정답이면 병력이 출격해요',
-            detail: '출격 버튼을 누르면 병사가 나가요. 정답이면 3배인 24명!',
+            detail: '출격을 누르면 병사가 나가요. 정답이면 24명!',
             length: 3200,
             mode: 'launch',
         },
         {
             title: '병사가 알아서 전진해요',
-            detail: '병사는 자동으로 이동·공격해요. 전선을 골라 보내세요.',
+            detail: '병사는 스스로 전진하고 싸워요.',
             length: 3800,
             mode: 'battle',
         },
         {
             title: '상대 본진을 무너뜨리세요',
-            detail: '병력을 모아 적 본진의 체력을 0으로 만들면 승리!',
+            detail: '적 본진을 먼저 파괴하면 승리!',
             length: 4000,
             mode: 'victory',
         },
@@ -178,6 +178,12 @@ globalThis.NumoriTitleShowcase = (() => {
         function animate(now) {
             raf = 0;
             if (!active || !world || !playing || document.hidden) return;
+            // An attract loop does not need the full 60 FPS of active play.
+            // Keep the simulation at 10 TPS and cap title drawing to ~30 FPS.
+            if (lastFrame && now - lastFrame < 32) {
+                raf = requestAnimationFrame(animate);
+                return;
+            }
             if (!lastFrame) lastFrame = now;
             const delta = Math.min(50, Math.max(0, now - lastFrame));
             lastFrame = now;
