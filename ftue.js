@@ -99,7 +99,7 @@ globalThis.NumoriFTUE = (() => {
                     guidedActions = guideActions(sample);
                 }
                 const step = guidedActions.find((action) => action.ast === JSON.stringify(editor.ast()));
-                label.textContent = '스테이지 8 · 자유 사칙연산';
+                label.textContent = '스테이지 ' + economy.sides[side].kidStage + ' · 자유 사칙연산';
                 const formula = guidedSample ? MathCore.format(guidedSample) + ' = ' + goal : '';
                 if (stage === 'launch') {
                     message.textContent = '정답! 출격을 눌러요. 사칙연산을 자유롭게 조합해 병력을 만들어요.';
