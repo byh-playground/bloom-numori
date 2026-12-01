@@ -79,6 +79,7 @@ globalThis.NumoriAudio = (() => {
     const cues = {
         pick: [530, 0.09],
         merge: [720, 0.16],
+        ready: [880, 0.13],
         return: [900, 0.09],
         spawn: [370, 0.24],
         bonus: [620, 0.3],
