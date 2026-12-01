@@ -24,7 +24,7 @@ globalThis.NumoriMatch = (() => {
     const whole = (value) => Number.isSafeInteger(value) && value >= 0;
     const invalid = () => failed('경기 명령이 올바르지 않습니다.');
 
-    function validCommand(command) {
+    function validCommand(command, adult = false) {
         if (!command || typeof command !== 'object') return false;
         if (command.kind === 'surrender') return true;
         if (command.kind === 'assign')
@@ -47,7 +47,9 @@ globalThis.NumoriMatch = (() => {
             return false;
         if (!Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n)))
             return false;
-        return MathCore.evaluate(command.ast).ok;
+        return adult
+            ? command.kind === 'produce' && globalThis.NumoriAdult.validAnswer(command.ast)
+            : MathCore.evaluate(command.ast).ok;
     }
 
     // Canonical cross-engine checkpoint of gameplay, excluding effect state and camera.
@@ -267,7 +269,8 @@ globalThis.NumoriMatch = (() => {
                 onProduce(actor, command.ast ?? null, result);
         }
         function authoritative(actor, command, requestId = 0) {
-            const result = validCommand(command) ? execute(actor, command) : invalid();
+            const adult = role === 'solo' && economy.adultMode && actor === 0;
+            const result = validCommand(command, adult) ? execute(actor, command) : invalid();
             if (role === 'host') {
                 if (result.ok) {
                     const entry = {

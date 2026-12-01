@@ -18,6 +18,16 @@ globalThis.NumoriKids = (() => {
         },
     ]);
     const symbol = { add: '+', sub: '−', mul: '×', div: '÷' };
+    const uses = {
+        add: '친구와 가진 물건을 합쳐 모두 몇 개인지 셀 때 써요.',
+        sub: '물건이 줄어들거나 두 수의 차이를 구할 때 써요.',
+        mul: '같은 개수의 묶음이 여러 개 있을 때 써요.',
+        div: '물건을 똑같이 나누어 줄 때 써요.',
+    };
+    const use = (level, op) =>
+        stage(level).ops.length > 1
+            ? '배운 계산을 섞어서 연습해요.'
+            : uses[op] || uses[stage(level).ops[0]];
     function normalizeXp(value) {
         return Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 999999) : 0;
     }
@@ -105,6 +115,7 @@ globalThis.NumoriKids = (() => {
         stages,
         xpThresholds,
         symbol,
+        use,
         levelForXp,
         routes,
         ops,

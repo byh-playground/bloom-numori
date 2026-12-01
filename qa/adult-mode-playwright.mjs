@@ -1,0 +1,91 @@
+/* Browser acceptance: actual guided input, exact deployment, persistence and responsive layouts. */
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const url = process.argv[2] ?? 'http://127.0.0.1:8765/';
+const capture = process.env.NUMORI_ADULT_CAPTURES ?? 'qa-out/adult';
+await mkdir(capture, { recursive: true });
+const browser = await chromium.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
+});
+const screens = [
+    { name: 'desktop', viewport: { width: 1440, height: 900 } },
+    { name: 'portrait390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+    { name: 'portrait320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
+    { name: 'landscape780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
+];
+
+try {
+    for (let level = 1; level <= 17; level++) {
+        const screen = screens[(level - 1) % screens.length];
+        const { name, ...options } = screen;
+        const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
+        const xp = (level - 1) * 5;
+        await page.evaluate(
+            (value) => localStorage.setItem('numori.adult.xp.v1', String(value)),
+            xp,
+        );
+        await page.locator('#titleScreen [data-act="adult"]').click();
+        const editor = page.locator('#gameScreen.adult-mode .adult-editor');
+        await editor.waitFor({ timeout: 30000 });
+        const state = await page.evaluate(() => {
+            const s = globalThis.Numori.economy.sides[0];
+            return {
+                xp: s.kidXp,
+                level: s.kidLevel,
+                a: String(s.adultQuestion.a),
+                b: String(s.adultQuestion.b),
+                target: s.adultQuestion.target.text,
+                kind: s.adultQuestion.target.kind,
+            };
+        });
+        assert.equal(state.level, level);
+        assert.equal(state.xp, xp);
+        assert.equal(await editor.locator('[data-slot]').count(), 2);
+        assert.ok(await page.locator('.ki-stage-toast').isVisible());
+        assert.equal(
+            await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+            '목표 ' + state.target,
+        );
+        if (state.kind === 'matrix') {
+            assert.ok(await editor.locator('.ki-goal .ki-matrix').isVisible());
+        }
+        const keys = editor.locator('.ki-numbers');
+        assert.equal(await keys.locator('.is-suggested').getAttribute('data-number'), state.a);
+        await keys.locator('[data-number="' + state.a + '"]').click();
+        assert.equal(await editor.locator('[data-slot="0"]').textContent(), state.a);
+        assert.equal(await keys.locator('.is-suggested').getAttribute('data-number'), state.b);
+        await keys.locator('[data-number="' + state.b + '"]').click();
+        assert.equal(await editor.locator('[data-slot="1"]').textContent(), state.b);
+        assert.match(await editor.locator('.ki-feedback').textContent(), /정답/);
+        assert.ok(await editor.locator('.ki-produce').isEnabled());
+        const bounds = await editor.boundingBox();
+        const desk = await page.locator('.desk').boundingBox();
+        assert.ok(bounds && desk && bounds.x + bounds.width <= desk.x + desk.width + 1);
+        if ([1, 8, 11, 14, 15, 16].includes(level)) {
+            await page.screenshot({ path: capture + '/' + name + '-lv' + level + '.png' });
+        }
+        await editor.locator('.ki-produce').click();
+        await page.waitForFunction(
+            (value) => globalThis.Numori.economy.sides[0].kidXp === value,
+            xp + 1,
+        );
+        const result = await page.evaluate(() => ({
+            saved: Number(localStorage.getItem('numori.adult.xp.v1')),
+            produced: globalThis.Numori.economy.sides[0].stats.produced,
+        }));
+        assert.equal(result.saved, xp + 1);
+        assert.equal(result.produced, 24);
+        assert.deepEqual(errors, []);
+        console.log('ADULT_PASS', level, name, state.target);
+        await context.close();
+    }
+} finally {
+    await browser.close();
+}
