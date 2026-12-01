@@ -1,12 +1,19 @@
 globalThis.Battle = (() => {
     'use strict';
     // Distances are world units. Troops share the same population and production cost.
+    // Shared combat scale; per-role factors preserve the intended matchup.
+    const combatBaseline = Object.freeze({ hp: 100, damage: 10 });
+    const combatInteger = (value) => (value > 0 ? Math.max(1, Math.round(value)) : 0);
+    const combatStats = (hpFactor, damageFactor) => ({
+        hp: combatInteger(combatBaseline.hp * hpFactor),
+        damage: combatInteger(combatBaseline.damage * damageFactor),
+    });
     const settings = {
         tickRate: 10,
         width: 3000,
         height: 1800,
         armyLimit: 1000,
-        hqHp: 1400,
+        hqHp: combatBaseline.hp * 14,
         hqRadius: 66,
         siegeDamage: 0.34,
         captureRadius: 116,
@@ -27,7 +34,7 @@ globalThis.Battle = (() => {
             radius: settings.hqRadius,
             hp: settings.hqHp,
             range: 220,
-            damage: 24,
+            damage: combatBaseline.damage * 2.5,
             periodMs: 200,
             shotSpeed: 520,
             muzzle: 46,
@@ -35,9 +42,8 @@ globalThis.Battle = (() => {
         },
         tower: {
             radius: 41,
-            hp: 720,
+            ...combatStats(7.5, 2),
             range: 200,
-            damage: 22,
             periodMs: 200,
             shotSpeed: 520,
             muzzle: 49,
@@ -109,8 +115,7 @@ globalThis.Battle = (() => {
     const types = {
         archer: {
             name: '궁병',
-            hp: 63,
-            damage: 9,
+            ...combatStats(0.6, 1),
             periodMs: 940,
             range: 145,
             speed: 48,
@@ -120,8 +125,7 @@ globalThis.Battle = (() => {
         },
         shield: {
             name: '방패병',
-            hp: 155,
-            damage: 7.5,
+            ...combatStats(1.5, 0.8),
             periodMs: 1000,
             range: 21,
             speed: 43,
@@ -131,8 +135,7 @@ globalThis.Battle = (() => {
         },
         charger: {
             name: '돌격병',
-            hp: 88,
-            damage: 11.5,
+            ...combatStats(0.9, 1.2),
             periodMs: 930,
             range: 25,
             speed: 76,
@@ -141,8 +144,7 @@ globalThis.Battle = (() => {
         },
         spear: {
             name: '창병',
-            hp: 91,
-            damage: 10,
+            ...combatStats(0.9, 1),
             periodMs: 950,
             range: 51,
             speed: 50,
@@ -151,8 +153,7 @@ globalThis.Battle = (() => {
         },
         thrower: {
             name: '투척병',
-            hp: 60,
-            damage: 5.8,
+            ...combatStats(0.6, 0.6),
             periodMs: 1660,
             range: 111,
             speed: 45,
@@ -168,8 +169,7 @@ globalThis.Battle = (() => {
             role: '방패 휩쓸기',
             unitType: 'shield',
             radius: 24,
-            hp: 1200,
-            damage: 45,
+            ...combatStats(12, 5),
             periodMs: 950,
             range: 34,
             speed: 43,
@@ -183,8 +183,7 @@ globalThis.Battle = (() => {
             role: '타워 돌파',
             unitType: 'spear',
             radius: 22,
-            hp: 760,
-            damage: 84,
+            ...combatStats(7.5, 8),
             periodMs: 1150,
             range: 45,
             speed: 52,
@@ -198,8 +197,7 @@ globalThis.Battle = (() => {
             role: '원거리 폭발',
             unitType: 'thrower',
             radius: 21,
-            hp: 620,
-            damage: 62,
+            ...combatStats(6, 6),
             periodMs: 1550,
             range: 160,
             speed: 42,
@@ -480,7 +478,7 @@ globalThis.Battle = (() => {
             const spec =
                 hpMultiplier === 1 && attackMultiplier === 1
                     ? archetype
-                    : { ...archetype, hp, damage };
+                    : { ...archetype, hp: combatInteger(hp), damage };
             const cols = Math.ceil(Math.sqrt(count * 0.72));
             const rows = Math.ceil(count / cols);
             const spacing = Math.min(15, 390 / Math.max(cols, rows));
@@ -617,10 +615,11 @@ globalThis.Battle = (() => {
             if (target.hp <= 0) return;
             const previousHp = target.hp;
             const siegePower = target.isStructure ? (source.spec?.siegePower ?? 1) : 1;
-            target.hp = Math.max(
-                0,
-                target.hp - power * siegePower * (target.isBase ? settings.siegeDamage : 1),
+            // Quantize once at the HP boundary, after all attack and target multipliers.
+            const damage = combatInteger(
+                power * siegePower * (target.isBase ? settings.siegeDamage : 1),
             );
+            target.hp = Math.max(0, target.hp - damage);
             this.recordDamage(target, source, previousHp - target.hp, style);
             if (target.kind === 'tower') {
                 if (!target.hp) {
