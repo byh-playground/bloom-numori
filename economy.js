@@ -13,7 +13,7 @@
         initial: { 2: 2, 3: 2, 4: 2, 5: 1, 8: 2, add: 2, sub: 1, mul: 2, div: 1, '=': 4 },
         troopMultiplier: 3,
         nearMultiplier: 2,
-        baseBatch: 8,
+        baseBatch: Object.freeze({ archer: 8, shield: 5, charger: 10, spear: 8, thrower: 6 }),
         gasWeights: {
             '=': 40,
             add: 15,
@@ -40,6 +40,9 @@
     };
     const HOLD_SLOTS = 2;
     const AI_SIDE = 1;
+    const AI_REWARD_SCORE = 8;
+    const waveCount = (counts, config) =>
+        TYPES.reduce((sum, type) => sum + counts[type] / config.baseBatch[type], 0);
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
     // Campaign pacing is calibrated per operation, not by monotonically increasing level.
@@ -106,6 +109,7 @@
             gathered: {},
             deliveries: 0,
             byRoute: { upper: 0, bridge: 0, supply: 0 },
+            byRouteWaves: { upper: 0, bridge: 0, supply: 0 },
             lastDelivery: null,
             lastSupply: {},
             firstProduction: null,
@@ -228,7 +232,7 @@
             : difference === 1
               ? config.nearMultiplier
               : 1;
-        plan.raw = config.baseBatch * multiplier;
+        plan.raw = config.baseBatch[classification.unitType] * multiplier;
         return plan;
     }
 
@@ -783,6 +787,7 @@
         // Keep the original wave and the unmodified mirror independent, with one population cap.
         #deploy(side, wave, route, opening, hpMultiplier, attackMultiplier, equation) {
             const stats = this.sides[side].stats;
+            const batch = this.config.baseBatch[wave.unitType];
             const main = this.battle.spawn(
                 side,
                 wave.unitType,
@@ -801,6 +806,7 @@
                 });
                 copied += count;
                 stats.byRoute[entry.route] += count;
+                stats.byRouteWaves[entry.route] += count / batch;
             }
             wave.route = route;
             wave.primaryActual = main;
@@ -808,6 +814,7 @@
             wave.actual = main + copied;
             stats.produced += wave.actual;
             stats.byRoute[route] += main;
+            stats.byRouteWaves[route] += main / batch;
             stats.byType[wave.unitType] += wave.actual;
             stats.maxArmy = Math.max(stats.maxArmy, this.battle.count(side));
             stats.maxBatch = Math.max(stats.maxBatch, wave.actual);
@@ -1008,7 +1015,8 @@
                     return 'bridge';
                 return allowed.reduce(
                     (best, route) =>
-                        this.sides[side].stats.byRoute[route] < this.sides[side].stats.byRoute[best]
+                        this.sides[side].stats.byRouteWaves[route] <
+                        this.sides[side].stats.byRouteWaves[best]
                             ? route
                             : best,
                     'bridge',
@@ -1016,6 +1024,7 @@
             }
             const station = this.battle.station;
             const stats = this.sides[side].stats;
+            const waves = stats.byRouteWaves;
             if (stats.firstProduction === null) return 'bridge';
             if (this.battle.threat[side]) return 'bridge';
             const onTheWay = this.battle.units.some(
@@ -1028,13 +1037,13 @@
             if (
                 station.giantKind &&
                 !onTheWay &&
-                stats.byRoute.supply < (stats.byRoute.bridge + stats.byRoute.upper) * 0.55
+                waves.supply < (waves.bridge + waves.upper) * 0.55
             )
                 return 'supply';
             // AI uses the third lane as a real flanking alternative, not only a player input.
             if (
                 this.battle.towers[1 - side].upper.hp > 0 &&
-                stats.byRoute.upper < Math.max(24, stats.byRoute.bridge * 0.5)
+                waves.upper < Math.max(this.config.troopMultiplier, waves.bridge * 0.5)
             )
                 return 'upper';
             return 'bridge';
@@ -1051,12 +1060,14 @@
             if (!(stock['='] > 0) || room <= 0 || !range) return null;
             const enemy = this.battle.counts[1 - side],
                 friendly = this.battle.counts[side];
-            const enemyArmy = Math.max(1, this.battle.count(1 - side));
+            const enemyArmy = Math.max(1, waveCount(enemy, this.config));
+            const friendlyArmy = waveCount(friendly, this.config);
             const weights = Object.fromEntries(
                 TYPES.map((type) => {
-                    const balance = 1 / (1 + friendly[type] / Math.max(2, army / TYPES.length));
+                    const ownWaves = friendly[type] / this.config.baseBatch[type];
+                    const balance = 1 / (1 + ownWaves / Math.max(0.25, friendlyArmy / TYPES.length));
                     const enemyCount = Battle.roles[type].strongAgainst.reduce(
-                        (sum, counter) => sum + enemy[counter],
+                        (sum, counter) => sum + enemy[counter] / this.config.baseBatch[counter],
                         0,
                     );
                     return [
@@ -1069,13 +1080,14 @@
                 const classification = classify(result);
                 const plan = troopPlan(result, classification, goal, range, this.config);
                 const actual = Math.min(room, plan.raw);
+                const batch = this.config.baseBatch[classification.unitType];
                 const cost = Object.entries(result.cost).reduce(
                     (sum, [key, count]) => sum + count * (1 + 0.6 / stock[key]),
                     0,
                 );
                 return (
-                    weights[classification.unitType] * actual -
-                    (plan.raw - actual) * 0.25 +
+                    (weights[classification.unitType] * actual * AI_REWARD_SCORE) / batch -
+                    ((plan.raw - actual) * 0.25 * AI_REWARD_SCORE) / batch +
                     (plan.matched ? 5 : 0) -
                     cost
                 );
@@ -1184,8 +1196,12 @@
                 return;
             }
             const underSiege = this.battle.threat[AI_SIDE];
-            const usualBatch = this.config.baseBatch * this.config.troopMultiplier;
-            const lead = (army - this.battle.count(0)) / Math.max(1, usualBatch * 2);
+            const usualBatch =
+                Math.max(...Object.values(this.config.baseBatch)) * this.config.troopMultiplier;
+            const lead =
+                (waveCount(this.battle.counts[AI_SIDE], this.config) -
+                    waveCount(this.battle.counts[0], this.config)) /
+                Math.max(1, this.config.troopMultiplier * 2);
             const tempo = underSiege ? 0.55 : Math.min(1.35, Math.max(0.7, 1 + 0.2 * lead));
             if (
                 this.learningMode
