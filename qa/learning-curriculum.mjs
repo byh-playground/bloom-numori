@@ -76,6 +76,19 @@ for (const [mode, C] of [
             const economy = match.economy;
             const side = economy.sides[0];
             const battle = match.battle;
+            const activeRoutes = C.routes(stage);
+            assert.equal(battle.layout.activeRoutes.join('/'), activeRoutes.join('/'));
+            assert.equal(battle.defenders.length, 2 + 2 * activeRoutes.length);
+            assert.equal(Boolean(battle.station), activeRoutes.includes('supply'));
+            assert.equal(battle.mines.length, activeRoutes.includes('supply') ? 1 : 0);
+            for (const sideTowers of battle.towers) {
+                assert.equal(Object.keys(sideTowers).sort().join('/'), activeRoutes.slice().sort().join('/'));
+            }
+            for (const locked of ['bridge', 'upper', 'supply'].filter((r) => !activeRoutes.includes(r))) {
+                assert.equal(battle.spawn(0, 'archer', 1, false, { route: locked }), 0);
+                assert.equal(battle.spawn(1, 'archer', 1, false, { route: locked }), 0);
+                assert.equal(economy.preview(1, 'summon', economy.sides[1].summonWitness, {}, locked).ok, false);
+            }
             const ast = side.summonWitness;
             assert.ok(ast);
             assert.equal(side.kidStage, stage);
@@ -154,6 +167,7 @@ for (const [mode, C] of [
             assert.ok(match.learning.profile.cleared.includes(stage));
             assert.equal(match.learning.progress.level, Math.min(stage + 1, C.stages.length));
             assert.equal(side.kidStage, stage, 'a running match never changes stages');
+            assert.equal(battle.layout.activeRoutes.join('/'), activeRoutes.join('/'));
             match.close();
             matches++;
         }
@@ -227,6 +241,9 @@ assert.ok(active.firstMinute > passive.firstMinute, 'AI adapts to higher player 
 const normal = Match.create({ seed: 193 });
 normal.open();
 assert.equal(normal.learning, null);
+assert.equal(normal.battle.layout.activeRoutes.length, 3);
+assert.equal(normal.battle.defenders.length, 8);
+assert.ok(normal.battle.station?.giantKind);
 assert.equal(normal.economy.learningTempo, null);
 assert.ok(normal.produce(normal.economy.sides[0].summonWitness).ok);
 assert.equal(normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);

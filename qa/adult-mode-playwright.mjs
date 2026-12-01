@@ -50,10 +50,17 @@ try {
                 b: String(s.adultQuestion.b),
                 target: s.adultQuestion.target.text,
                 kind: s.adultQuestion.target.kind,
+                lanes: globalThis.Numori.battle.layout.activeRoutes.length,
+                towers: globalThis.Numori.battle.towers.map((side) => Object.keys(side).length),
+                station: Boolean(globalThis.Numori.battle.station),
             };
         });
         assert.equal(state.level, level);
         assert.equal(state.xp, xp);
+        const lanes = level < 3 ? 1 : level < 6 ? 2 : 3;
+        assert.equal(state.lanes, lanes);
+        assert.deepEqual(state.towers, [lanes, lanes]);
+        assert.equal(state.station, lanes === 3);
         if (level === 4) assert.notEqual(state.b, '1');
         assert.equal(await editor.locator('[data-slot]').count(), 2);
         assert.ok(await page.locator('.ki-stage-toast').isVisible());
@@ -113,6 +120,7 @@ try {
                 battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
             });
             await page.locator('.learning-result').waitFor();
+            assert.equal(await page.getByText('확보한 거인', { exact: true }).count(), 0);
             assert.match(await page.locator('.learning-result').textContent(), /\+100 XP/);
             const profile = await page.evaluate(() =>
                 JSON.parse(localStorage.getItem('numori.adult.progress.v2')),
