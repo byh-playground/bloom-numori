@@ -315,7 +315,9 @@
                     ? NumoriPerks.unique(perks).slice(0, NumoriPerks.maxEquipped)
                     : [];
             this.routeHistory = [[], []];
-            this.ai = this.config.ai[this.difficulty];
+            this.ai = this.kidsMode
+                ? { ...this.config.ai.easy, recovery: 30 }
+                : this.config.ai[this.difficulty];
             this.time = 0;
             this.bases = battle.bases;
             this.mines = this.bases.map((base, side) => {
