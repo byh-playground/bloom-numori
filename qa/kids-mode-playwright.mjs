@@ -38,7 +38,11 @@ async function run(level, screen, number) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
-    await page.evaluate((xp) => localStorage.setItem('numori.kids.progress.v2', JSON.stringify({ xp, cleared: [] })), level.xp);
+    await page.evaluate(
+        (xp) =>
+            localStorage.setItem('numori.kids.progress.v2', JSON.stringify({ xp, cleared: [] })),
+        level.xp,
+    );
     await page.locator('#titleScreen [data-act="kids"]').click();
     await page.locator('#modal [data-stage="' + level.level + '"]').waitFor();
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level.level);

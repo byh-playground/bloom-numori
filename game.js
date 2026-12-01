@@ -176,28 +176,58 @@
         const curriculum = Learning.curriculum(mode);
         const profile = learningProfile(mode);
         const progress = Learning.progress(mode, profile.xp);
-        const xpText = progress.next === null ? '모든 스테이지 해금' : progress.current + ' / ' + progress.next + ' XP';
-        const stages = curriculum.stages.map((stage, i) => {
-            const n = i + 1;
-            const unlocked = Learning.canPlay(mode, profile, n);
-            const cleared = profile.cleared.includes(n);
-            const state = !unlocked ? '잠김' : cleared ? '✓ 클리어' : n === progress.level ? '새 도전' : '플레이 가능';
-            return '<button type="button" class="learning-stage' +
-                (unlocked && n === progress.level ? ' latest' : '') +
-                '" data-act="playStage" data-mode="' + mode + '" data-stage="' + n + '"' +
-                (unlocked ? '' : ' disabled') + '><span class="stage-number">' + n +
-                '</span><span class="stage-description"><strong>' + stage.name +
-                '</strong><small>' + curriculum.routes(n).length + '라인 · ' + state +
-                '</small></span></button>';
-        }).join('');
+        const xpText =
+            progress.next === null
+                ? '모든 스테이지 해금'
+                : progress.current + ' / ' + progress.next + ' XP';
+        const stages = curriculum.stages
+            .map((stage, i) => {
+                const n = i + 1;
+                const unlocked = Learning.canPlay(mode, profile, n);
+                const cleared = profile.cleared.includes(n);
+                const state = !unlocked
+                    ? '잠김'
+                    : cleared
+                      ? '✓ 클리어'
+                      : n === progress.level
+                        ? '새 도전'
+                        : '플레이 가능';
+                return (
+                    '<button type="button" class="learning-stage' +
+                    (unlocked && n === progress.level ? ' latest' : '') +
+                    '" data-act="playStage" data-mode="' +
+                    mode +
+                    '" data-stage="' +
+                    n +
+                    '"' +
+                    (unlocked ? '' : ' disabled') +
+                    '><span class="stage-number">' +
+                    n +
+                    '</span><span class="stage-description"><strong>' +
+                    stage.name +
+                    '</strong><small>' +
+                    curriculum.routes(n).length +
+                    '라인 · ' +
+                    state +
+                    '</small></span></button>'
+                );
+            })
+            .join('');
         openPanel(
             mode === 'adult' ? '성인 모드 · 스테이지' : '유아 모드 · 스테이지',
-            '<section class="learning-profile"><div><strong>Lv.' + progress.level +
-                '</strong><span>' + xpText + '</span></div><div class="learning-bar" aria-hidden="true"><i style="width:' +
-                progress.ratio * 100 + '%"></i></div><small>레벨에 따라 스테이지가 열려요 · 클리어 ' +
-                profile.cleared.length + '/' + curriculum.stages.length +
+            '<section class="learning-profile"><div><strong>Lv.' +
+                progress.level +
+                '</strong><span>' +
+                xpText +
+                '</span></div><div class="learning-bar" aria-hidden="true"><i style="width:' +
+                progress.ratio * 100 +
+                '%"></i></div><small>레벨에 따라 스테이지가 열려요 · 클리어 ' +
+                profile.cleared.length +
+                '/' +
+                curriculum.stages.length +
                 '</small></section><div class="learning-stages" aria-label="스테이지 선택">' +
-                stages + '</div>',
+                stages +
+                '</div>',
             'stages',
         );
         modal.querySelector('.learning-stage.latest')?.scrollIntoView({ block: 'nearest' });
@@ -504,7 +534,15 @@
         return instance;
     }
     function start(tutorial = false, kids = false, stage = 1) {
-        if (kids && !Learning.canPlay(kids === 'adult' ? 'adult' : 'kids', learningProfile(kids === 'adult' ? 'adult' : 'kids'), stage)) return;
+        if (
+            kids &&
+            !Learning.canPlay(
+                kids === 'adult' ? 'adult' : 'kids',
+                learningProfile(kids === 'adult' ? 'adult' : 'kids'),
+                stage,
+            )
+        )
+            return;
         cleanup();
         makeMatch('solo', undefined, tutorial, kids, stage).open();
     }
@@ -519,7 +557,11 @@
         localSide = instance.side;
         if (kidsMode) {
             const profile = instance.learning.profile;
-            learningSave = { xp: profile.xp, cleared: profile.cleared.join(','), savedAt: performance.now() };
+            learningSave = {
+                xp: profile.xp,
+                cleared: profile.cleared.join(','),
+                savedAt: performance.now(),
+            };
         }
         paused = false;
         endShown = false;
@@ -806,13 +848,27 @@
         if (learning) {
             const { earned, progress, initialLevel, stage } = learning;
             const unlocked = progress.level > initialLevel;
-            rewardMessage = '<section class="learning-result"><strong>스테이지 ' + stage +
-                (won ? ' 클리어!' : ' 도전 종료') + '</strong><dl><dt>적 유닛 ' + earned.kills +
-                '마리 처치</dt><dd>+' + earned.unitXp + ' XP</dd><dt>적 타워 ' + earned.towers +
-                '개 파괴</dt><dd>+' + earned.towerXp + ' XP</dd><dt>적 본진 파괴</dt><dd>+' +
-                earned.baseXp + ' XP</dd></dl><div class="learning-total"><span>획득 XP</span><strong>+' +
-                earned.total + '</strong></div><p>Lv.' + progress.level +
-                (unlocked ? ' · 스테이지 ' + progress.level + '까지 해금!' : ' · 경험치 누적 완료') +
+            rewardMessage =
+                '<section class="learning-result"><strong>스테이지 ' +
+                stage +
+                (won ? ' 클리어!' : ' 도전 종료') +
+                '</strong><dl><dt>적 유닛 ' +
+                earned.kills +
+                '마리 처치</dt><dd>+' +
+                earned.unitXp +
+                ' XP</dd><dt>적 타워 ' +
+                earned.towers +
+                '개 파괴</dt><dd>+' +
+                earned.towerXp +
+                ' XP</dd><dt>적 본진 파괴</dt><dd>+' +
+                earned.baseXp +
+                ' XP</dd></dl><div class="learning-total"><span>획득 XP</span><strong>+' +
+                earned.total +
+                '</strong></div><p>Lv.' +
+                progress.level +
+                (unlocked
+                    ? ' · 스테이지 ' + progress.level + '까지 해금!'
+                    : ' · 경험치 누적 완료') +
                 '</p></section>';
         } else if (won && match?.role === 'solo' && !tutorialRunning) {
             const drop = NumoriPerks.recordWin(perkProfile);
@@ -835,7 +891,14 @@
             ['경기 시간', formatTime(battle.time)],
             ['총 출격 병력', st.produced],
             ['확보한 거인', battle.station.recruits[localSide] + '마리'],
-            ['파괴한 적 타워', battle.stats.towerLosses[1 - localSide] + ' / ' + (learning ? economy.curriculum.routes(learning.stage).length : Object.keys(Battle.routes).length)],
+            [
+                '파괴한 적 타워',
+                battle.stats.towerLosses[1 - localSide] +
+                    ' / ' +
+                    (learning
+                        ? economy.curriculum.routes(learning.stage).length
+                        : Object.keys(Battle.routes).length),
+            ],
             ['최대 동시 병력', st.maxArmy],
             [
                 '병종별 출격',
@@ -883,7 +946,8 @@
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : learning
-                      ? (won && Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
+                      ? (won &&
+                        Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
                             ? button('nextStage', '다음 스테이지', 'wide stage-next')
                             : '') +
                         button('restart', won ? '다시 플레이' : '다시 도전') +
@@ -1069,13 +1133,25 @@
                 openLearningStages('adult');
                 break;
             case 'playStage':
-                if (modal.open && modalPage === 'stages' && !b.disabled && ['kids', 'adult'].includes(b.dataset.mode)) {
-                    start(false, b.dataset.mode === 'adult' ? 'adult' : true, Number(b.dataset.stage));
+                if (
+                    modal.open &&
+                    modalPage === 'stages' &&
+                    !b.disabled &&
+                    ['kids', 'adult'].includes(b.dataset.mode)
+                ) {
+                    start(
+                        false,
+                        b.dataset.mode === 'adult' ? 'adult' : true,
+                        Number(b.dataset.stage),
+                    );
                 }
                 break;
             case 'nextStage': {
                 const learning = syncLearning(true);
-                if (learning && Learning.canPlay(learning.mode, learning.profile, learning.stage + 1))
+                if (
+                    learning &&
+                    Learning.canPlay(learning.mode, learning.profile, learning.stage + 1)
+                )
                     start(false, learning.mode === 'adult' ? 'adult' : true, learning.stage + 1);
                 break;
             }

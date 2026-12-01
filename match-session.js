@@ -147,8 +147,11 @@ globalThis.NumoriMatch = (() => {
             throw new Error('멀티플레이 전송 함수가 필요합니다.');
         const side = role === 'guest' ? 1 : 0;
         const progression = globalThis.NumoriLearningProgress;
-        const learningMode = role === 'solo' && kidsMode ? (kidsMode === 'adult' ? 'adult' : 'kids') : null;
-        const initialProfile = learningMode ? progression.normalize(learningMode, learningProfile) : null;
+        const learningMode =
+            role === 'solo' && kidsMode ? (kidsMode === 'adult' ? 'adult' : 'kids') : null;
+        const initialProfile = learningMode
+            ? progression.normalize(learningMode, learningProfile)
+            : null;
         if (learningMode && !progression.canPlay(learningMode, initialProfile, learningStage))
             throw new RangeError('아직 해금되지 않은 스테이지');
         let learningSnapshot = null;
@@ -163,7 +166,12 @@ globalThis.NumoriMatch = (() => {
             ].join('/');
             if (learningRevision !== revision) {
                 learningRevision = revision;
-                learningSnapshot = progression.snapshot(learningMode, initialProfile, learningStage, battle);
+                learningSnapshot = progression.snapshot(
+                    learningMode,
+                    initialProfile,
+                    learningStage,
+                    battle,
+                );
             }
             return learningSnapshot;
         }

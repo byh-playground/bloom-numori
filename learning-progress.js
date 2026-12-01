@@ -24,7 +24,11 @@ globalThis.NumoriLearningProgress = (() => {
         const xp = validXp(profile?.xp);
         const level = progress(mode, xp).level;
         const cleared = Array.isArray(profile?.cleared)
-            ? [...new Set(profile.cleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= level))].sort((a, b) => a - b)
+            ? [
+                  ...new Set(
+                      profile.cleared.filter((n) => Number.isInteger(n) && n >= 1 && n <= level),
+                  ),
+              ].sort((a, b) => a - b)
             : [];
         return { xp, cleared };
     }
@@ -37,7 +41,9 @@ globalThis.NumoriLearningProgress = (() => {
         const partial =
             next === undefined
                 ? 0
-                : Math.floor(((value - thresholds[index]) / (next - thresholds[index])) * XP_PER_LEVEL);
+                : Math.floor(
+                      ((value - thresholds[index]) / (next - thresholds[index])) * XP_PER_LEVEL,
+                  );
         // Preserve old unlocks and partial progress, but never invent stage victories.
         return normalize(mode, { xp: index * XP_PER_LEVEL + partial, cleared: [] });
     }

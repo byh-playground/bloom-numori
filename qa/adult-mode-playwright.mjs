@@ -28,7 +28,11 @@ try {
         await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
         const xp = (level - 1) * 150;
         await page.evaluate(
-            (value) => localStorage.setItem('numori.adult.progress.v2', JSON.stringify({ xp: value, cleared: [] })),
+            (value) =>
+                localStorage.setItem(
+                    'numori.adult.progress.v2',
+                    JSON.stringify({ xp: value, cleared: [] }),
+                ),
             xp,
         );
         await page.locator('#titleScreen [data-act="adult"]').click();
@@ -96,27 +100,45 @@ try {
                 return game.learning.earned.total;
             });
             assert.ok(earned >= 151);
-            await page.waitForFunction(() => document.querySelector('.ki-lv')?.textContent === 'Lv.2');
+            await page.waitForFunction(
+                () => globalThis.document.querySelector('.ki-lv')?.textContent === 'Lv.2',
+            );
             assert.equal(await editor.getAttribute('data-stage'), '1');
-            assert.equal(await page.locator('#gameScreen').getAttribute('data-kids-route-count'), '1');
+            assert.equal(
+                await page.locator('#gameScreen').getAttribute('data-kids-route-count'),
+                '1',
+            );
             await page.evaluate(() => {
                 const battle = globalThis.Numori.battle;
                 battle.damage(battle.bases[1], battle.bases[0], 1e6, 0);
             });
             await page.locator('.learning-result').waitFor();
             assert.match(await page.locator('.learning-result').textContent(), /\+100 XP/);
-            const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('numori.adult.progress.v2')));
+            const profile = await page.evaluate(() =>
+                JSON.parse(localStorage.getItem('numori.adult.progress.v2')),
+            );
             assert.ok(profile.xp >= earned + 100);
             assert.deepEqual(profile.cleared, [1]);
             await page.locator('#modal [data-act="nextStage"]').click();
-            await page.waitForFunction(() => globalThis.Numori.learning?.stage === 2 && document.querySelector('.adult-editor')?.dataset.stage === '2');
+            await page.waitForFunction(
+                () =>
+                    globalThis.Numori.learning?.stage === 2 &&
+                    globalThis.document.querySelector('.adult-editor')?.dataset.stage === '2',
+            );
             await page.locator('[data-act="menu"]').click();
             await page.locator('#modal [data-act="stages"]').click();
             assert.match(await page.locator('#modal [data-stage="1"]').textContent(), /클리어/);
             assert.ok(await page.locator('#modal [data-stage="1"]').isEnabled());
             await page.locator('#modal [data-stage="1"]').click();
-            await page.waitForFunction(() => globalThis.Numori.learning?.stage === 1 && document.querySelector('.adult-editor')?.dataset.stage === '1');
-            assert.ok(await page.locator('.ki-numbers .is-suggested').count(), 'replayed stage starts with a guided question');
+            await page.waitForFunction(
+                () =>
+                    globalThis.Numori.learning?.stage === 1 &&
+                    globalThis.document.querySelector('.adult-editor')?.dataset.stage === '1',
+            );
+            assert.ok(
+                await page.locator('.ki-numbers .is-suggested').count(),
+                'replayed stage starts with a guided question',
+            );
         }
         assert.deepEqual(errors, []);
         console.log('ADULT_PASS', level, name, state.target);

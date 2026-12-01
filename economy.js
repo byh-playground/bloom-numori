@@ -1083,9 +1083,15 @@
             }
             this.#lastAILaunch = this.time;
             if (this.kidsMode) {
-                this.#learningAiCredit = Math.max(0, this.#learningAiCredit - this.#learningAiThreshold);
+                this.#learningAiCredit = Math.max(
+                    0,
+                    this.#learningAiCredit - this.#learningAiThreshold,
+                );
                 this.#learningAiThreshold = this.#nextLearningThreshold();
-                this.#learningAiCredit = Math.min(this.#learningAiCredit, this.#learningAiThreshold);
+                this.#learningAiCredit = Math.min(
+                    this.#learningAiCredit,
+                    this.#learningAiThreshold,
+                );
             }
             this.#writeAI(
                 draft,
@@ -1101,7 +1107,11 @@
                 this.#advanceDraft();
                 return;
             }
-            if (!this.kidsMode && this.#aiView.phase === 'launched' && this.time < this.#aiView.until)
+            if (
+                !this.kidsMode &&
+                this.#aiView.phase === 'launched' &&
+                this.time < this.#aiView.until
+            )
                 return;
             const cpu = this.sides[AI_SIDE];
             const army = this.battle.count(AI_SIDE);
@@ -1145,7 +1155,11 @@
                 Array.from(MathCore.format(choice.ast).replaceAll(' ', '')),
             );
             const opening = cpu.stats.firstProduction === null;
-            const cardSeconds = opening ? 0.16 : this.kidsMode ? LEARNING_AI.cardSeconds : this.ai.cardSeconds;
+            const cardSeconds = opening
+                ? 0.16
+                : this.kidsMode
+                  ? LEARNING_AI.cardSeconds
+                  : this.ai.cardSeconds;
             const hold = opening ? 0.22 : this.kidsMode ? LEARNING_AI.holdSeconds : 0.62;
             const ready = this.time + (tokens.length - 1) * cardSeconds + hold;
             const draft = {

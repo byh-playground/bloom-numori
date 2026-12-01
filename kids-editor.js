@@ -115,7 +115,8 @@ globalThis.NumoriKidsEditor = (() => {
                 : M.op(target.op, M.num(digits[0]), M.num(digits[1]));
         }
         function showIntro(target) {
-            introTitle.textContent = '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
+            introTitle.textContent =
+                '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
             introText.textContent = K.use(target.stage, target.op);
             introExample.textContent = adult ? K.example(target.question) : '';
             introExample.hidden = !introExample.textContent;
@@ -124,7 +125,8 @@ globalThis.NumoriKidsEditor = (() => {
         }
         function showLevelUp(progress) {
             introTitle.textContent = 'Lv.' + progress.level + ' · 레벨 UP!';
-            introText.textContent = '스테이지 ' + progress.level + '까지 해금됐어요. 현재 전투는 그대로 진행해요.';
+            introText.textContent =
+                '스테이지 ' + progress.level + '까지 해금됐어요. 현재 전투는 그대로 진행해요.';
             introExample.hidden = true;
             introUntil = performance.now() + 3500;
             intro.hidden = false;
@@ -185,7 +187,12 @@ globalThis.NumoriKidsEditor = (() => {
             const stageName = '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
             set('.ki-level-name', stageName);
             $('.ki-level-name').title = stageName;
-            set('.ki-xp-text', progress.next === null ? '최고 레벨' : progress.current + ' / ' + progress.next + ' XP');
+            set(
+                '.ki-xp-text',
+                progress.next === null
+                    ? '최고 레벨'
+                    : progress.current + ' / ' + progress.next + ' XP',
+            );
             if (!adult) {
                 set('.ki-goal strong', target.goal == null ? '…' : String(target.goal));
                 set('.ki-op', K.symbol[target.op] || '·');
