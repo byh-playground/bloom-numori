@@ -1423,3 +1423,49 @@ dialog label {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* Player-facing help is a short checklist, not a rulebook. */
+#modal .help-simple {
+    display: grid;
+    gap: 8px;
+}
+#modal .help-simple > p {
+    margin: 0;
+    padding: 9px 11px;
+    border-radius: 7px;
+    background: #ecf1e6;
+    font-size: 13px;
+    line-height: 1.35;
+}
+#modal .help-simple > p b {
+    display: block;
+    margin-bottom: 3px;
+    color: #244d38;
+    font-size: 14px;
+}
+#modal .help-simple > .help-win {
+    background: #dcebd5;
+    font-size: 16px;
+    font-weight: 750;
+}
+#modal .help-simple > .help-win b {
+    display: inline;
+    margin-right: 7px;
+}
+#modal .help-simple > p span {
+    display: block;
+}
+#modal .help-simple .help-more {
+    padding: 5px 2px 0;
+    font-size: 13px;
+}
+#modal .help-simple .help-more summary {
+    min-height: 35px;
+    padding: 7px 0;
+    font-weight: 700;
+}
+#modal .help-simple .help-more p {
+    margin: 4px 0;
+    font-size: 12px;
+    line-height: 1.55;
+}
