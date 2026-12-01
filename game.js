@@ -1019,7 +1019,7 @@
             if (!battle) cleanup();
         },
     });
-    const titleShowcase = NumoriTitleShowcase.create($('#titleScreen'));
+    const titleShowcase = globalThis.NumoriTitleShowcase.create($('#titleScreen'));
     titleShowcase.start();
     if (params.get('debug') === '1')
         window.Numori = {
