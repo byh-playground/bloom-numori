@@ -467,10 +467,11 @@
                 state.root ? tile(state.root) : '<span class="ne-placeholder">숫자 선택</span>',
             );
             write('.ne-result', complete ? escapeHtml(resultText(result)) : '—');
-            find('.ne-result').setAttribute(
-                'aria-label',
-                complete ? '계산 결과 ' + resultText(result) : '계산을 기다리는 중',
-            );
+            const answerLabel = complete
+                ? '계산 결과 ' + resultText(result)
+                : '계산을 기다리는 중';
+            if (find('.ne-result').getAttribute('aria-label') !== answerLabel)
+                find('.ne-result').setAttribute('aria-label', answerLabel);
             const selected = state.selected !== null && subtree(state.root, state.selected);
             const incompleteAt = nextHole(state.root);
             let prompt = '';
