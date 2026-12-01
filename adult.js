@@ -238,9 +238,9 @@ globalThis.NumoriAdult = (() => {
                     nonsingular(...left) &&
                     nonsingular(...right) &&
                     left.some((n, i) =>
-                        right.slice((i % 2) * 2, (i % 2) * 2 + 2).some(
-                            (m) => nontrivialProduct(n, m),
-                        ),
+                        right
+                            .slice((i % 2) * 2, (i % 2) * 2 + 2)
+                            .some((m) => nontrivialProduct(n, m)),
                     )
                 );
             }
@@ -361,8 +361,12 @@ globalThis.NumoriAdult = (() => {
                     const fixed = templates[(start + i) % templates.length];
                     if (op === 'outer' || op === 'matmul') {
                         const count = op === 'outer' ? 4 : matmulPositions.length;
-                        const positions = Array.from({ length: count }, (_, position) => position).filter(
-                            (position) => previous?.op !== op || position !== (previous.position ?? 0),
+                        const positions = Array.from(
+                            { length: count },
+                            (_, position) => position,
+                        ).filter(
+                            (position) =>
+                                previous?.op !== op || position !== (previous.position ?? 0),
                         );
                         let added = false;
                         for (const position of positions)
