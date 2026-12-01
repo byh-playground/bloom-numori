@@ -7,25 +7,25 @@ globalThis.NumoriTitleShowcase = (() => {
     const chapters = Object.freeze([
         {
             title: '목표 숫자를 맞혀요',
-            detail: '숫자와 연산자를 조합해 목표와 같은 답을 만드세요.',
+            detail: '게임에서는 숫자·연산 버튼을 눌러 목표값을 만드세요.',
             length: 3400,
             mode: 'formula',
         },
         {
             title: '정답이면 병력이 출격해요',
-            detail: '정확히 맞히면 병력이 3배! 출격은 원하는 전선으로 보낼 수 있어요.',
+            detail: '출격 버튼을 누르면 병사가 나가요. 정답이면 3배인 24명!',
             length: 3200,
             mode: 'launch',
         },
         {
             title: '병사가 알아서 전진해요',
-            detail: '출격한 병사들은 자동으로 이동하고 적과 싸워요.',
+            detail: '병사는 자동으로 이동·공격해요. 전선을 골라 보내세요.',
             length: 3800,
             mode: 'battle',
         },
         {
             title: '상대 본진을 무너뜨리세요',
-            detail: '병력을 계속 보내 적 본진을 먼저 파괴하면 승리!',
+            detail: '병력을 모아 적 본진의 체력을 0으로 만들면 승리!',
             length: 4000,
             mode: 'victory',
         },
@@ -102,10 +102,10 @@ globalThis.NumoriTitleShowcase = (() => {
             } else {
                 // Two active fronts, seeded reproducibly. The 24-unit correct-answer
                 // wave below is spawned through Economy.produce(), not painted by hand.
-                for (let i = 0; i < 35; i++) {
+                for (let i = 0; i < 20; i++) {
                     const type = ['spear', 'shield', 'archer', 'charger', 'thrower'][i % 5];
-                    const row = Math.floor(i / 7);
-                    const across = ((i % 7) - 3) * 15;
+                    const row = Math.floor(i / 5);
+                    const across = ((i % 5) - 2) * 20;
                     sim.deployUnit(0, type, Battle.types[type], 1410 - row * 18, 900 + across, {
                         route: 'bridge',
                         waypoint: 1,
@@ -123,6 +123,9 @@ globalThis.NumoriTitleShowcase = (() => {
             ({ battle, economy } = makeBattle(siege));
             world.resetPresentation({ battle, economy }, now);
             world.battle();
+            // A fixed, wider view is easier to read at phone size than the
+            // match's close-up combat camera tracking each engagement.
+            world.zoom(0.72);
             accumulator = 0;
         }
 
