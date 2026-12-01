@@ -178,6 +178,12 @@ globalThis.NumoriTitleShowcase = (() => {
         function animate(now) {
             raf = 0;
             if (!active || !world || !playing || document.hidden) return;
+            // An attract loop does not need the full 60 FPS of active play.
+            // Keep the simulation at 10 TPS and cap title drawing to ~30 FPS.
+            if (lastFrame && now - lastFrame < 32) {
+                raf = requestAnimationFrame(animate);
+                return;
+            }
             if (!lastFrame) lastFrame = now;
             const delta = Math.min(50, Math.max(0, now - lastFrame));
             lastFrame = now;
