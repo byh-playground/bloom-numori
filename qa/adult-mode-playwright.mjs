@@ -136,6 +136,9 @@ try {
                 b: String(s.adultQuestion.b),
                 target: s.adultQuestion.target.text,
                 kind: s.adultQuestion.target.kind,
+                op: s.adultQuestion.op,
+                form: s.adultQuestion.form ?? '',
+                fixed: s.adultQuestion.fixed,
                 lanes: globalThis.Numori.battle.layout.activeRoutes.length,
                 towers: globalThis.Numori.battle.towers.map((side) => Object.keys(side).length),
                 station: Boolean(globalThis.Numori.battle.station),
@@ -149,6 +152,20 @@ try {
         assert.equal(state.station, lanes === 3);
         if (level === 9) assert.equal(await editor.getAttribute('data-op'), 'pow');
         assert.equal(await editor.locator('[data-slot]').count(), 2);
+        if (state.op === 'root') {
+            assert.equal(await editor.locator('.ki-radical .ki-digit-pair [data-slot]').count(), 2);
+        }
+        if (state.op === 'log') {
+            assert.ok([2, 3].includes(state.form === 'two-digit' ? state.fixed[0] : Number(state.a)));
+            assert.ok(Number(state.target) >= 2);
+            if (state.form === 'two-digit') {
+                assert.equal(await editor.locator('.ki-digit-pair [data-slot]').count(), 2);
+            }
+        }
+        if (state.op === 'tan') {
+            assert.ok([2, 4].includes(state.fixed[0]));
+            assert.notEqual(state.b, '3');
+        }
         assert.ok(await page.locator('.ki-stage-toast').isVisible());
         assert.equal(
             await editor.locator('.ki-goal strong').getAttribute('aria-label'),
@@ -175,7 +192,7 @@ try {
                 if ((side.inventory[b] || 0) <= Number(q.a === b)) continue;
                 const answer = A.evaluateAnswer(q, A.makeAnswer(q, q.a, b));
                 if (!answer) invalid.push({ b: String(b), result: null });
-                else if (!answer.matched) {
+                else if (!answer.mathMatched) {
                     const result = answer.result;
                     const count =
                         result.kind === 'matrix'
@@ -248,7 +265,7 @@ try {
         const bounds = await editor.boundingBox();
         const desk = await page.locator('.desk').boundingBox();
         assert.ok(bounds && desk && bounds.x + bounds.width <= desk.x + desk.width + 1);
-        if ([9, 12, 15, 18, 19, 20].includes(level)) {
+        if ([9, 10, 11, 12, 14, 15, 18, 19, 20].includes(level)) {
             await page.screenshot({ path: capture + '/' + name + '-lv' + level + '.png' });
         }
         await editor.locator('.ki-produce').click();

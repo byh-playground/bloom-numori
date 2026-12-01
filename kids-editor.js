@@ -132,7 +132,9 @@ globalThis.NumoriKidsEditor = (() => {
         function showIntro(target) {
             introTitle.textContent =
                 '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
-            introText.textContent = K.use(target.stage, target.op);
+            introText.textContent = K.use(target.stage, target.op) +
+                (adult && target.op === 'pow' ? ' ' + K.constraint(target.question) :
+                    !adult && target.op === 'mul' ? ' ' + K.constraint(target.op) : '');
             introExample.textContent = adult ? K.example(target.question) : '';
             introExample.hidden = !introExample.textContent;
             introUntil = performance.now() + 8500;
@@ -226,8 +228,10 @@ globalThis.NumoriKidsEditor = (() => {
                             ? target.question?.form !== 'two-digit' && !['2', '3'].includes(digits[0])
                                 ? '로그의 밑은 2 또는 3으로 골라요'
                                 : '밑의 거듭제곱이 되는 진수를 골라요'
-                            : ['sin', 'cos', 'tan'].includes(target.op)
-                              ? '각도 칸은 2, 3, 4 중에서 골라요'
+                            : target.op === 'tan'
+                              ? '각도 칸은 2 또는 4를 골라요'
+                              : ['sin', 'cos'].includes(target.op)
+                                ? '각도 칸은 2, 3, 4 중에서 골라요'
                               : target.op === 'pow'
                                 ? '계산 범위를 넘었어요. 더 작은 지수를 골라요'
                                 : '계산할 수 없는 조합이에요';

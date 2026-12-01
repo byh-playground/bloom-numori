@@ -293,7 +293,6 @@ globalThis.NumoriAdult = (() => {
                     target,
                     a,
                     b,
-                    priority: question.op === 'norm' && !target.basisNote ? 1 : 0,
                 });
             }
             return candidates.length > start;
@@ -331,9 +330,12 @@ globalThis.NumoriAdult = (() => {
         const selectedOps = [...new Set(pool.map((q) => q.op))];
         const selectedOp = selectedOps[Math.floor(rng() * selectedOps.length)];
         const sameOp = pool.filter((q) => q.op === selectedOp);
-        const priority = Math.max(...sameOp.map((q) => q.priority));
-        const preferred = sameOp.filter((q) => q.priority === priority);
-        const q = preferred[Math.floor(rng() * preferred.length)];
+        // Choose targets, not ordered input pairs. A frequently occurring solution
+        // (including symmetric vectors) must not monopolize a lesson.
+        const targets = [...new Set(sameOp.map((q) => q.target.key))];
+        const key = targets[Math.floor(rng() * targets.length)];
+        const solutions = sameOp.filter((q) => q.target.key === key);
+        const q = solutions[Math.floor(rng() * solutions.length)];
         return { ...q, ast: makeAnswer(q, q.a, q.b) };
     }
     // A small expression tree for the editor. It is presentation-only, never graded as text.
