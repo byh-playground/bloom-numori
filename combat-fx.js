@@ -1,5 +1,5 @@
 /* Contact art is baked once per canvas renderer. Battle supplies the already-mitigated
-   HP delta; projection and density limits only affect how many records are painted. */
+   HP delta. Contact marks are density-limited; damage numbers are not. */
 globalThis.NumoriCombatFx = (() => {
     const cell = 64;
     const palette = [
@@ -15,7 +15,7 @@ globalThis.NumoriCombatFx = (() => {
     const digits = '0123456789.−×<e+-';
     const digitCell = 48;
     const digitFontSize = 32;
-    const digitColors = ['#fff9e7', '#ffa48f', '#aaf1e4', '#ffe17b'];
+    const digitColors = ['#fff9e7', '#ffa48f', '#aaf1e4', '#ffe17b', '#f3b3ff'];
 
     function compileAtlas() {
         const image = document.createElement('canvas');
@@ -139,8 +139,7 @@ globalThis.NumoriCombatFx = (() => {
         let gpu = null;
         const marks = [],
             labels = [],
-            accepted = [],
-            occupied = [];
+            accepted = [];
 
         function stamp(c, name, side, x, y, size, angle = 0, alpha = 1) {
             const sx = spriteIndex[name] * cell;
@@ -367,14 +366,14 @@ globalThis.NumoriCombatFx = (() => {
 
         function draw(c, b, v) {
             gpu = v.gpu ?? null;
-            if (!b?.damageFx || v.zoom < 0.29) return;
+            if (!b?.damageFx) return;
             const k = v.heightScale,
                 z = v.zoom,
                 crowd = b.units.length > 220;
-            accepted.length = marks.length = labels.length = occupied.length = 0;
-            const cap = crowd ? 10 : 18;
+            accepted.length = marks.length = labels.length = 0;
+            const cap = z < 0.29 ? 0 : crowd ? 10 : 18;
             // Keep the rare, readable artillery impact amid rapid direct fire and casualties.
-            for (let i = b.effects.length - 1; i >= 0 && marks.length < 6; i--) {
+            for (let i = b.effects.length - 1; i >= 0 && marks.length < Math.min(6, cap); i--) {
                 const f = b.effects[i];
                 if (largeImpacts.has(f.kind) && v.visible(f.x, f.y) && placed(accepted, f.x, f.y * k, 22 / z, f.kind))
                     marks.push(f);
@@ -390,6 +389,7 @@ globalThis.NumoriCombatFx = (() => {
             for (const ev of b.damageFx.values()) {
                 if (!v.visible(ev.x, ev.y)) continue;
                 const age = b.time - ev.born;
+                if (age < 0) continue;
                 if (
                     age < 0.19 &&
                     accepted.length < cap &&
@@ -410,49 +410,35 @@ globalThis.NumoriCombatFx = (() => {
                         stamp(c, 'spark', ev.side, x, y, 14 + 5 * (1 - t), dir, fade);
                     } else stamp(c, 'spark', ev.side, x, y, ev.base ? 21 : 15, dir, fade);
                 }
-                const life = ev.kills ? 0.84 : ev.base ? 0.78 : 0.6;
+                const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
                 if (age < life) labels.push(ev);
             }
-            if (z < 0.48) return;
-            const priority = (f) =>
-                (f.kills ? 8 : 0) +
-                (f.base ? 6 : 0) +
-                (f.style === 'brace' || f.style === 'blocked' ? 4 : 0) +
-                (f.style === 'blast' || largeImpacts.has(f.style) ? 2 : 0);
-            labels.sort((a, b) => priority(b) - priority(a) || b.born - a.born || b.amount - a.amount);
-            const limit = Math.min(10, Math.max(3, Math.floor(v.width / 115)));
+            // Draw every visible HP loss. Scatter by the per-hit seed instead of
+            // merging, sorting or dropping overlapping labels in a large army.
+            const density = crowd ? 0.88 : 1;
+            const zoomSize = Math.min(1, Math.sqrt(z / 0.9));
             for (const ev of labels) {
-                if (occupied.length >= limit) break;
                 const age = b.time - ev.born;
-                const life = ev.kills ? 0.84 : ev.base ? 0.78 : 0.6;
-                const t = v.reducedMotion ? 0.38 : age / life;
+                const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
+                const t = age / life;
                 const sign = ev.dx === 0 ? (ev.spread < 0.5 ? -1 : 1) : Math.sign(ev.dx);
-                const x = ev.x + (sign * (3 + 12 * t) + (ev.spread - 0.5) * 12) / z;
-                const y = ev.y * k - (ev.base ? 54 : 27) - (16 + 17 * Math.sin(Math.min(1, t) * Math.PI)) / z;
-                const amount = numberText(ev.amount);
-                const tier = ev.kills ? 19 : ev.base ? 16 : 14;
-                const pop = crowd || v.reducedMotion ? 1 : 1 + Math.max(0, 1 - age / 0.15) * 0.28;
-                const size = tier * pop;
-                const text = ev.hits > 1 && ev.uniformAmount ? numberText(ev.unitAmount) + '×' + ev.hits : '−' + amount;
+                const s = v.reducedMotion ? 0 : age;
+                const spread = ev.spread - 0.5;
+                const x = ev.x + (sign * (2 + 44 * s) + spread * (20 + 48 * s)) / z;
+                const lift = 8 + 150 * s - 180 * s * s + spread * 12;
+                const y = ev.y * k - (ev.base ? 54 : 20) - lift / z;
+                const magnitude = 10 + Math.min(12, 3.2 * Math.log2(1 + ev.amount / 8));
+                const tier = ev.critical ? 1.32 : ev.kills ? 1.12 : 1;
+                const p = Math.min(1, t / 0.18) - 1;
+                const kick = 1 + 2.7 * p ** 3 + 1.7 * p ** 2;
+                const grow = t < 0.18 ? 0.65 + 0.65 * kick : Math.max(1, 1.3 - (t - 0.18));
+                const pop = v.reducedMotion ? 1 : grow;
+                const size = Math.max(8, magnitude * density * zoomSize) * tier * pop;
+                const text = numberText(ev.amount);
                 let advance = 0;
                 for (let i = 0; i < text.length; i++) advance += metrics[text[i]].advance;
-                const width = (advance * size) / digitFontSize + 6;
-                // Retain only legible screen-space labels; actual hit values never change.
-                const left = x * z - width / 2,
-                    top = y * z - size / 2;
-                if (
-                    occupied.some(
-                        (box) =>
-                            left < box.right + 3 &&
-                            left + width > box.left - 3 &&
-                            top < box.bottom + 3 &&
-                            top + size > box.top - 3,
-                    )
-                )
-                    continue;
-                occupied.push({ left, right: left + width, top, bottom: top + size });
-                const row = ev.kills ? 3 : ev.style === 'blocked' ? 2 : ev.targetSide === localSide ? 1 : 0;
-                const alpha = Math.min(1, (1 - age / life) * 3.3);
+                const row = ev.critical ? 4 : ev.kills ? 3 : ev.style === 'blocked' ? 2 : ev.targetSide === localSide ? 1 : 0;
+                const alpha = Math.min(1, (1 - t) / 0.3);
                 if (gpu) {
                     const scale = size / digitFontSize / z;
                     let pen = x - (advance * scale) / 2;
