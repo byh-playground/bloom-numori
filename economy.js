@@ -273,6 +273,8 @@
             reservations = () => ({}),
             computerOpponent = true,
             perks = [],
+            kidsMode = false,
+            kidsXp = 0,
         }) {
             const allowedWeights = (overrides, defaults) => {
                 const entries = Object.entries(overrides ?? {}).filter(
@@ -297,6 +299,8 @@
                 mineralWeights: allowedWeights(config.mineralWeights, CONFIG.mineralWeights),
                 gasWeights: allowedWeights(config.gasWeights, CONFIG.gasWeights),
             });
+            this.kidsMode = !!kidsMode && !!globalThis.NumoriKids;
+            this.kidsXp = this.kidsMode ? NumoriKids.progress(kidsXp).level && Math.max(0, Math.min(999999, Math.floor(kidsXp || 0))) : 0;
             this.nextId = 1;
             this.battle = battle;
             this.rng = seeded(seed);
@@ -326,8 +330,10 @@
                     ]),
                 ),
             );
-            this.sides = this.bases.map(() => ({
-                inventory: { ...this.config.initial },
+            this.sides = this.bases.map((_, side) => ({
+                inventory: side === 0 && this.kidsMode
+                    ? { ...this.config.initial, add: 8, sub: 8, mul: 8, div: 8, '=': 8 }
+                    : { ...this.config.initial },
                 workers: [],
                 targets: {},
                 summonWitness: null,
@@ -339,6 +345,11 @@
                 lastHeldAt: -Infinity,
                 stats: stats(),
             }));
+            if (this.kidsMode) {
+                this.sides[0].kidXp = this.kidsXp;
+                this.sides[0].kidLevel = NumoriKids.levelForXp(this.kidsXp);
+                this.sides[0].kidOp = null;
+            }
             this.sides.forEach((_, side) => {
                 for (const mine of ['mineral', 'gas']) {
                     for (let i = 0; i < this.config.initialWorkersPerMine; i++)
@@ -483,6 +494,22 @@
         }
         refreshTarget(side, reserved = {}) {
             const s = this.sides[side];
+            if (this.kidsMode && side === 0) {
+                // Symbols/equal signs are not the challenge in Kids: the two
+                // available digit tiles still have real stock and are consumed.
+                for (const key of [...NumoriKids.ops(s.kidLevel), '='])
+                    s.inventory[key] = Math.max(s.inventory[key] || 0, 8);
+                const choice = NumoriKids.chooseGoal(
+                    availableInventory(s.inventory, reserved),
+                    s.kidLevel,
+                    { target: s.targets.summon, op: s.kidOp },
+                    this.rng,
+                );
+                s.summonWitness = choice?.ast ?? null;
+                s.kidOp = choice?.op ?? null;
+                s.targets.summon = choice?.target ?? null;
+                return;
+            }
             const stock = availableInventory(s.inventory, reserved);
             const previous = s.targets.summon;
             let best = null,
@@ -564,11 +591,19 @@
                 return fail('자원 예약을 확인하세요.');
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
+            if (this.kidsMode && side === 0) {
+                if (!NumoriKids.routes(s.kidLevel).includes(route))
+                    return fail('아직 열리지 않은 전선이에요.');
+                if (!NumoriKids.isTwoDigits(ast, s.kidOp))
+                    return fail('숫자 두 개로 목표를 만들어봐요.');
+            }
             const classification = classify(result);
             if (!classification) return fail('1 이상의 자연수로 만드세요.');
             const range = summonRange(target);
             Object.assign(preview, troopPlan(result, classification, target, range, this.config));
             if (!range) return fail('일꾼이 자원을 가져오면 출격 목표가 정해져요.');
+            if (this.kidsMode && side === 0 && !preview.matched)
+                return fail('목표 숫자를 정확히 맞혀야 출격해요.');
             if (!preview.raw)
                 return fail(`출격하려면 ${range.min}~${range.max} 사이의 자연수를 만드세요.`);
             preview.baseRaw = preview.raw;
@@ -665,6 +700,14 @@
             recordAccuracy(s, p.matched, this.time);
             if (p.matched) {
                 stats.hits++;
+                if (this.kidsMode && side === 0) {
+                    const before = s.kidLevel;
+                    s.kidXp += 1;
+                    s.kidLevel = NumoriKids.levelForXp(s.kidXp);
+                    p.kidXp = s.kidXp;
+                    p.kidLevel = s.kidLevel;
+                    p.levelUp = s.kidLevel > before;
+                }
                 this.refreshTarget(side, reserved);
             }
             stats.maxValue = Math.max(stats.maxValue, p.value);
@@ -673,6 +716,8 @@
         // A held order is a paid summon right, NOT an AST waiting for re-validation.
         // The two orders reserve population capacity without adding simulation units.
         hold(side, type, ast, reserved = {}) {
+            if (this.kidsMode && side === 0)
+                return { ok: false, reason: '유아 모드에서는 바로 출격해요.' };
             const s = this.sides[side];
             if (s.held.length >= HOLD_SLOTS)
                 return { ok: false, reason: '출격 대기 슬롯 2개가 모두 찼어요.' };
@@ -813,6 +858,16 @@
             }
         }
         chooseRoute(side) {
+            if (this.kidsMode) {
+                const allowed = NumoriKids.routes(this.sides[0].kidLevel);
+                if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
+                    return 'bridge';
+                return allowed.reduce(
+                    (best, route) => this.sides[side].stats.byRoute[route] <
+                        this.sides[side].stats.byRoute[best] ? route : best,
+                    'bridge',
+                );
+            }
             const station = this.battle.station;
             const stats = this.sides[side].stats;
             if (stats.firstProduction === null) return 'bridge';
