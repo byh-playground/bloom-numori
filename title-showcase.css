@@ -50,7 +50,9 @@
     border: 2px solid #3c5a43;
     border-radius: 12px;
     background: rgb(255 252 233 / 94%);
-    box-shadow: 0 4px 0 #263c2d55, 0 12px 28px #233a323d;
+    box-shadow:
+        0 4px 0 #263c2d55,
+        0 12px 28px #233a323d;
     color: var(--demo-ink);
     font-family: system-ui, sans-serif;
     pointer-events: auto;

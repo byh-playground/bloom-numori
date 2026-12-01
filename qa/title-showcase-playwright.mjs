@@ -16,7 +16,12 @@ const cases = [
     { name: 'desktop', viewport: { width: 1440, height: 900 } },
     { name: 'portrait-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     { name: 'portrait-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
-    { name: 'landscape-780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
+    {
+        name: 'landscape-780',
+        viewport: { width: 780, height: 360 },
+        isMobile: true,
+        hasTouch: true,
+    },
 ];
 
 async function review(testCase) {
@@ -47,10 +52,14 @@ async function review(testCase) {
     const brand = await page.locator('.title-lockup').boundingBox();
     const viewport = page.viewportSize();
     assert.ok(card && play && brand && viewport, 'main menu missing');
-    assert.ok(card.x >= -1 && card.y >= -1 && card.x + card.width <= viewport.width + 1,
-        testCase.name + ': instruction card clipped horizontally');
-    assert.ok(card.y + card.height <= viewport.height + 1,
-        testCase.name + ': instruction card clipped vertically');
+    assert.ok(
+        card.x >= -1 && card.y >= -1 && card.x + card.width <= viewport.width + 1,
+        testCase.name + ': instruction card clipped horizontally',
+    );
+    assert.ok(
+        card.y + card.height <= viewport.height + 1,
+        testCase.name + ': instruction card clipped vertically',
+    );
     const intersects = (a, b) =>
         Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
         Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
@@ -77,14 +86,17 @@ async function review(testCase) {
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).active, false);
     assert.equal(await page.locator('#titleShowcaseWorld canvas').count(), 0);
     assert.deepEqual(errors, [], testCase.name + ': JavaScript errors');
-    console.log('TITLE_SHOWCASE_PASS ' + JSON.stringify({
-        view: testCase.name,
-        backend: initial.backend,
-        initialSoldiers: initial.units,
-        wave: deployed.wave,
-        buttonOverlap: 0,
-        stoppedOnMatch: true,
-    }));
+    console.log(
+        'TITLE_SHOWCASE_PASS ' +
+            JSON.stringify({
+                view: testCase.name,
+                backend: initial.backend,
+                initialSoldiers: initial.units,
+                wave: deployed.wave,
+                buttonOverlap: 0,
+                stoppedOnMatch: true,
+            }),
+    );
     await context.close();
 }
 
@@ -97,11 +109,15 @@ try {
     });
     const page = await context.newPage();
     await page.goto(new URL('?debug=1', url).href, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, { timeout: 20000 });
+    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, {
+        timeout: 20000,
+    });
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
     await page.locator('.title-demo-toggle').click();
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, true);
-    console.log('TITLE_SHOWCASE_PASS ' + JSON.stringify({ view: 'reduced-motion', playerControl: true }));
+    console.log(
+        'TITLE_SHOWCASE_PASS ' + JSON.stringify({ view: 'reduced-motion', playerControl: true }),
+    );
     await context.close();
 } finally {
     await browser.close();

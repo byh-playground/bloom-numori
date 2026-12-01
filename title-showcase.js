@@ -33,7 +33,8 @@ globalThis.NumoriTitleShowcase = (() => {
     const totalDuration = chapters.reduce((sum, chapter) => sum + chapter.length, 0);
     const formula = MathCore.op('add', MathCore.num('5'), MathCore.num('5'));
     const answer = MathCore.evaluate(formula);
-    if (!answer.ok || answer.value !== 10) throw new Error('Title showcase sample equation is invalid.');
+    if (!answer.ok || answer.value !== 10)
+        throw new Error('Title showcase sample equation is invalid.');
 
     function create(titleScreen) {
         const surface = titleScreen.querySelector('#titleShowcaseWorld');
@@ -104,22 +105,14 @@ globalThis.NumoriTitleShowcase = (() => {
                     const type = ['spear', 'shield', 'archer', 'charger', 'thrower'][i % 5];
                     const row = Math.floor(i / 7);
                     const across = ((i % 7) - 3) * 15;
-                    sim.deployUnit(
-                        0,
-                        type,
-                        Battle.types[type],
-                        1410 - row * 18,
-                        900 + across,
-                        { route: 'bridge', waypoint: 1 },
-                    );
-                    sim.deployUnit(
-                        1,
-                        type,
-                        Battle.types[type],
-                        1530 + row * 18,
-                        900 + across + 4,
-                        { route: 'bridge', waypoint: 1 },
-                    );
+                    sim.deployUnit(0, type, Battle.types[type], 1410 - row * 18, 900 + across, {
+                        route: 'bridge',
+                        waypoint: 1,
+                    });
+                    sim.deployUnit(1, type, Battle.types[type], 1530 + row * 18, 900 + across + 4, {
+                        route: 'bridge',
+                        waypoint: 1,
+                    });
                 }
             }
             return { battle: sim, economy: resources };
@@ -138,7 +131,9 @@ globalThis.NumoriTitleShowcase = (() => {
             if (index === 1) {
                 const outcome = economy.produce(0, 'summon', formula, {}, 'bridge');
                 if (!outcome.ok || !outcome.matched)
-                    throw new Error('Title showcase failed to produce the sample wave: ' + outcome.reason);
+                    throw new Error(
+                        'Title showcase failed to produce the sample wave: ' + outcome.reason,
+                    );
                 previewCount = outcome.actual;
             }
             if (index === 3) resetScene(true, now);
@@ -170,8 +165,10 @@ globalThis.NumoriTitleShowcase = (() => {
                 const hp = battle?.bases[1];
                 expression.textContent = hp?.hp <= 0 ? '적 본진 파괴 · 승리!' : '적 본진을 공격!';
             }
-            progress.style.transform = 'scaleX(' +
-                Math.min(1, Math.max(0, chapterElapsed / chapters[chapterIndex].length)) + ')';
+            progress.style.transform =
+                'scaleX(' +
+                Math.min(1, Math.max(0, chapterElapsed / chapters[chapterIndex].length)) +
+                ')';
         }
 
         function animate(now) {
@@ -281,7 +278,9 @@ globalThis.NumoriTitleShowcase = (() => {
             stop,
             get diagnostics() {
                 return {
-                    active, playing, chapter: chapterIndex,
+                    active,
+                    playing,
+                    chapter: chapterIndex,
                     units: battle?.units.length ?? 0,
                     wave: previewCount,
                     produced: economy?.sides[0].stats.produced ?? 0,
