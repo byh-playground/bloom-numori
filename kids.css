@@ -12,6 +12,9 @@
     font: 850 clamp(13px, 1.2vw, 17px)/1.1 system-ui, sans-serif;
     cursor: pointer;
 }
+#gameScreen.kids-mode #enemyForces {
+    display: none !important;
+}
 #gameScreen.kids-mode .field-tools [data-act='labor'],
 #gameScreen.kids-mode .field-tools [data-act='units'],
 #gameScreen.kids-mode #fieldToolsDock [data-act='labor'],
