@@ -206,6 +206,13 @@
 .ki-wrong .ki-equals {
     color: #a23a2b;
 }
+.ki-constraint .ki-equation {
+    border-color: #c48b36;
+}
+.ki-constraint .ki-status,
+.ki-constraint .ki-feedback-message {
+    color: #80541a;
+}
 .ki-feedback {
     display: flex;
     flex-wrap: wrap;

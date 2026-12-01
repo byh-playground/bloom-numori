@@ -201,23 +201,27 @@ globalThis.NumoriKidsEditor = (() => {
         function renderFeedback(target, check, evaluation, ready, correct) {
             const result = check.result;
             const wrong = ready && !check.matched;
+            const constrained = wrong && check.mathMatched;
             const state = !target.op
                 ? 'waiting'
-                : wrong
-                  ? 'wrong'
-                  : check.matched
-                    ? 'correct'
-                    : 'editing';
+                : constrained
+                  ? 'constraint'
+                  : wrong
+                    ? 'wrong'
+                    : check.matched
+                      ? 'correct'
+                      : 'editing';
             element.dataset.answerState = state;
             element.classList.toggle('ki-correct', check.matched);
-            element.classList.toggle('ki-wrong', wrong);
+            element.classList.toggle('ki-wrong', wrong && !constrained);
+            element.classList.toggle('ki-constraint', constrained);
             set('.ki-equals', wrong && result && !check.mathMatched ? '≠' : '=');
             let status = '';
             let message;
             let actual = null;
             if (!target.op) {
                 message = '숫자를 가져오는 중…';
-            } else if (wrong && check.mathMatched) {
+            } else if (constrained) {
                 status = '조건 확인';
                 message = check.constraint;
             } else if (wrong) {
@@ -587,7 +591,7 @@ globalThis.NumoriKidsEditor = (() => {
                 cue.remove();
                 intro.remove();
                 element.replaceChildren();
-                element.classList.remove('kids-editor', 'adult-editor', 'ki-correct', 'ki-wrong');
+                element.classList.remove('kids-editor', 'adult-editor', 'ki-correct', 'ki-wrong', 'ki-constraint');
                 delete element.dataset.answerState;
                 delete element.dataset.resultKind;
                 delete element.dataset.form;
