@@ -300,7 +300,10 @@
                 gasWeights: allowedWeights(config.gasWeights, CONFIG.gasWeights),
             });
             this.kidsMode = !!kidsMode && !!globalThis.NumoriKids;
-            this.kidsXp = this.kidsMode ? NumoriKids.progress(kidsXp).level && Math.max(0, Math.min(999999, Math.floor(kidsXp || 0))) : 0;
+            this.kidsXp =
+                this.kidsMode && Number.isSafeInteger(kidsXp) && kidsXp >= 0
+                    ? Math.min(kidsXp, 999999)
+                    : 0;
             this.nextId = 1;
             this.battle = battle;
             this.rng = seeded(seed);
@@ -347,7 +350,7 @@
             }));
             if (this.kidsMode) {
                 this.sides[0].kidXp = this.kidsXp;
-                this.sides[0].kidLevel = NumoriKids.levelForXp(this.kidsXp);
+                this.sides[0].kidLevel = globalThis.NumoriKids.levelForXp(this.kidsXp);
                 this.sides[0].kidOp = null;
             }
             this.sides.forEach((_, side) => {
@@ -497,9 +500,9 @@
             if (this.kidsMode && side === 0) {
                 // Symbols/equal signs are not the challenge in Kids: the two
                 // available digit tiles still have real stock and are consumed.
-                for (const key of [...NumoriKids.ops(s.kidLevel), '='])
+                for (const key of [...globalThis.NumoriKids.ops(s.kidLevel), '='])
                     s.inventory[key] = Math.max(s.inventory[key] || 0, 8);
-                const choice = NumoriKids.chooseGoal(
+                const choice = globalThis.NumoriKids.chooseGoal(
                     availableInventory(s.inventory, reserved),
                     s.kidLevel,
                     { target: s.targets.summon, op: s.kidOp },
@@ -592,9 +595,9 @@
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
             if (this.kidsMode && side === 0) {
-                if (!NumoriKids.routes(s.kidLevel).includes(route))
+                if (!globalThis.NumoriKids.routes(s.kidLevel).includes(route))
                     return fail('아직 열리지 않은 전선이에요.');
-                if (!NumoriKids.isTwoDigits(ast, s.kidOp))
+                if (!globalThis.NumoriKids.isTwoDigits(ast, s.kidOp))
                     return fail('숫자 두 개로 목표를 만들어봐요.');
             }
             const classification = classify(result);
@@ -703,7 +706,7 @@
                 if (this.kidsMode && side === 0) {
                     const before = s.kidLevel;
                     s.kidXp += 1;
-                    s.kidLevel = NumoriKids.levelForXp(s.kidXp);
+                    s.kidLevel = globalThis.NumoriKids.levelForXp(s.kidXp);
                     p.kidXp = s.kidXp;
                     p.kidLevel = s.kidLevel;
                     p.levelUp = s.kidLevel > before;
@@ -859,7 +862,7 @@
         }
         chooseRoute(side) {
             if (this.kidsMode) {
-                const allowed = NumoriKids.routes(this.sides[0].kidLevel);
+                const allowed = globalThis.NumoriKids.routes(this.sides[0].kidLevel);
                 if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
                     return 'bridge';
                 return allowed.reduce(
