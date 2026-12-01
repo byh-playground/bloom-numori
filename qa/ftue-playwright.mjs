@@ -47,7 +47,7 @@ async function test(view) {
     const guideBox = await banner.boundingBox();
     const deskBox = await page.locator('#editor').boundingBox();
     assert.ok(guideBox && deskBox);
-    assert.ok(guideBox.bottom <= deskBox.y + 1 || guideBox.x >= deskBox.x + deskBox.width - 1,
+    assert.ok(guideBox.y + guideBox.height <= deskBox.y + 1 || guideBox.x >= deskBox.x + deskBox.width - 1,
         view.name + ': onboarding covers keypad');
     const firstKey = await page.locator('.ne-key.is-ftue-suggested').count();
     assert.equal(firstKey, 1, view.name + ': suggested starting digit must be visible');
