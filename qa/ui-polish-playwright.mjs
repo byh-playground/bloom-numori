@@ -114,6 +114,11 @@ async function review(view) {
         1,
         'refresh must not repeat the ready tone',
     );
+    if (view.name === 'landscape-780') {
+        assert.equal(await page.locator('.ne-combo').isVisible(), false,
+            'compact landscape must not cover the calculator label with a combo badge');
+        assert.equal(await page.locator('.ne-unit-reason').isVisible(), false);
+    }
     await page.screenshot({ path: captures + '/' + view.name + '-ready.png' });
 
     // Matching target is not a permanent state: a changed number goes back to mismatch.
