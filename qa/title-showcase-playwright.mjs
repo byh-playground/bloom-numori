@@ -17,6 +17,12 @@ const cases = [
     { name: 'portrait-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     { name: 'portrait-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
     {
+        name: 'portrait-360-small',
+        viewport: { width: 360, height: 640 },
+        isMobile: true,
+        hasTouch: true,
+    },
+    {
         name: 'landscape-780',
         viewport: { width: 780, height: 360 },
         isMobile: true,
@@ -68,6 +74,19 @@ async function review(testCase) {
         Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
     assert.equal(intersects(card, play), 0, testCase.name + ': intro blocks start buttons');
     assert.equal(intersects(card, brand), 0, testCase.name + ': intro blocks title');
+    if (testCase.name.startsWith('portrait')) {
+        const gap = play.y - (card.y + card.height);
+        assert.ok(
+            gap >= 4 && gap <= 16,
+            testCase.name + ': demo must sit directly above start buttons, gap=' + gap,
+        );
+        assert.ok(
+            card.y >= brand.y + brand.height + 24,
+            testCase.name + ': demo should leave the center of the battle uncovered',
+        );
+        const demoToggle = page.locator('.title-demo-toggle');
+        assert.ok(await demoToggle.isVisible(), 'demo controls should remain available');
+    }
     await page.waitForFunction(() => globalThis.Numori.titleShowcase.chapter === 1, {
         timeout: 14000,
     });
