@@ -43,10 +43,13 @@
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
     const LEARNING_AI = Object.freeze({
-        basePerMinute: 1,
-        stageStep: 0.15,
+        basePerMinute: 12,
+        stageStep: 0.5,
         playerFactor: 0.65,
         windowSeconds: 60,
+        intervalVariation: 0.2,
+        cardSeconds: 0.2,
+        holdSeconds: 0.25,
     });
 
     function seeded(seed) {
@@ -272,6 +275,8 @@
         #lastAILaunch = -Infinity;
         #learningLaunchTimes = [];
         #learningAiCredit = 0;
+        #learningAiThreshold = 1;
+        #learningAiRandom;
 
         constructor({
             seed = 1,
@@ -364,6 +369,8 @@
                     throw new RangeError('유효하지 않은 학습 스테이지');
                 this.sides[0].kidStage = learningStage;
                 this.sides[0].kidOp = null;
+                this.#learningAiRandom = seeded((seed >>> 0) ^ 0x85ebca6b);
+                this.#learningAiThreshold = this.#nextLearningThreshold();
             }
             this.sides.forEach((_, side) => {
                 for (const mine of ['mineral', 'gas']) {
@@ -389,7 +396,12 @@
                 playerPerMinute,
                 targetPerMinute: baseline + LEARNING_AI.playerFactor * playerPerMinute,
                 credit: this.#learningAiCredit,
+                intervalScale: this.#learningAiThreshold,
             };
+        }
+        #nextLearningThreshold() {
+            const variation = LEARNING_AI.intervalVariation;
+            return 1 - variation + 2 * variation * this.#learningAiRandom();
         }
         #updateLearningTempo(dt) {
             const cutoff = this.time - LEARNING_AI.windowSeconds;
@@ -399,7 +411,7 @@
             // Retain time accumulated during the visible AI draft, but never bank a backlog
             // of waves while resources or population capacity are unavailable.
             this.#learningAiCredit = Math.min(
-                this.#aiDraft ? 2 : 1,
+                this.#learningAiThreshold + (this.#aiDraft ? 1 : 0),
                 this.#learningAiCredit + (this.learningTempo.targetPerMinute * dt) / 60,
             );
         }
@@ -1070,7 +1082,11 @@
                 return;
             }
             this.#lastAILaunch = this.time;
-            if (this.kidsMode) this.#learningAiCredit = Math.max(0, this.#learningAiCredit - 1);
+            if (this.kidsMode) {
+                this.#learningAiCredit = Math.max(0, this.#learningAiCredit - this.#learningAiThreshold);
+                this.#learningAiThreshold = this.#nextLearningThreshold();
+                this.#learningAiCredit = Math.min(this.#learningAiCredit, this.#learningAiThreshold);
+            }
             this.#writeAI(
                 draft,
                 draft.tokens.length,
@@ -1085,7 +1101,8 @@
                 this.#advanceDraft();
                 return;
             }
-            if (this.#aiView.phase === 'launched' && this.time < this.#aiView.until) return;
+            if (!this.kidsMode && this.#aiView.phase === 'launched' && this.time < this.#aiView.until)
+                return;
             const cpu = this.sides[AI_SIDE];
             const army = this.battle.count(AI_SIDE);
             const room = this.config.armyLimit - army;
@@ -1099,7 +1116,7 @@
             const tempo = underSiege ? 0.55 : Math.min(1.35, Math.max(0.7, 1 + 0.2 * lead));
             if (
                 this.kidsMode
-                    ? this.#learningAiCredit < 1
+                    ? this.#learningAiCredit < this.#learningAiThreshold
                     : this.time - this.#lastAILaunch < this.ai.recovery * tempo
             ) {
                 this.#waitAI('tactics');
@@ -1128,8 +1145,8 @@
                 Array.from(MathCore.format(choice.ast).replaceAll(' ', '')),
             );
             const opening = cpu.stats.firstProduction === null;
-            const cardSeconds = opening ? 0.16 : this.ai.cardSeconds;
-            const hold = opening ? 0.22 : 0.62;
+            const cardSeconds = opening ? 0.16 : this.kidsMode ? LEARNING_AI.cardSeconds : this.ai.cardSeconds;
+            const hold = opening ? 0.22 : this.kidsMode ? LEARNING_AI.holdSeconds : 0.62;
             const ready = this.time + (tokens.length - 1) * cardSeconds + hold;
             const draft = {
                 ast: choice.ast,
