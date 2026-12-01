@@ -284,6 +284,7 @@ globalThis.NumoriTitleShowcase = (() => {
                     active, playing, chapter: chapterIndex,
                     units: battle?.units.length ?? 0,
                     wave: previewCount,
+                    produced: economy?.sides[0].stats.produced ?? 0,
                     backend: world?.renderStats.backend ?? null,
                     drawCalls: world?.renderStats.drawCalls ?? 0,
                 };
