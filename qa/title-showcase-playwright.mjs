@@ -33,14 +33,24 @@ async function review(testCase) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+        if (message.type() === 'error') console.log('TITLE_BROWSER_ERROR ' + message.text());
+    });
     await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
     await page.locator('#titleShowcaseCard').waitFor();
     assert.match(await page.locator('.title-lockup p').textContent(), /본진/);
     assert.equal(await page.locator('[data-act="chooseAi"]').isVisible(), true);
     assert.equal(await page.locator('[data-act="tutorial"]').isVisible(), true);
     assert.match(await page.locator('#titleShowcaseCard').textContent(), /목표 10/);
-    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, {
-        timeout: 20000,
+    await page.waitForTimeout(1600);
+    console.log('TITLE_DEBUG ' + JSON.stringify(await page.evaluate(() => ({
+        demo: globalThis.Numori.titleShowcase,
+        surface: globalThis.document.querySelector('#titleShowcaseWorld')?.getBoundingClientRect().toJSON(),
+        visible: globalThis.document.querySelector('#titleScreen')?.hidden,
+        scripts: !!globalThis.NumoriTitleShowcase,
+    }))));
+    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, null, {
+        timeout: 5000,
     });
     const initial = await page.evaluate(() => globalThis.Numori.titleShowcase);
     assert.equal(initial.active, true);
