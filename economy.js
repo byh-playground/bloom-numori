@@ -42,9 +42,35 @@
     const AI_SIDE = 1;
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
+    // Campaign pacing is calibrated per operation, not by monotonically increasing level.
+    // Entries are [expected seconds per correct formula, baseline waves per minute].
+    const LEARNING_PACING = Object.freeze(
+        [
+            [5, 1.8], // 1: addition
+            [6, 1.5], // 2: subtraction
+            [6, 1.8], // 3: add/subtract
+            [7, 1.7], // 4: multiplication
+            [8, 1.5], // 5: division
+            [8, 1.5], // 6: multiply/divide
+            [8, 1.5], // 7: arithmetic review
+            [10, 1.5], // 8: free-form arithmetic
+            [10, 1.2], // 9: powers
+            [12, 1.0], // 10: roots
+            [10, 1.2], // 11: logarithms
+            [12, 1.0], // 12: sine
+            [12, 1.0], // 13: cosine
+            [14, 0.9], // 14: tangent
+            [14, 0.9], // 15: vector length
+            [15, 0.8], // 16: component dot product
+            [16, 0.8], // 17: angle dot product
+            [18, 0.7], // 18: matrix-vector
+            [14, 0.9], // 19: outer product
+            [20, 0.6], // 20: matrix multiplication
+            [18, 0.8], // 21: advanced review
+        ].map((entry) => Object.freeze(entry)),
+    );
     const LEARNING_AI = Object.freeze({
-        basePerMinute: 12,
-        stageStep: 0.5,
+        warmupSeconds: 15,
         playerFactor: 0.65,
         windowSeconds: 60,
         intervalVariation: 0.2,
@@ -392,12 +418,24 @@
         get learningTempo() {
             if (!this.learningMode) return null;
             const stage = this.sides[0].kidStage;
-            const baseline = LEARNING_AI.basePerMinute + (stage - 1) * LEARNING_AI.stageStep;
-            const cutoff = this.time - LEARNING_AI.windowSeconds;
+            const [referenceSeconds, baseline] = LEARNING_PACING[stage - 1];
+            const window = LEARNING_AI.windowSeconds;
+            const warmup = LEARNING_AI.warmupSeconds;
+            const cutoff = this.time - window;
             const recent = this.#learningLaunchTimes.filter((time) => time > cutoff).length;
-            const playerPerMinute = (recent * 60) / LEARNING_AI.windowSeconds;
+            const firstProduction = this.sides[0].stats.firstProduction;
+            const elapsed = Math.max(0, this.time - (firstProduction ?? this.time));
+            // A 15-second reference sample fades over the first active minute.
+            // After that, only actual correct completions in the rolling window count.
+            // Keep pre-deployment preparation in the sample, but do not start AI early.
+            const prior =
+                elapsed < window ? (warmup / referenceSeconds) * (1 - elapsed / window) : 0;
+            const observedPerMinute = (recent * 60) / window;
+            const playerPerMinute = ((recent + prior) * 60) / Math.min(window, elapsed + warmup);
             return {
                 baseline,
+                referenceSeconds,
+                observedPerMinute,
                 playerPerMinute,
                 targetPerMinute: baseline + LEARNING_AI.playerFactor * playerPerMinute,
                 credit: this.#learningAiCredit,
