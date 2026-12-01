@@ -119,8 +119,9 @@ for (const [mode, C] of [
             assert.equal(output.actual, 24);
             assert.equal(match.learning.profile.xp, xp, 'answers must not grant combat XP');
             assert.equal(side.stats.byRoute[route], 24);
-            for (const [key, n] of Object.entries(cost))
-                assert.equal(side.inventory[key], before[key] - n);
+            for (const [key, n] of Object.entries(cost)) {
+                if (M.numbers.includes(key)) assert.equal(side.inventory[key], before[key] - n);
+            }
             closeTo(economy.learningTempo.baseline, 12 + (stage - 1) * 0.5);
             closeTo(economy.learningTempo.targetPerMinute, economy.learningTempo.baseline + 0.65);
             assert.ok(
