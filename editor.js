@@ -562,7 +562,7 @@
                 awaitingHost
                     ? '출격 확인 중'
                     : valid
-                      ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''} · ←상단 / 하단→`
+                      ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
                       : !state.root
                         ? '숫자로 시작'
                         : !complete
