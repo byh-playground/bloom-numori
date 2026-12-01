@@ -15,7 +15,12 @@ const views = [
     { name: 'desktop', viewport: { width: 1440, height: 900 } },
     { name: 'mobile-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     { name: 'mobile-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
-    { name: 'landscape-780', viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true },
+    {
+        name: 'landscape-780',
+        viewport: { width: 780, height: 360 },
+        isMobile: true,
+        hasTouch: true,
+    },
 ];
 async function enter(page) {
     await page.goto(new URL('?debug=1&ftue=0&seed=193', base).href, {
@@ -41,7 +46,11 @@ const state = (page) => page.locator('.ne-score').getAttribute('data-state');
 const status = (page) => page.locator('.ne-delta').textContent();
 
 async function review(view) {
-    const ctx = await browser.newContext({ ...view, deviceScaleFactor: 1, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({
+        ...view,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+    });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -53,7 +62,10 @@ async function review(view) {
     assert.match(await page.locator('.ne-rule').textContent(), /정답.*24.*±1.*16.*±2.*8/);
     assert.equal(await page.locator('.ne-delta').getAttribute('aria-live'), 'polite');
     assert.equal(await number(page, 8).getAttribute('aria-keyshortcuts'), '8');
-    assert.match(await page.locator('[data-action="undo"]').getAttribute('aria-keyshortcuts'), /Control\+Z/);
+    assert.match(
+        await page.locator('[data-action="undo"]').getAttribute('aria-keyshortcuts'),
+        /Control\+Z/,
+    );
     await page.screenshot({ path: captures + '/' + view.name + '-initial.png' });
 
     await number(page, 8).click();
@@ -71,15 +83,18 @@ async function review(view) {
     assert.match(await status(page), /✓.*정답.*출격 가능/);
     assert.equal((await page.locator('.ne-dispatch-count').textContent()).trim(), '24마리');
     assert.equal(await page.evaluate(() => globalThis.__readyAudio), 1);
-    const normalAnimation = await page.locator('.ne-dispatch-count').evaluate((node) =>
-        globalThis.getComputedStyle(node).animationName,
-    );
+    const normalAnimation = await page
+        .locator('.ne-dispatch-count')
+        .evaluate((node) => globalThis.getComputedStyle(node).animationName);
     assert.equal(normalAnimation, 'ne-reward-punch');
     await page.evaluate(() => {
         for (let i = 0; i < 5; i++) globalThis.Numori.editor.refresh();
     });
-    assert.equal(await page.evaluate(() => globalThis.__readyAudio), 1,
-        'refresh must not repeat the ready tone');
+    assert.equal(
+        await page.evaluate(() => globalThis.__readyAudio),
+        1,
+        'refresh must not repeat the ready tone',
+    );
     await page.screenshot({ path: captures + '/' + view.name + '-ready.png' });
 
     // Matching target is not a permanent state: a changed number goes back to mismatch.
@@ -92,14 +107,18 @@ async function review(view) {
     // Critical thumb actions remain fixed, including after extra editor content.
     const finalScore = await page.locator('.ne-score').boundingBox();
     const finalY = (await number(page, 8).boundingBox()).y;
-    assert.ok(Math.abs(finalY - startY) <= 2,
-        view.name + ': keypad moved during arithmetic');
-    assert.ok(Math.abs(finalScore.height - startScore.height) <= 1,
-        view.name + ': status changed score height');
+    assert.ok(Math.abs(finalY - startY) <= 2, view.name + ': keypad moved during arithmetic');
+    assert.ok(
+        Math.abs(finalScore.height - startScore.height) <= 1,
+        view.name + ': status changed score height',
+    );
     if (view.isMobile) {
         for (const locator of [
-            number(page, 8), op(page, 'mul'), page.locator('.ne-produce'),
-            page.locator('[data-action="new"]'), page.locator('[data-action="undo"]'),
+            number(page, 8),
+            op(page, 'mul'),
+            page.locator('.ne-produce'),
+            page.locator('[data-action="new"]'),
+            page.locator('[data-action="undo"]'),
             page.locator('[data-action="clear"]'),
         ]) {
             const rect = await locator.boundingBox();
@@ -117,10 +136,16 @@ async function review(view) {
     assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 24);
     assert.equal(await page.locator('.ne-score').getAttribute('data-state'), 'empty');
     assert.deepEqual(errors, [], view.name + ': browser errors');
-    console.log('UI_POLISH_PASS ' + JSON.stringify({
-        view: view.name, readyCueTransitions: 2, produced: 24,
-        keypadDelta: finalY - startY, hintFocusEnter: true,
-    }));
+    console.log(
+        'UI_POLISH_PASS ' +
+            JSON.stringify({
+                view: view.name,
+                readyCueTransitions: 2,
+                produced: 24,
+                keypadDelta: finalY - startY,
+                hintFocusEnter: true,
+            }),
+    );
     await ctx.close();
 }
 async function reducedMotion() {
@@ -136,11 +161,15 @@ async function reducedMotion() {
     await number(page, 4).click();
     assert.equal(await state(page), 'exact');
     assert.equal(
-        await page.locator('.ne-dispatch-count').evaluate((node) => globalThis.getComputedStyle(node).animationName),
+        await page
+            .locator('.ne-dispatch-count')
+            .evaluate((node) => globalThis.getComputedStyle(node).animationName),
         'none',
     );
     assert.equal(
-        await number(page, 8).evaluate((node) => globalThis.getComputedStyle(node).transitionDuration),
+        await number(page, 8).evaluate(
+            (node) => globalThis.getComputedStyle(node).transitionDuration,
+        ),
         '0s',
     );
     console.log('UI_POLISH_PASS ' + JSON.stringify({ view: 'reduced-motion', noAnimation: true }));

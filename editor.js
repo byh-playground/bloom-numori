@@ -416,10 +416,15 @@
             dispatch.classList.toggle('ready', actual > 0);
             dispatch.dataset.destination = valid ? route : '';
             const rule = hasTarget
-                ? '<span class="ne-range" title="' + escapeHtml(band) +
-                  '">정답 <b>' + decimalText(maximum) +
-                  '명</b> · ±1 ' + decimalText(near) +
-                  '명 · ±2 ' + decimalText(base) + '명</span>'
+                ? '<span class="ne-range" title="' +
+                  escapeHtml(band) +
+                  '">정답 <b>' +
+                  decimalText(maximum) +
+                  '명</b> · ±1 ' +
+                  decimalText(near) +
+                  '명 · ±2 ' +
+                  decimalText(base) +
+                  '명</span>'
                 : '다음 목표를 기다리는 중';
             let difference = '';
             if (state.root && !complete) difference = '□ 빈칸에 숫자 입력';
@@ -467,9 +472,7 @@
                 state.root ? tile(state.root) : '<span class="ne-placeholder">숫자 선택</span>',
             );
             write('.ne-result', complete ? escapeHtml(resultText(result)) : '—');
-            const answerLabel = complete
-                ? '계산 결과 ' + resultText(result)
-                : '계산을 기다리는 중';
+            const answerLabel = complete ? '계산 결과 ' + resultText(result) : '계산을 기다리는 중';
             if (find('.ne-result').getAttribute('aria-label') !== answerLabel)
                 find('.ne-result').setAttribute('aria-label', answerLabel);
             const selected = state.selected !== null && subtree(state.root, state.selected);
@@ -519,9 +522,7 @@
                     const key = keyButton.dataset[attr];
                     const available = Math.max(0, (inventory[key] || 0) - (used[key] || 0));
                     const title = `${isOp ? M.ops[key].name : key} · 보유 ${inventory[key] || 0} · 예약 ${used[key] || 0}${isOp ? '\n' + M.ops[key].help + ' ' + M.ops[key].example : ''}`;
-                    const shortcut = isOp
-                        ? { add: '+', sub: '-', mul: '*', div: '/' }[key]
-                        : key;
+                    const shortcut = isOp ? { add: '+', sub: '-', mul: '*', div: '/' }[key] : key;
                     if (keyButton.getAttribute('aria-keyshortcuts') !== shortcut)
                         keyButton.setAttribute('aria-keyshortcuts', shortcut);
                     if (title !== keyButton.title) {
@@ -563,12 +564,12 @@
                     : valid
                       ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''} · ←상단 / 하단→`
                       : !state.root
-                      ? '숫자로 시작'
-                      : !complete
-                        ? '식 완성하기'
-                        : !valid && hasTarget
-                          ? '목표 숫자 맞히기'
-                          : `등호: ${decimalText(inventory['='] || 0)}`,
+                        ? '숫자로 시작'
+                        : !complete
+                          ? '식 완성하기'
+                          : !valid && hasTarget
+                            ? '목표 숫자 맞히기'
+                            : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
                 launch.setAttribute(

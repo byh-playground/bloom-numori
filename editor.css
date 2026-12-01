@@ -1345,9 +1345,15 @@
     text-overflow: ellipsis;
 }
 @keyframes ne-reward-punch {
-    0% { transform: scale(0.9); }
-    48% { transform: scale(1.13); }
-    100% { transform: scale(1); }
+    0% {
+        transform: scale(0.9);
+    }
+    48% {
+        transform: scale(1.13);
+    }
+    100% {
+        transform: scale(1);
+    }
 }
 
 /* Micro-interactions follow an input, never loop or distract from the battle. */

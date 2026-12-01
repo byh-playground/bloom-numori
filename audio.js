@@ -14,7 +14,11 @@ globalThis.NumoriAudio = (() => {
                 ctx = new (window.AudioContext || window.webkitAudioContext)();
                 bus = ctx.createGain();
                 bus.connect(ctx.destination);
-                impactTexture = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.28), ctx.sampleRate);
+                impactTexture = ctx.createBuffer(
+                    1,
+                    Math.ceil(ctx.sampleRate * 0.28),
+                    ctx.sampleRate,
+                );
                 const samples = impactTexture.getChannelData(0);
                 let noiseSeed = 1259;
                 for (let i = 0; i < samples.length; i++) {
@@ -27,7 +31,8 @@ globalThis.NumoriAudio = (() => {
         } catch {}
     }
     function update() {
-        if (bus) bus.gain.setTargetAtTime(settings.mute ? 0 : settings.volume, ctx.currentTime, 0.04);
+        if (bus)
+            bus.gain.setTargetAtTime(settings.mute ? 0 : settings.volume, ctx.currentTime, 0.04);
         try {
             localStorage.setItem('numori-sound', JSON.stringify(settings));
         } catch {}
@@ -97,7 +102,14 @@ globalThis.NumoriAudio = (() => {
         last[key] = now;
         const [f, d] = cues[key],
             percussive = ['hit', 'attack', 'destroy'].includes(key);
-        tone(f, d, percussive ? 'triangle' : 'sine', percussive ? 0.12 : 0.15, 0, percussive ? 0.45 : 1);
+        tone(
+            f,
+            d,
+            percussive ? 'triangle' : 'sine',
+            percussive ? 0.12 : 0.15,
+            0,
+            percussive ? 0.45 : 1,
+        );
         if (['merge', 'spawn', 'bonus', 'capture', 'win', 'lose'].includes(key))
             tone(f * (key === 'lose' ? 0.84 : 1.5), d, 'triangle', 0.085, 0.09);
         if (key === 'win' || key === 'bonus') tone(f * 2, d * 1.2, 'sine', 0.09, 0.18);
