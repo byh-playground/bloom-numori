@@ -1,0 +1,41 @@
+name: Numori targeted QA temporary
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Isolate outdated test-double layout
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for path in ['qa/perks.test.cjs','qa/tactical-hold.test.cjs']:
+              p=Path(path)
+              s=p.read_text()
+              old='    const battle = {\n'
+              assert s.count(old)==1
+              s=s.replace(old,old+'        layout: { routes: { upper: [], bridge: [], supply: [] }, activeRoutes: ["upper","bridge","supply"] },\n')
+              p.write_text(s)
+          PY
+          node --test qa/perks.test.cjs qa/tactical-hold.test.cjs
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Public build visual review and persistence edge case
+        run: timeout 180s node qa/visual-review-temp.mjs
