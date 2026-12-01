@@ -36,7 +36,7 @@ globalThis.NumoriTitleShowcase = (() => {
     if (!answer.ok || answer.value !== 10)
         throw new Error('Title showcase sample equation is invalid.');
 
-    function create(titleScreen) {
+    function create(titleScreen, { prepareAssets } = {}) {
         const surface = titleScreen.querySelector('#titleShowcaseWorld');
         const card = titleScreen.querySelector('#titleShowcaseCard');
         const title = card.querySelector('.title-demo-title');
@@ -63,6 +63,7 @@ globalThis.NumoriTitleShowcase = (() => {
         let chapterElapsed = 0;
         let previewCount = Economy.config.baseBatch * Economy.config.troopMultiplier;
         let failed = false;
+        let preparing = false;
 
         function makeBattle(siege = false) {
             const sim = Battle.create(siege ? 833 : 749);
@@ -209,10 +210,15 @@ globalThis.NumoriTitleShowcase = (() => {
             titleScreen.classList.add('has-live-showcase');
         }
 
-        function build() {
+        async function build() {
             pendingStart = 0;
-            if (!active || world || failed) return;
+            if (!active || world || failed || preparing) return;
+            preparing = true;
             try {
+                // Game screens already use this same decoded atlas and rig.
+                // The title must wait for them too, without altering a match.
+                await prepareAssets?.();
+                if (!active || world || failed) return;
                 world = NumoriWorld.mount(surface, { localSide: 0, role: 'solo' });
                 renderFirstFrame();
                 lastFrame = 0;
@@ -224,6 +230,8 @@ globalThis.NumoriTitleShowcase = (() => {
                 world = null;
                 titleScreen.classList.remove('has-live-showcase');
                 // The original artwork and plain-language goal remain available.
+            } finally {
+                preparing = false;
             }
         }
 
@@ -233,7 +241,7 @@ globalThis.NumoriTitleShowcase = (() => {
             if (world) {
                 lastFrame = 0;
                 if (playing && !raf) raf = requestAnimationFrame(animate);
-            } else if (!pendingStart) {
+            } else if (!pendingStart && !preparing) {
                 // The menu must become responsive before the independent preview
                 // allocates its graphics resources.
                 pendingStart = window.setTimeout(build, 250);
