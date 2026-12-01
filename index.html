@@ -33,10 +33,13 @@
         <link rel="stylesheet" href="world.css" />
         <link rel="stylesheet" href="editor.css" />
         <link rel="stylesheet" href="lobby.css" />
+        <link rel="stylesheet" href="title-showcase.css" />
     </head>
     <body>
         <main id="titleScreen">
-            <div class="title-scene" aria-hidden="true"></div>
+            <div class="title-scene" aria-hidden="true">
+                <div id="titleShowcaseWorld" class="title-demo-world"></div>
+            </div>
             <header class="title-nav">
                 <span class="studio-lockup"
                     ><i class="studio-mark" aria-hidden="true"></i>BLOOM</span
@@ -58,11 +61,28 @@
                     </button>
                 </div>
             </header>
+            <section id="titleShowcaseCard" class="title-demo-card" aria-label="넘모리 플레이 방법 자동 시연">
+                <header class="title-demo-head">
+                    <span>플레이 방법 <small>자동 시연</small></span>
+                    <button type="button" class="title-demo-toggle" aria-pressed="false">일시정지</button>
+                </header>
+                <div class="title-demo-math">
+                    <span class="title-demo-goal">목표 10</span>
+                    <strong class="title-demo-expression">5 + 5 = 10</strong>
+                    <span class="title-demo-wave"></span>
+                </div>
+                <strong class="title-demo-title">목표 숫자를 맞혀요</strong>
+                <p class="title-demo-detail">숫자와 연산자를 조합해 목표와 같은 답을 만드세요.</p>
+                <footer class="title-demo-foot">
+                    <span class="title-demo-counter">1 / 4</span>
+                    <span class="title-demo-progress" aria-hidden="true"><i></i></span>
+                </footer>
+            </section>
             <div class="title-stack">
                 <section class="title-lockup" aria-label="넘모리">
                     <span class="title-english" aria-hidden="true">NUMORI</span>
                     <h1 aria-label="넘모리"><span>넘</span><span>모</span><span>리</span></h1>
-                    <p>숫자로 목표를 맞히고 도형 친구들을 소환하세요.</p>
+                    <p>수식으로 병력을 출격시켜 적 본진을 무너뜨리세요.</p>
                 </section>
                 <section class="title-play" aria-label="경기 시작">
                     <button
@@ -247,6 +267,7 @@
         <script src="editor.js"></script>
         <script src="audio.js"></script>
         <script src="lobby.js"></script>
+        <script src="title-showcase.js"></script>
         <script src="game.js"></script>
         <script type="module" src="pwa.js"></script>
     </body>
