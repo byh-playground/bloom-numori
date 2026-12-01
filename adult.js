@@ -269,6 +269,25 @@ globalThis.NumoriAdult = (() => {
                 return [];
         }
     }
+    const rules = {
+        add: '두 수를 더해요.',
+        sub: '왼쪽 수에서 오른쪽 수를 빼요.',
+        mul: '두 수를 곱해요.',
+        div: '왼쪽 수를 오른쪽 수로 나눠요.',
+        pow: '밑을 지수만큼 곱해요.',
+        root: '루트 안의 제곱 인수를 밖으로 꺼내요.',
+        log: '밑의 몇 제곱이 진수가 될까요?',
+        sin: '각도는 15° × 두 번째 숫자예요.',
+        cos: '각도는 15° × 두 번째 숫자예요.',
+        tan: '각도는 15° × 두 번째 숫자예요.',
+        norm: '성분의 제곱을 더한 뒤 제곱근을 구해요.',
+        dot: '같은 위치의 성분을 곱하고 더해요.',
+        angleDot: '두 길이의 곱에 cos 값을 곱해요.',
+        matvec: '각 행과 열벡터의 내적을 구해요.',
+        outer: '열벡터 성분마다 행벡터를 곱해요.',
+        matmul: '왼쪽 행과 오른쪽 열을 내적해요.',
+    };
+    const rule = (op) => rules[op] ?? '';
     const use = (level, op) => uses[op] || (level === stages.length ? '배운 연산을 복습해요.' : '');
     const format = (q, ast) => {
         const [a, b] = ast.args.map((arg) => arg.key);
@@ -292,6 +311,7 @@ globalThis.NumoriAdult = (() => {
         calculate,
         expression,
         use,
+        rule,
         format,
     });
 })();
