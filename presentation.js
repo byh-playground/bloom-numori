@@ -137,9 +137,7 @@ globalThis.NumoriPresentation = (() => {
             viewKind: this.STEP,
             born: this.STEP,
             amount: this.STEP,
-            hits: this.STEP,
-            unitAmount: this.STEP,
-            uniformAmount: this.STEP,
+            critical: this.STEP,
             kills: this.STEP,
             x: this.STEP,
             y: this.STEP,
@@ -322,7 +320,14 @@ globalThis.NumoriPresentation = (() => {
                 }
             }
             for (const damage of b.damageFx.values()) {
-                Object.assign(record(damage, DamageView, 'damage'), damage);
+                const isNew = !records.has(damage);
+                const target = record(damage, DamageView, 'damage');
+                Object.assign(target, damage);
+                if (isNew) {
+                    const entity = records.get(damage);
+                    entity.initialSource = target;
+                    entity.initialTimeMs = Math.min(timeMs, target.born * 1000);
+                }
             }
             Object.assign(worldSource, {
                 winner: b.winner,
