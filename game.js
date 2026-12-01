@@ -70,7 +70,8 @@
         loop,
         level = 'normal',
         paused = false,
-        ftue = null;
+        ftue = null,
+        kidsMode = false;
     let lastHud = -Infinity,
         lastFrame = 0,
         modalPage = '',
@@ -289,6 +290,8 @@
         hintGoal = goal;
     }
     function cleanView() {
+        kidsMode = false;
+        $('#gameScreen').classList.remove('kids-mode');
         ftue?.destroy();
         ftue = null;
         $('#guide').hidden = true;
@@ -386,15 +389,17 @@
             $('#modalBody p').textContent = reason;
         }
     }
-    function makeMatch(role, send = () => false, tutorial = false) {
+    function makeMatch(role, send = () => false, tutorial = false, kids = false) {
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
             : crypto.getRandomValues(new Uint32Array(1))[0];
         const instance = NumoriMatch.create({
             role,
             seed,
-            difficulty: level,
-            perks: role === 'solo' && !tutorial ? perkProfile.equipped.slice() : [],
+            difficulty: kids ? 'easy' : level,
+            kidsMode: role === 'solo' && kids,
+            kidsXp: kids ? globalThis.NumoriKids.read(localStorage) : 0,
+            perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
             onStart: () => {
@@ -404,7 +409,7 @@
                         if (match !== instance) return;
                         cleanView();
                         if (role !== 'solo') NumoriLobby.enterGame();
-                        enterMatch(instance, tutorial);
+                        enterMatch(instance, tutorial, kids);
                     })
                     .catch(() => failedMatch('전장 그림을 불러오지 못했습니다.'));
             },
@@ -415,13 +420,14 @@
         match = instance;
         return instance;
     }
-    function start(tutorial = false) {
+    function start(tutorial = false, kids = false) {
         cleanup();
-        makeMatch('solo', undefined, tutorial).open();
+        makeMatch('solo', undefined, tutorial, kids).open();
     }
-    function enterMatch(instance, tutorial) {
+    function enterMatch(instance, tutorial, kids = false) {
         titleShowcase.stop();
-        tutorialRunning = !!tutorial;
+        tutorialRunning = !!tutorial || !!kids;
+        kidsMode = !!kids;
         battle = instance.battle;
         economy = instance.economy;
         localSide = instance.side;
@@ -435,6 +441,7 @@
         aimRoute = null;
         $('#titleScreen').hidden = true;
         $('#gameScreen').hidden = false;
+        $('#gameScreen').classList.toggle('kids-mode', kidsMode);
         fieldFocus(false);
         world = NumoriWorld.mount($('#world'), { localSide, role: instance.role });
         // Prepared orders share one HUD/navigation path, whether released singly or together.
@@ -462,7 +469,58 @@
             }
             return p;
         };
-        editor = NumoriEditor.mount($('#editor'), {
+        editor = kidsMode
+            ? globalThis.NumoriKidsEditor.mount($('#editor'), {
+                  target: () => ({
+                      goal: economy.sides[localSide].targets.summon,
+                      op: economy.sides[localSide].kidOp,
+                      level: economy.sides[localSide].kidLevel,
+                      xp: economy.sides[localSide].kidXp,
+                      sample: economy.sides[localSide].summonWitness,
+                      inventory: economy.sides[localSide].inventory,
+                  }),
+                  active,
+                  route: () => aimRoute ?? selectedRoute,
+                  routeName: (route) => routeNames[route],
+                  onAim(route) {
+                      aimRoute = route;
+                      editor?.refresh();
+                  },
+                  preview: (ast, reservations, route) =>
+                      economy.preview(localSide, 'summon', ast, reservations, route),
+                  produce(ast, reservations, route) {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      if (!globalThis.NumoriKids.routes(economy.sides[localSide].kidLevel).includes(route))
+                          return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
+                      const opening = economy.sides[localSide].stats.firstProduction === null;
+                      const finish = (outcome) => {
+                          if (outcome?.ok && match === instance) {
+                              selectedRoute = 'bridge';
+                              routePreselected = false;
+                              audio.play('bonus');
+                              if (opening) world.followFirstDeployment();
+                              else world.followDeployment(outcome.route);
+                              showLaunchReceipt(outcome);
+                              closeHint();
+                              globalThis.NumoriKids.save(
+                                  localStorage,
+                                  economy.sides[localSide].kidXp,
+                              );
+                          }
+                          return outcome;
+                      };
+                      const result = instance.produce(ast, reservations, route);
+                      return result && typeof result.then === 'function'
+                          ? result.then(finish)
+                          : finish(result);
+                  },
+                  onExact: () => audio.play('ready'),
+                  onChange: (ast) => {
+                      if (ast) audio.play('pick');
+                      lastHud = -Infinity;
+                  },
+              })
+            : NumoriEditor.mount($('#editor'), {
             inventory: () => economy.sides[localSide].inventory,
             selectedRoute: () => aimRoute ?? selectedRoute,
             routeName: (route) => routeNames[route],
@@ -567,7 +625,8 @@
         $('#laborPanel').hidden = true;
         $('[data-act="labor"]').setAttribute('aria-expanded', 'false');
         const showFTUE =
-            tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params));
+            !kidsMode &&
+            (tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params)));
         ftue = showFTUE
             ? globalThis.NumoriFTUE.create({
                   screen: $('#gameScreen'),
@@ -869,6 +928,9 @@
             case 'tutorial':
                 start(true);
                 break;
+            case 'kids':
+                start(false, true);
+                break;
             case 'leave':
                 returnToTitle();
                 break;
@@ -979,6 +1041,9 @@
     titleShowcase.start();
     if (params.get('debug') === '1')
         window.Numori = {
+            get kidsMode() {
+                return kidsMode;
+            },
             get ftue() {
                 return ftue?.diagnostics ?? null;
             },
