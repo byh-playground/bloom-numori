@@ -61,6 +61,11 @@ async function run(level, screen, number) {
     assert.equal(state.xp, level.xp);
     assert.ok(level.ops.includes(state.op), level.level + ': forbidden operator');
     assert.deepEqual(state.allowed, level.routes);
+    assert.equal(
+        await page.locator('#gameScreen').getAttribute('data-kids-route-count'),
+        String(level.routes.length),
+        'on-screen battle route cues should follow learning unlocks',
+    );
     assert.ok(state.goal >= 1, 'must have solvable target at match start');
     assert.ok(state.available[state.a] >= (state.a === state.b ? 2 : 1));
     assert.ok(state.available[state.b] >= 1);
