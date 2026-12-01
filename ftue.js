@@ -27,12 +27,17 @@ globalThis.NumoriFTUE = (() => {
         while (node?.type === 'op') node = node.args[0];
         return node?.type === 'num' ? node.key : null;
     }
+    function needsNumber(node) {
+        if (!node) return true;
+        return node.type === 'op' && node.args.some(needsNumber);
+    }
 
     function create({ screen, guide, economy, side, editor, route }) {
         const label = guide.querySelector('#guideCount');
         const message = guide.querySelector('#guideText');
         const skip = guide.querySelector('[data-act="guideEnd"]');
         let stage = '';
+        let need = '';
         let timer = 0;
         let active = true;
         let suggested = null;
@@ -42,11 +47,14 @@ globalThis.NumoriFTUE = (() => {
             suggested = null;
         }
 
-        function show(next) {
-            if (!active || next === stage) return;
+        function show(next, nextNeed = '') {
+            if (!active || (next === stage && nextNeed === need)) return;
             stage = next;
+            need = nextNeed;
             removeFocus();
             screen.dataset.ftue = stage;
+            if (need) screen.dataset.ftueNeed = need;
+            else delete screen.dataset.ftueNeed;
             guide.dataset.step = stage;
             guide.hidden = false;
 
@@ -63,9 +71,11 @@ globalThis.NumoriFTUE = (() => {
                 }
             } else if (stage === 'solve') {
                 label.textContent = '첫 출격 · 2/3';
-                message.textContent = example
-                    ? '연산해서 목표 ' + goal + '을 맞혀요. 예: ' + example
-                    : '숫자와 연산자를 이어서 목표 ' + goal + '을 맞혀요.';
+                if (need === 'number')
+                    message.textContent = '빈칸에 숫자를 넣어요.' + (example ? ' 예: ' + example : '');
+                else
+                    message.textContent = '연산자를 눌러 목표 ' + goal + '을 맞혀요.' +
+                        (example ? ' 예: ' + example : '');
             } else if (stage === 'launch') {
                 label.textContent = '첫 출격 · 3/3';
                 message.textContent = '좋아요! 출격을 눌러 병사를 보내세요.';
@@ -80,12 +90,12 @@ globalThis.NumoriFTUE = (() => {
         function onExpression(ast) {
             if (!active || stage === 'success') return;
             if (!ast) {
-                show('start');
+                show('start', 'number');
                 return;
             }
             const routeKey = route();
             const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey);
-            show(result.ok ? 'launch' : 'solve');
+            show(result.ok ? 'launch' : 'solve', result.ok ? '' : needsNumber(ast) ? 'number' : 'operator');
         }
 
         function onLaunch(outcome) {
@@ -106,6 +116,7 @@ globalThis.NumoriFTUE = (() => {
             guide.hidden = true;
             delete guide.dataset.step;
             delete screen.dataset.ftue;
+            delete screen.dataset.ftueNeed;
         }
 
         onExpression(null);
