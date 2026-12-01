@@ -70,7 +70,8 @@
         loop,
         level = 'normal',
         paused = false,
-        ftue = null;
+        ftue = null,
+        kidsMode = false;
     let lastHud = -Infinity,
         lastFrame = 0,
         modalPage = '',
@@ -289,6 +290,9 @@
         hintGoal = goal;
     }
     function cleanView() {
+        kidsMode = false;
+        $('#gameScreen').classList.remove('kids-mode');
+        delete $('#gameScreen').dataset.kidsRouteCount;
         ftue?.destroy();
         ftue = null;
         $('#guide').hidden = true;
@@ -386,15 +390,17 @@
             $('#modalBody p').textContent = reason;
         }
     }
-    function makeMatch(role, send = () => false, tutorial = false) {
+    function makeMatch(role, send = () => false, tutorial = false, kids = false) {
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
             : crypto.getRandomValues(new Uint32Array(1))[0];
         const instance = NumoriMatch.create({
             role,
             seed,
-            difficulty: level,
-            perks: role === 'solo' && !tutorial ? perkProfile.equipped.slice() : [],
+            difficulty: kids ? 'easy' : level,
+            kidsMode: role === 'solo' && kids,
+            kidsXp: kids ? globalThis.NumoriKids.read(localStorage) : 0,
+            perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
             onStart: () => {
@@ -404,7 +410,7 @@
                         if (match !== instance) return;
                         cleanView();
                         if (role !== 'solo') NumoriLobby.enterGame();
-                        enterMatch(instance, tutorial);
+                        enterMatch(instance, tutorial, kids);
                     })
                     .catch(() => failedMatch('전장 그림을 불러오지 못했습니다.'));
             },
@@ -415,13 +421,14 @@
         match = instance;
         return instance;
     }
-    function start(tutorial = false) {
+    function start(tutorial = false, kids = false) {
         cleanup();
-        makeMatch('solo', undefined, tutorial).open();
+        makeMatch('solo', undefined, tutorial, kids).open();
     }
-    function enterMatch(instance, tutorial) {
+    function enterMatch(instance, tutorial, kids = false) {
         titleShowcase.stop();
-        tutorialRunning = !!tutorial;
+        tutorialRunning = !!tutorial || !!kids;
+        kidsMode = !!kids;
         battle = instance.battle;
         economy = instance.economy;
         localSide = instance.side;
@@ -435,8 +442,13 @@
         aimRoute = null;
         $('#titleScreen').hidden = true;
         $('#gameScreen').hidden = false;
+        $('#gameScreen').classList.toggle('kids-mode', kidsMode);
         fieldFocus(false);
-        world = NumoriWorld.mount($('#world'), { localSide, role: instance.role });
+        world = NumoriWorld.mount($('#world'), {
+            localSide,
+            role: instance.role,
+            kidsLevel: kids ? economy.sides[localSide].kidLevel : 0,
+        });
         // Prepared orders share one HUD/navigation path, whether released singly or together.
         const finishPrepared = (p, followOpening) => {
             if (p?.ok && match === instance) {
@@ -462,94 +474,153 @@
             }
             return p;
         };
-        editor = NumoriEditor.mount($('#editor'), {
-            inventory: () => economy.sides[localSide].inventory,
-            selectedRoute: () => aimRoute ?? selectedRoute,
-            routeName: (route) => routeNames[route],
-            onAim(route) {
-                aimRoute = route;
-                editor?.refresh();
-            },
-            targetGoal: () => economy.sides[localSide].targets.summon,
-            held: () => economy.sides[localSide].held,
-            heldCount: (slot) => economy.heldCount(localSide, slot),
-            accuracy: () => economy.sides[localSide].accuracy,
-            eliteReady: () => economy.sides[localSide].eliteReady,
-            boostUntil: () => economy.sides[localSide].boostUntil,
-            matchTime: () => economy.time,
-            active,
-            unitMatchup: (type) => {
-                const enemy = enemyLead();
-                if (!enemy) return '';
-                if (type === 'spear' && enemy === 'charger') return '돌격 저지';
-                if (type === 'shield' && enemy === 'archer') return '화살 방어';
-                if (Battle.roles?.[type]?.strongAgainst?.includes(enemy))
-                    return Battle.types[enemy].name + '에 유리';
-                if (Battle.roles?.[enemy]?.strongAgainst?.includes(type))
-                    return Battle.types[enemy].name + ' 주의';
-                return '';
-            },
-            preview: (ast, res, route) => economy.preview(localSide, 'summon', ast, res, route),
-            produce: (ast, res, route) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
-                const finish = (p) => {
-                    if (p?.ok && match === instance) {
-                        selectedRoute = 'bridge';
-                        routePreselected = false;
-                        audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
-                        if (followOpening) world.followFirstDeployment();
-                        else world.followDeployment(p.route);
-                        showLaunchReceipt(p);
-                        closeHint();
-                        ftue?.onLaunch(p);
-                    }
-                    return p;
-                };
-                const p = instance.produce(ast, res, route);
-                return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
-            },
-            hold: (ast, res) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const finish = (p) => {
-                    if (p?.ok && match === instance) {
-                        audio.play('merge');
-                        closeHint();
-                        lastHud = -Infinity;
-                    }
-                    return p;
-                };
-                const p = instance.hold(ast, res);
-                return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
-            },
-            release: (slot, route) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
-                const result = instance.release(slot, route);
-                const finish = (p) => finishPrepared(p, followOpening);
-                return result && typeof result.then === 'function'
-                    ? result.then(finish)
-                    : finish(result);
-            },
-            releaseAll: (route) => {
-                if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                const followOpening =
-                    economy.sides[localSide].stats.firstProduction === null && !routePreselected;
-                const result = instance.releaseAll(route);
-                const finish = (p) => finishPrepared(p, followOpening);
-                return result && typeof result.then === 'function'
-                    ? result.then(finish)
-                    : finish(result);
-            },
-            onExact: () => audio.play('ready'),
-            onChange: (ast) => {
-                if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
-                ftue?.onExpression(ast);
-                lastHud = -Infinity;
-            },
-        });
+        editor = kidsMode
+            ? globalThis.NumoriKidsEditor.mount($('#editor'), {
+                  target: () => ({
+                      goal: economy.sides[localSide].targets.summon,
+                      op: economy.sides[localSide].kidOp,
+                      level: economy.sides[localSide].kidLevel,
+                      xp: economy.sides[localSide].kidXp,
+                      sample: economy.sides[localSide].summonWitness,
+                      inventory: economy.sides[localSide].inventory,
+                  }),
+                  active,
+                  route: () => aimRoute ?? selectedRoute,
+                  routeName: (route) => routeNames[route],
+                  onAim(route) {
+                      aimRoute = route;
+                      editor?.refresh();
+                  },
+                  preview: (ast, reservations, route) =>
+                      economy.preview(localSide, 'summon', ast, reservations, route),
+                  produce(ast, reservations, route) {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      if (
+                          !globalThis.NumoriKids.routes(economy.sides[localSide].kidLevel).includes(
+                              route,
+                          )
+                      )
+                          return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
+                      const opening = economy.sides[localSide].stats.firstProduction === null;
+                      const finish = (outcome) => {
+                          if (outcome?.ok && match === instance) {
+                              selectedRoute = 'bridge';
+                              routePreselected = false;
+                              audio.play('bonus');
+                              if (opening) world.followFirstDeployment();
+                              else world.followDeployment(outcome.route);
+                              showLaunchReceipt(outcome);
+                              closeHint();
+                              globalThis.NumoriKids.save(
+                                  localStorage,
+                                  economy.sides[localSide].kidXp,
+                              );
+                          }
+                          return outcome;
+                      };
+                      const result = instance.produce(ast, reservations, route);
+                      return result && typeof result.then === 'function'
+                          ? result.then(finish)
+                          : finish(result);
+                  },
+                  onExact: () => audio.play('ready'),
+                  onChange: () => {
+                      audio.play('pick');
+                      lastHud = -Infinity;
+                  },
+              })
+            : NumoriEditor.mount($('#editor'), {
+                  inventory: () => economy.sides[localSide].inventory,
+                  selectedRoute: () => aimRoute ?? selectedRoute,
+                  routeName: (route) => routeNames[route],
+                  onAim(route) {
+                      aimRoute = route;
+                      editor?.refresh();
+                  },
+                  targetGoal: () => economy.sides[localSide].targets.summon,
+                  held: () => economy.sides[localSide].held,
+                  heldCount: (slot) => economy.heldCount(localSide, slot),
+                  accuracy: () => economy.sides[localSide].accuracy,
+                  eliteReady: () => economy.sides[localSide].eliteReady,
+                  boostUntil: () => economy.sides[localSide].boostUntil,
+                  matchTime: () => economy.time,
+                  active,
+                  unitMatchup: (type) => {
+                      const enemy = enemyLead();
+                      if (!enemy) return '';
+                      if (type === 'spear' && enemy === 'charger') return '돌격 저지';
+                      if (type === 'shield' && enemy === 'archer') return '화살 방어';
+                      if (Battle.roles?.[type]?.strongAgainst?.includes(enemy))
+                          return Battle.types[enemy].name + '에 유리';
+                      if (Battle.roles?.[enemy]?.strongAgainst?.includes(type))
+                          return Battle.types[enemy].name + ' 주의';
+                      return '';
+                  },
+                  preview: (ast, res, route) =>
+                      economy.preview(localSide, 'summon', ast, res, route),
+                  produce: (ast, res, route) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const followOpening =
+                          economy.sides[localSide].stats.firstProduction === null &&
+                          !routePreselected;
+                      const finish = (p) => {
+                          if (p?.ok && match === instance) {
+                              selectedRoute = 'bridge';
+                              routePreselected = false;
+                              audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
+                              if (followOpening) world.followFirstDeployment();
+                              else world.followDeployment(p.route);
+                              showLaunchReceipt(p);
+                              closeHint();
+                              ftue?.onLaunch(p);
+                          }
+                          return p;
+                      };
+                      const p = instance.produce(ast, res, route);
+                      return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
+                  },
+                  hold: (ast, res) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const finish = (p) => {
+                          if (p?.ok && match === instance) {
+                              audio.play('merge');
+                              closeHint();
+                              lastHud = -Infinity;
+                          }
+                          return p;
+                      };
+                      const p = instance.hold(ast, res);
+                      return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
+                  },
+                  release: (slot, route) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const followOpening =
+                          economy.sides[localSide].stats.firstProduction === null &&
+                          !routePreselected;
+                      const result = instance.release(slot, route);
+                      const finish = (p) => finishPrepared(p, followOpening);
+                      return result && typeof result.then === 'function'
+                          ? result.then(finish)
+                          : finish(result);
+                  },
+                  releaseAll: (route) => {
+                      if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
+                      const followOpening =
+                          economy.sides[localSide].stats.firstProduction === null &&
+                          !routePreselected;
+                      const result = instance.releaseAll(route);
+                      const finish = (p) => finishPrepared(p, followOpening);
+                      return result && typeof result.then === 'function'
+                          ? result.then(finish)
+                          : finish(result);
+                  },
+                  onExact: () => audio.play('ready'),
+                  onChange: (ast) => {
+                      if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
+                      ftue?.onExpression(ast);
+                      lastHud = -Infinity;
+                  },
+              });
         $('#mines').innerHTML = Object.entries(mines)
             .map(
                 ([k, n]) =>
@@ -567,7 +638,8 @@
         $('#laborPanel').hidden = true;
         $('[data-act="labor"]').setAttribute('aria-expanded', 'false');
         const showFTUE =
-            tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params));
+            !kidsMode &&
+            (tutorial || (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params)));
         ftue = showFTUE
             ? globalThis.NumoriFTUE.create({
                   screen: $('#gameScreen'),
@@ -714,6 +786,12 @@
     }
     function hud() {
         const s = economy.sides[localSide];
+        if (kidsMode) {
+            world?.setKidsLevel(s.kidLevel);
+            $('#gameScreen').dataset.kidsRouteCount = String(
+                globalThis.NumoriKids.routes(s.kidLevel).length,
+            );
+        }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
         if (hintGoal !== null && hintGoal !== s.targets.summon) closeHint();
@@ -828,7 +906,7 @@
                 break;
             case 'start':
             case 'restart':
-                start();
+                start(false, kidsMode);
                 break;
             case 'hint':
                 if ($('#targetHint').hidden) showHint();
@@ -868,6 +946,9 @@
                 break;
             case 'tutorial':
                 start(true);
+                break;
+            case 'kids':
+                start(false, true);
                 break;
             case 'leave':
                 returnToTitle();
@@ -979,6 +1060,9 @@
     titleShowcase.start();
     if (params.get('debug') === '1')
         window.Numori = {
+            get kidsMode() {
+                return kidsMode;
+            },
             get ftue() {
                 return ftue?.diagnostics ?? null;
             },

@@ -1149,6 +1149,7 @@
             role: options.role,
         });
         const localSide = options.localSide ?? 0;
+        let kidsLevel = Number.isInteger(options.kidsLevel) ? options.kidsLevel : 0;
         if (localSide !== 0 && localSide !== 1) throw new RangeError('localSide must be 0 or 1');
         const enemySide = 1 - localSide;
         const attackDirection = localSide === 0 ? 1 : -1;
@@ -3205,13 +3206,23 @@
                     if (y < obj.y * K - 43 && y < screenBottom - 22 / zoom)
                         tag(obj.x + (viewH < 176 && !damaged ? 90 : 0), y, label, n.side, hp);
                 }
-                if (n.kind === 'tower' && obj.hp > 0 && mode !== 'overview') {
+                if (
+                    n.kind === 'tower' &&
+                    obj.hp > 0 &&
+                    mode !== 'overview' &&
+                    (!kidsLevel || globalThis.NumoriKids.routes(kidsLevel).includes(obj.route))
+                ) {
                     const y = obj.y * K - 108;
                     const near = Math.abs(obj.x - cx) * zoom < viewW / 2 - 12;
                     if (near && y > screenTop + 19 / zoom && y < screenBottom - 16 / zoom)
                         tag(obj.x, y, '1차 타워', obj.side, obj.hp / obj.maxHp);
                 }
-                if (n.kind === 'unit' && obj.giantKind && mode !== 'overview') {
+                if (
+                    n.kind === 'unit' &&
+                    obj.giantKind &&
+                    mode !== 'overview' &&
+                    (!kidsLevel || kidsLevel >= 6)
+                ) {
                     const y = obj.y * K - 151;
                     if (
                         Math.abs(obj.x - cx) * zoom < viewW / 2 &&
@@ -3237,6 +3248,7 @@
                 const altarY = place.y * K + (place.giantKind ? 31 : -8);
                 if (
                     !captureShown &&
+                    (!kidsLevel || kidsLevel >= 6) &&
                     showTags &&
                     visible(place.x, place.y) &&
                     altarY > screenTop + 16 / zoom &&
@@ -3256,6 +3268,7 @@
                 }
                 const tightCapture = captureShown && mode === 'supply' && viewH <= 295;
                 if (
+                    (!kidsLevel || kidsLevel >= 3) &&
                     showTags &&
                     visible(1500, 580) &&
                     upperY > screenTop + 10 / zoom &&
@@ -3298,6 +3311,9 @@
         render();
         return {
             render,
+            setKidsLevel(level) {
+                kidsLevel = Number.isInteger(level) ? level : 0;
+            },
             capture: (next, tickTimeMs) => presentation.capture(next, tickTimeMs),
             resetPresentation(next, frameTimeMs) {
                 scene = presentation.reset(next, frameTimeMs);
