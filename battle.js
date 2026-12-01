@@ -4,9 +4,10 @@ globalThis.Battle = (() => {
     // Shared combat scale; per-role factors preserve the intended matchup.
     const combatBaseline = Object.freeze({ hp: 100, damage: 10 });
     const combatInteger = (value) => (value > 0 ? Math.max(1, Math.round(value)) : 0);
-    const combatStats = (hpFactor, damageFactor) => ({
+    const combatStats = (hpFactor, damageFactor, criticalChance = 0) => ({
         hp: combatInteger(combatBaseline.hp * hpFactor),
         damage: combatInteger(combatBaseline.damage * damageFactor),
+        criticalChance,
     });
     const settings = {
         tickRate: 10,
@@ -16,6 +17,7 @@ globalThis.Battle = (() => {
         hqHp: combatBaseline.hp * 14,
         hqRadius: 66,
         siegeDamage: 0.34,
+        criticalMultiplier: 2,
         captureRadius: 116,
         captureSeconds: 30,
         giantRespawn: 28,
@@ -35,6 +37,7 @@ globalThis.Battle = (() => {
             hp: settings.hqHp,
             range: 220,
             damage: combatBaseline.damage * 2.5,
+            criticalChance: 0,
             periodMs: 200,
             shotSpeed: 520,
             muzzle: 46,
@@ -115,7 +118,7 @@ globalThis.Battle = (() => {
     const types = {
         archer: {
             name: '궁병',
-            ...combatStats(0.6, 1),
+            ...combatStats(0.6, 0.9, 0.15),
             periodMs: 940,
             range: 145,
             speed: 48,
@@ -135,7 +138,7 @@ globalThis.Battle = (() => {
         },
         charger: {
             name: '돌격병',
-            ...combatStats(0.9, 1.2),
+            ...combatStats(0.9, 1.1, 0.35),
             periodMs: 930,
             range: 25,
             speed: 76,
@@ -144,7 +147,7 @@ globalThis.Battle = (() => {
         },
         spear: {
             name: '창병',
-            ...combatStats(0.9, 1),
+            ...combatStats(0.9, 0.8, 0.35),
             periodMs: 950,
             range: 51,
             speed: 50,
@@ -272,6 +275,7 @@ globalThis.Battle = (() => {
             this.effects = [];
             this.damageFx = new Map();
             this.damageSerial = 0;
+            this.criticalRollSerial = 0;
             this.shotSerial = 0;
             this.counts = [emptyCounts(), emptyCounts()];
             this.giantCounts = [
@@ -614,13 +618,20 @@ globalThis.Battle = (() => {
         damage(target, source, power, push, style = 'melee') {
             if (target.hp <= 0) return;
             const previousHp = target.hp;
+            // Separate deterministic gameplay rolls from presentation event IDs.
+            const chance = source.spec?.criticalChance ?? 0;
+            const critical =
+                power > 0 &&
+                chance > 0 &&
+                this.random(0x6c720000 + ++this.criticalRollSerial) < chance;
+            const criticalPower = critical ? power * settings.criticalMultiplier : power;
             const siegePower = target.isStructure ? (source.spec?.siegePower ?? 1) : 1;
             // Quantize once at the HP boundary, after all attack and target multipliers.
             const damage = combatInteger(
-                power * siegePower * (target.isBase ? settings.siegeDamage : 1),
+                criticalPower * siegePower * (target.isBase ? settings.siegeDamage : 1),
             );
             target.hp = Math.max(0, target.hp - damage);
-            this.recordDamage(target, source, previousHp - target.hp, style);
+            this.recordDamage(target, source, previousHp - target.hp, style, critical);
             if (target.kind === 'tower') {
                 if (!target.hp) {
                     this.stats.towerLosses[target.side]++;
