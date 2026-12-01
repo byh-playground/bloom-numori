@@ -128,22 +128,24 @@ globalThis.Battle = (() => {
         },
         shield: {
             name: '방패병',
-            ...combatStats(1.5, 0.8),
+            ...combatStats(2, 1.2),
             periodMs: 1000,
             range: 21,
             speed: 43,
             push: 11,
             resist: 0.75,
             guard: 0.36,
+            arrowGuard: 0.1,
         },
         charger: {
             name: '돌격병',
-            ...combatStats(0.9, 1.1, 0.35),
+            ...combatStats(0.8, 0.9, 0.35),
             periodMs: 930,
             range: 25,
-            speed: 76,
+            speed: 85,
             push: 10,
             charge: 33,
+            artilleryDamageMultiplier: 1.75,
         },
         spear: {
             name: '창병',
@@ -156,14 +158,14 @@ globalThis.Battle = (() => {
         },
         thrower: {
             name: '투척병',
-            ...combatStats(0.6, 0.6),
+            ...combatStats(0.75, 1.1),
             periodMs: 1660,
             range: 111,
             speed: 45,
             push: 8,
             shot: 'stone',
             shotSpeed: 202,
-            blast: 30,
+            blast: 18,
         },
     };
     const giants = {
@@ -222,8 +224,8 @@ globalThis.Battle = (() => {
             strongAgainst: ['archer'],
         },
         charger: {
-            description: '빠르게 달려 가까운 원거리 병력을 노려요.',
-            strongAgainst: ['archer', 'thrower'],
+            description: '빠르게 접근해 돌을 던지는 적을 제압해요.',
+            strongAgainst: ['thrower'],
         },
         spear: { description: '긴 창으로 돌격을 멈추고 역습해요.', strongAgainst: ['charger'] },
         thrower: {
@@ -551,7 +553,8 @@ globalThis.Battle = (() => {
                 if (distance > radius * radius) continue;
                 // A cavalry unit can slip around a front line to catch a nearby ranged unit.
                 // It still fights the nearest enemy when an opponent closes to contact.
-                const flank = u.spec.charge && foe.spec.shot && distance > 34 ** 2;
+                const flank =
+                    u.spec.charge && foe.spec.shot && foe.spec.blast && distance > 34 ** 2;
                 const priority = flank ? 0.48 : 1;
                 if (distance * priority < best) {
                     target = foe;
@@ -732,7 +735,8 @@ globalThis.Battle = (() => {
                     }
                     let power = s.damage;
                     let push = s.push;
-                    if (s.charge && target.spec?.shot) power *= charged ? 1.35 : 1.28;
+                    if (s.artilleryDamageMultiplier && target.spec?.shot && target.spec.blast)
+                        power *= s.artilleryDamageMultiplier;
                     if (charged) {
                         power *= 1.62;
                         push += s.charge;
@@ -926,13 +930,9 @@ globalThis.Battle = (() => {
                             dx: -dx / distance,
                             dy: -dy / distance,
                         });
-                        this.damage(
-                            guard,
-                            source,
-                            s.damage * guard.spec.guard,
-                            s.push * 0.25,
-                            'blocked',
-                        );
+                        const arrowGuard = guard.spec.arrowGuard ?? guard.spec.guard;
+                        const guardRatio = p.kind === 'arrow' ? arrowGuard : guard.spec.guard;
+                        this.damage(guard, source, s.damage * guardRatio, s.push * 0.25, 'blocked');
                     } else this.damage(p.target, source, s.damage, s.push, p.kind);
                 }
             }

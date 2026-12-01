@@ -225,18 +225,20 @@ async function run(level, screen, number) {
         const s = econ.sides[0];
         return ['bridge', 'upper', 'supply'].map((route) => {
             const p = econ.preview(0, 'summon', s.summonWitness, {}, route);
-            return { route, ok: p.ok, matched: p.matched, actual: p.actual };
+            const expected = econ.config.baseBatch[p.unitType] * econ.config.troopMultiplier;
+            return { route, ok: p.ok, matched: p.matched, actual: p.actual, expected };
         });
     });
     for (const r of check) {
         assert.equal(r.ok, level.routes.includes(r.route), 'lane gate: ' + r.route);
-        if (r.ok) assert.ok(r.matched && r.actual === 24);
+        if (r.ok) assert.ok(r.matched && r.actual === r.expected);
     }
     if (number < 4)
         await page.screenshot({
             path: capture + '/' + screen.name + '-lv' + level.level + '-ready.png',
         });
     const lane = level.level >= 6 ? 'supply' : level.level >= 3 ? 'upper' : 'bridge';
+    const expected = check.find((r) => r.route === lane).expected;
     if (lane === 'bridge') {
         await page.locator('.ki-produce').click();
     } else {
@@ -249,7 +251,10 @@ async function run(level, screen, number) {
         await page.mouse.move(x + (lane === 'upper' ? -50 : 50), y, { steps: 3 });
         await page.mouse.up();
     }
-    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
+    await page.waitForFunction(
+        (n) => globalThis.Numori.economy.sides[0].stats.produced === n,
+        expected,
+    );
     const result = await page.evaluate(() => {
         const s = globalThis.Numori.economy.sides[0];
         return {
@@ -265,8 +270,8 @@ async function run(level, screen, number) {
     assert.equal(result.xp, level.xp, 'exact solve grants no combat XP');
     assert.equal(result.saved, result.xp);
     assert.equal(result.level, level.level);
-    assert.equal(result.produced, 24);
-    assert.equal(result.byRoute[lane], 24, 'lane swipe sent to wrong route');
+    assert.equal(result.produced, expected);
+    assert.equal(result.byRoute[lane], expected, 'lane swipe sent to wrong route');
     assert.ok(
         result.target === null || Number.isSafeInteger(result.target),
         'new objective must be valid or wait for real mined stock',

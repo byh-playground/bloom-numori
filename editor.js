@@ -379,10 +379,8 @@
             );
             find('.ne-combo').title = comboTitle;
             find('.ne-combo').setAttribute('aria-label', comboText + ' · ' + comboTitle);
-            const base = globalThis.Economy?.config?.baseBatch ?? 8;
             const multiplier =
                 options.troopMultiplier?.() ?? globalThis.Economy?.config?.troopMultiplier ?? 3;
-            const maximum = base * multiplier;
             const range = Economy.summonRange(target);
             const hasTarget = range !== null;
             const qualified = valid && complete && hasTarget && preview?.matched;
@@ -403,7 +401,7 @@
             const band = hasTarget
                 ? `출격 범위: ${decimalText(range.min)}~${decimalText(range.max)}`
                 : '';
-            const near = base * (globalThis.Economy?.config?.nearMultiplier ?? 2);
+            const near = globalThis.Economy?.config?.nearMultiplier ?? 2;
             const actual = valid ? preview.actual : 0;
             if (lastPayable !== valid) {
                 lastPayable = valid;
@@ -419,12 +417,10 @@
                 ? '<span class="ne-range" title="' +
                   escapeHtml(band) +
                   '">정답 <b>' +
-                  decimalText(maximum) +
-                  '명</b> · ±1 ' +
+                  decimalText(multiplier) +
+                  '배</b> · ±1 ' +
                   decimalText(near) +
-                  '명 · ±2 ' +
-                  decimalText(base) +
-                  '명</span>'
+                  '배 · ±2 기본</span>'
                 : '다음 목표를 기다리는 중';
             let difference = '';
             if (state.root && !complete) difference = '□ 빈칸에 숫자 입력';
@@ -433,7 +429,7 @@
                     difference = preview.waste
                         ? `✓ 상한으로 ${actual}명 출격`
                         : qualified
-                          ? '✓ 정답! 3배 출격 가능'
+                          ? `✓ 정답! ${multiplier}배 출격 가능`
                           : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
                 } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
                 else if (result.value < range.min || result.value > range.max) {

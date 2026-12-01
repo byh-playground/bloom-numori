@@ -13,7 +13,7 @@ globalThis.NumoriTitleShowcase = (() => {
         },
         {
             title: '정답이면 병력이 출격해요',
-            detail: '출격을 누르면 병사가 나가요. 정답이면 24명!',
+            detail: '출격을 누르면 병사가 나가요. 정답이면 3배!',
             length: 3200,
             mode: 'launch',
         },
@@ -61,7 +61,9 @@ globalThis.NumoriTitleShowcase = (() => {
         let accumulator = 0;
         let chapterIndex = -1;
         let chapterElapsed = 0;
-        let previewCount = Economy.config.baseBatch * Economy.config.troopMultiplier;
+        let previewCount =
+            Economy.config.baseBatch[Economy.classify(answer).unitType] *
+            Economy.config.troopMultiplier;
         let failed = false;
         let preparing = false;
 

@@ -322,9 +322,10 @@
         let lead = null;
         let largest = 0;
         for (const type of Object.keys(Battle.roles)) {
-            if (enemyCounts[type] <= largest) continue;
+            const waves = enemyCounts[type] / Economy.config.baseBatch[type];
+            if (waves <= largest) continue;
             lead = type;
-            largest = enemyCounts[type];
+            largest = waves;
         }
         return lead;
     }
@@ -340,7 +341,7 @@
         if (view.dataset.unit !== type) {
             view.dataset.unit = type;
             const canvas = view.querySelector('canvas');
-            const label = giant ? '적 거인' : '가장 많은 적';
+            const label = giant ? '적 거인' : '적 주력 병종';
             view.querySelector('small').textContent = label;
             view.setAttribute('aria-label', label);
             if (giant) NumoriWorld.giantPortrait(canvas, type, 1);
@@ -370,7 +371,9 @@
                             rule +
                             '</span><small>' +
                             examples +
-                            '</small></li>',
+                            ' · 기본 ' +
+                            Economy.config.baseBatch[id] +
+                            '명</small></li>',
                     )
                     .join('') +
                 '</ul>',

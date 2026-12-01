@@ -61,8 +61,16 @@ async function campaignTransition(screen) {
         await suggested.click();
     }
     assert.equal(await page.locator('#gameScreen').getAttribute('data-ftue'), 'launch');
+    const expected = await page.evaluate(() => {
+        const econ = globalThis.Numori.economy;
+        const p = econ.preview(0, 'summon', econ.sides[0].summonWitness);
+        return econ.config.baseBatch[p.unitType] * econ.config.troopMultiplier;
+    });
     await page.locator('.ne-produce').click();
-    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
+    await page.waitForFunction(
+        (n) => globalThis.Numori.economy.sides[0].stats.produced === n,
+        expected,
+    );
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.xp), 1199);
     await page.evaluate(() => {
         const battle = globalThis.Numori.battle;
@@ -302,8 +310,16 @@ try {
         if ([9, 10, 11, 12, 14, 15, 18, 19, 20].includes(level)) {
             await page.screenshot({ path: capture + '/' + name + '-lv' + level + '.png' });
         }
+        const expected = await page.evaluate(() => {
+            const econ = globalThis.Numori.economy;
+            const p = econ.preview(0, 'summon', econ.sides[0].summonWitness);
+            return econ.config.baseBatch[p.unitType] * econ.config.troopMultiplier;
+        });
         await editor.locator('.ki-produce').click();
-        await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
+        await page.waitForFunction(
+            (n) => globalThis.Numori.economy.sides[0].stats.produced === n,
+            expected,
+        );
         const result = await page.evaluate(() => ({
             saved: JSON.parse(localStorage.getItem('numori.campaign.progress.v3')).xp,
             xp: globalThis.Numori.learning.profile.xp,
@@ -311,7 +327,7 @@ try {
         }));
         assert.equal(result.saved, xp);
         assert.equal(result.xp, xp);
-        assert.equal(result.produced, 24);
+        assert.equal(result.produced, expected);
 
         if (level === 9) {
             await page.evaluate(() => {
