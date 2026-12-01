@@ -1,4 +1,4 @@
-/* Kids-only two-slot editor. Reuses the real MathCore, Economy.preview
+/* Shared two-slot learning editor. Reuses the real MathCore, Economy.preview
  * and NumoriMatch.produce. No game rules or resources live in this view. */
 globalThis.NumoriKidsEditor = (() => {
     'use strict';
@@ -96,7 +96,8 @@ globalThis.NumoriKidsEditor = (() => {
         intro.setAttribute('aria-live', 'polite');
         const introTitle = document.createElement('strong');
         const introText = document.createElement('span');
-        intro.append(introTitle, introText);
+        const introExample = document.createElement('small');
+        intro.append(introTitle, introText, introExample);
         (element.closest('#gameScreen')?.querySelector('.field') ?? element).append(intro);
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
         const set = (selector, value) => {
@@ -114,6 +115,8 @@ globalThis.NumoriKidsEditor = (() => {
         function showIntro(target) {
             introTitle.textContent = 'Lv.' + target.level + ' · ' + K.stage(target.level).name;
             introText.textContent = K.use(target.level, target.op);
+            introExample.textContent = adult ? K.example(target.question) : '';
+            introExample.hidden = !introExample.textContent;
             introUntil = performance.now() + 8500;
             intro.hidden = false;
         }
