@@ -299,7 +299,9 @@
                 mineralWeights: allowedWeights(config.mineralWeights, CONFIG.mineralWeights),
                 gasWeights: allowedWeights(config.gasWeights, CONFIG.gasWeights),
             });
-            this.kidsMode = !!kidsMode && !!globalThis.NumoriKids;
+            this.adultMode = kidsMode === 'adult';
+            this.curriculum = this.adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids;
+            this.kidsMode = !!kidsMode && !!this.curriculum;
             this.kidsXp =
                 this.kidsMode && Number.isSafeInteger(kidsXp) && kidsXp >= 0
                     ? Math.min(kidsXp, 999999)
@@ -353,7 +355,7 @@
             }));
             if (this.kidsMode) {
                 this.sides[0].kidXp = this.kidsXp;
-                this.sides[0].kidLevel = globalThis.NumoriKids.levelForXp(this.kidsXp);
+                this.sides[0].kidLevel = this.curriculum.levelForXp(this.kidsXp);
                 this.sides[0].kidOp = null;
             }
             this.sides.forEach((_, side) => {
@@ -500,12 +502,30 @@
         }
         refreshTarget(side, reserved = {}) {
             const s = this.sides[side];
+            if (this.adultMode && side === 0) {
+                s.inventory['='] = Math.max(s.inventory['='] || 0, 8);
+                const id = (s.adultQuestionId || 0) + 1;
+                const choice = this.curriculum.chooseGoal(
+                    availableInventory(s.inventory, reserved),
+                    s.kidLevel,
+                    s.adultQuestion,
+                    this.rng,
+                    id,
+                );
+                if (choice) s.adultQuestionId = id;
+                s.adultQuestion = choice;
+                s.summonWitness = choice?.ast ?? null;
+                s.kidOp = choice?.op ?? null;
+                // The numeric target is the battle's unit-type basis, not the math answer.
+                s.targets.summon = choice?.target.basis ?? null;
+                return;
+            }
             if (this.kidsMode && side === 0) {
                 // Symbols/equal signs are not the challenge in Kids: the two
                 // available digit tiles still have real stock and are consumed.
-                for (const key of [...globalThis.NumoriKids.ops(s.kidLevel), '='])
+                for (const key of [...this.curriculum.ops(s.kidLevel), '='])
                     s.inventory[key] = Math.max(s.inventory[key] || 0, 8);
-                const choice = globalThis.NumoriKids.chooseGoal(
+                const choice = this.curriculum.chooseGoal(
                     availableInventory(s.inventory, reserved),
                     s.kidLevel,
                     { target: s.targets.summon, op: s.kidOp },
@@ -565,7 +585,13 @@
         preview(side, type, ast, reserved = {}, route = 'bridge', forHold = false) {
             const M = globalThis.MathCore,
                 s = this.sides[side];
-            const result = M.evaluate(ast),
+            const adult = this.adultMode && side === 0;
+            const answer = adult ? this.curriculum.evaluateAnswer(s.adultQuestion, ast) : null;
+            const result = adult
+                    ? answer
+                        ? { ok: true, value: answer.result.basis, cost: answer.cost }
+                        : { ok: false, error: '숫자 두 개로 식을 완성하세요.', cost: {} }
+                    : M.evaluate(ast),
                 target = s.targets[type] ?? null,
                 room =
                     this.config.armyLimit -
@@ -598,12 +624,20 @@
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
             if (this.kidsMode && side === 0) {
-                if (!globalThis.NumoriKids.routes(s.kidLevel).includes(route))
+                if (!this.curriculum.routes(s.kidLevel).includes(route))
                     return fail('아직 열리지 않은 전선이에요.');
-                if (!globalThis.NumoriKids.isTwoDigits(ast, s.kidOp))
+                if (adult) {
+                    if (!answer.matched) return fail('목표와 결과를 정확히 맞혀야 출격해요.');
+                    preview.equation = this.curriculum.format(s.adultQuestion, ast);
+                } else if (!this.curriculum.isTwoDigits(ast, s.kidOp))
                     return fail('숫자 두 개로 목표를 만들어봐요.');
             }
-            const classification = classify(result);
+            const classification = adult
+                ? {
+                      unitType: classifyBasis(result.value),
+                      unitReason: unitReasons[classifyBasis(result.value)],
+                  }
+                : classify(result);
             if (!classification) return fail('1 이상의 자연수로 만드세요.');
             const range = summonRange(target);
             Object.assign(preview, troopPlan(result, classification, target, range, this.config));
@@ -688,6 +722,7 @@
                 increment(stats.spent, key, n);
                 if (globalThis.MathCore.ops[key]) increment(stats.operators, key, n);
             }
+            if (this.adultMode && side === 0) increment(stats.operators, s.kidOp);
             const opening = stats.firstProduction === null;
             const bonus = waveBonus(s, p.unitType, this.time, false);
             Object.assign(p, bonus);
@@ -698,7 +733,9 @@
                 opening,
                 bonus.elite ? 1.12 : 1,
                 bonus.elite ? 1.08 : 1,
-                side === 0 && p.matched ? globalThis.MathCore.format(ast) + ' = ' + p.target : null,
+                side === 0 && p.matched
+                    ? (p.equation ?? globalThis.MathCore.format(ast) + ' = ' + p.target)
+                    : null,
             );
             this.#trackRoute(side, route);
             stats.firstProduction ??= this.time;
@@ -709,7 +746,7 @@
                 if (this.kidsMode && side === 0) {
                     const before = s.kidLevel;
                     s.kidXp += 1;
-                    s.kidLevel = globalThis.NumoriKids.levelForXp(s.kidXp);
+                    s.kidLevel = this.curriculum.levelForXp(s.kidXp);
                     p.kidXp = s.kidXp;
                     p.kidLevel = s.kidLevel;
                     p.levelUp = s.kidLevel > before;
@@ -723,7 +760,7 @@
         // The two orders reserve population capacity without adding simulation units.
         hold(side, type, ast, reserved = {}) {
             if (this.kidsMode && side === 0)
-                return { ok: false, reason: '유아 모드에서는 바로 출격해요.' };
+                return { ok: false, reason: '학습 모드에서는 바로 출격해요.' };
             const s = this.sides[side];
             if (s.held.length >= HOLD_SLOTS)
                 return { ok: false, reason: '출격 대기 슬롯 2개가 모두 찼어요.' };
@@ -865,7 +902,7 @@
         }
         chooseRoute(side) {
             if (this.kidsMode) {
-                const allowed = globalThis.NumoriKids.routes(this.sides[0].kidLevel);
+                const allowed = this.curriculum.routes(this.sides[0].kidLevel);
                 if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
                     return 'bridge';
                 return allowed.reduce(
