@@ -58,7 +58,7 @@ globalThis.NumoriFTUE = (() => {
                 message.textContent = '목표 ' + goal + '! 숫자를 눌러 시작해요.';
                 const number = firstNumber(sample);
                 if (number) {
-                    suggested = editor.element.querySelector('[data-number="' + number + '"]');
+                    suggested = screen.querySelector('#editor [data-number="' + number + '"]');
                     suggested?.classList.add('is-ftue-suggested');
                 }
             } else if (stage === 'solve') {
