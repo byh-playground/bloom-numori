@@ -62,6 +62,12 @@ async function run(level, screen, number) {
             available: { ...s.inventory },
             allowed: globalThis.NumoriKids.routes(s.kidStage),
             backend: globalThis.Numori.world.renderStats.backend,
+            actualRoutes: globalThis.Numori.battle.layout.activeRoutes,
+            towers: globalThis.Numori.battle.towers.map((side) => Object.keys(side).sort()),
+            defenders: globalThis.Numori.battle.defenders.length,
+            station: Boolean(globalThis.Numori.battle.station),
+            worldMatches: globalThis.Numori.world.layout === globalThis.Numori.battle.layout,
+            mapHeight: globalThis.Numori.world.layout.bounds.height,
         };
     });
     assert.equal(state.level, level.level);
@@ -69,6 +75,12 @@ async function run(level, screen, number) {
     assert.ok(level.ops.includes(state.op), level.level + ': forbidden operator');
     if (state.op === 'div') assert.notEqual(state.b, '1');
     assert.deepEqual(state.allowed, level.routes);
+    assert.deepEqual(state.actualRoutes, level.routes);
+    assert.deepEqual(state.towers, [level.routes.slice().sort(), level.routes.slice().sort()]);
+    assert.equal(state.defenders, 2 + 2 * level.routes.length);
+    assert.equal(state.station, level.routes.includes('supply'));
+    assert.equal(state.worldMatches, true);
+    assert.equal(state.mapHeight, [740, 1060, 1800][level.routes.length - 1]);
     assert.equal(
         await page.locator('#gameScreen').getAttribute('data-kids-route-count'),
         String(level.routes.length),
@@ -164,6 +176,10 @@ async function run(level, screen, number) {
     );
     assert.equal(await page.locator('.ki-equation [data-slot="0"]').textContent(), '□');
     assert.deepEqual(errors, [], 'browser errors in kids mode');
+    assert.equal(
+        await page.locator('.nr-map').evaluate((canvas) => canvas.height),
+        Math.round((240 * state.mapHeight) / 3000),
+    );
     if (number < 4)
         await page.screenshot({
             path: capture + '/' + screen.name + '-lv' + level.level + '-after.png',
@@ -193,7 +209,68 @@ async function run(level, screen, number) {
     );
     await context.close();
 }
+// Check the actual painted terrain through Canvas2D at the same world coordinates.
+async function checkTerrain() {
+    const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    for (const stage of [1, 3, 6]) {
+        await page.goto(new URL('?debug=1&seed=193&renderer=canvas2d', url).href, {
+            waitUntil: 'domcontentloaded',
+        });
+        await page.evaluate(() =>
+            localStorage.setItem(
+                'numori.kids.progress.v2',
+                JSON.stringify({ xp: 900, cleared: [] }),
+            ),
+        );
+        await page.locator('#titleScreen [data-act="kids"]').click();
+        await page.locator('#modal [data-stage="' + stage + '"]').click();
+        await page.locator('#gameScreen.kids-mode .kids-editor').waitFor();
+        await page.locator('.nr-camera [data-camera="overview"]').click();
+        await page.waitForFunction(
+            () => globalThis.Numori.world.renderStats.backend === 'canvas2d',
+        );
+        await page.evaluate(
+            () =>
+                new Promise((resolve) =>
+                    globalThis.requestAnimationFrame(() =>
+                        globalThis.requestAnimationFrame(resolve),
+                    ),
+                ),
+        );
+        const painted = await page.evaluate(() => {
+            const game = globalThis.Numori;
+            const canvas = globalThis.document.querySelector('#world .nr-ground');
+            const context = canvas.getContext('2d');
+            const { x, y, zoom, width, height } = game.world.camera;
+            const projection = new globalThis.NumoriGameKit.OrthographicProjection({ degrees: 48 });
+            const sample = (worldY) => {
+                const px = Math.round((((1850 - x) * zoom + width / 2) * canvas.width) / width);
+                const py = Math.round(
+                    (((worldY - y) * projection.K * zoom + height / 2) * canvas.height) / height,
+                );
+                return [...context.getImageData(px, py, 1, 1).data];
+            };
+            return { upper: sample(580), bridge: sample(900), supply: sample(1220) };
+        });
+        const isRoad = ([r, g]) => r > g;
+        assert.equal(isRoad(painted.bridge), true, 'central road exists');
+        assert.equal(isRoad(painted.upper), stage >= 3, 'upper road presence');
+        assert.equal(isRoad(painted.supply), stage >= 6, 'supply road presence');
+        await page.screenshot({ path: capture + '/terrain-stage-' + stage + '.png' });
+        console.log('TERRAIN_PASS', stage, JSON.stringify(painted));
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+}
 try {
+    await checkTerrain();
     for (let i = 0; i < levels.length; i++) {
         await run(levels[i], screens[i % screens.length], i);
     }

@@ -352,14 +352,16 @@
         );
         return giantArt;
     }
-    function meadow() {
-        const terrain = surface(W, H * K);
+    function meadow(layout) {
+        const { minY, height } = layout.bounds;
+        const terrain = surface(W, height * K);
         const ctx = terrain.getContext('2d');
         const random = rng(87031);
         ctx.fillStyle = '#c5dfa0';
         ctx.fillRect(0, 0, terrain.width, terrain.height);
         ctx.save();
         ctx.scale(1, K);
+        ctx.translate(0, -minY);
 
         // Rounded strips of sod give the outer orchards a visible edge without
         // confusing the player's walking surface with solid walls.
@@ -400,35 +402,46 @@
         const upperRoad = 'M475 900 L925 603 Q960 580 999 580 H2001 Q2040 580 2075 603 L2525 900';
         const arenaRoad =
             'M475 900 L925 1197 Q960 1220 999 1220 H2001 Q2040 1220 2075 1197 L2525 900';
-        trail(upperRoad, [
-            [104, '#98b6b0'],
-            [96, '#c8d2ab'],
-            [86, '#e9dfb8'],
-        ]);
-        trail(arenaRoad, [
-            [102, '#a89767'],
-            [96, '#cfa56f'],
-            [86, '#e8bd83'],
-        ]);
-        for (const offset of [-18, 18]) {
-            ctx.save();
-            ctx.translate(0, offset);
-            ctx.setLineDash([31, 16]);
-            path(ctx, arenaRoad, null, '#d5a76d', 3);
-            ctx.setLineDash([]);
-            ctx.restore();
+        if (layout.routes.upper)
+            trail(upperRoad, [
+                [104, '#98b6b0'],
+                [96, '#c8d2ab'],
+                [86, '#e9dfb8'],
+            ]);
+        if (layout.routes.supply) {
+            trail(arenaRoad, [
+                [102, '#a89767'],
+                [96, '#cfa56f'],
+                [86, '#e8bd83'],
+            ]);
+            for (const offset of [-18, 18]) {
+                ctx.save();
+                ctx.translate(0, offset);
+                ctx.setLineDash([31, 16]);
+                path(ctx, arenaRoad, null, '#d5a76d', 3);
+                ctx.setLineDash([]);
+                ctx.restore();
+            }
         }
-        // The upper flank has a small third crossing; both routes rejoin at each base.
-        path(ctx, 'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z', '#7b9d9b', '#587a77', 4);
-        path(
-            ctx,
-            'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
-            '#e0d4a9',
-            '#93a89a',
-            2.5,
-        );
-        for (const x of [1400, 1460, 1520, 1580]) {
-            path(ctx, `M${x} 526v103`, null, '#c6bb9c', 3);
+        // Paint the upper bridge only on maps that actually have that road.
+        if (layout.routes.upper) {
+            path(
+                ctx,
+                'M1360 517 Q1500 506 1640 517 V642 Q1500 654 1360 642Z',
+                '#7b9d9b',
+                '#587a77',
+                4,
+            );
+            path(
+                ctx,
+                'M1367 523 Q1500 512 1633 523 V630 Q1500 643 1367 630Z',
+                '#e0d4a9',
+                '#93a89a',
+                2.5,
+            );
+            for (const x of [1400, 1460, 1520, 1580]) {
+                path(ctx, `M${x} 526v103`, null, '#c6bb9c', 3);
+            }
         }
         trail(mainRoad, [
             [150, '#a6b584'],
@@ -456,40 +469,48 @@
                 path(ctx, `M${x - 9} ${y - 10}l9 -5 9 5-9 5Z`, '#fff0c3', '#87947a', 1.6);
             }
         }
-        path(
-            ctx,
-            'M1357 1178 1407 1118 1593 1118 1643 1178V1270L1593 1333H1407L1357 1270Z',
-            '#897884',
-            '#695965',
-            5,
-        );
-        path(
-            ctx,
-            'M1357 1164 1407 1104 1593 1104 1643 1164V1255L1593 1318H1407L1357 1255Z',
-            '#e4c6b4',
-            '#937b85',
-            4,
-        );
-        path(
-            ctx,
-            'M1375 1173 1418 1124 1582 1124 1625 1173V1251L1582 1299H1418L1375 1251Z',
-            '#d6c2b3',
-            '#ad9397',
-            3,
-        );
-        oval(ctx, 1500, 1220, 102, 87, '#dfcdbd', '#bea2a1', 3);
-        oval(ctx, 1500, 1220, 77, 69, '#d7c4b5', '#b9a1a0', 2.5);
-        path(ctx, 'M1500 1153 1563 1220 1500 1287 1437 1220Z', null, '#bba2a1', 2.8);
-        for (const [x, y] of [
-            [1410, 1133],
-            [1590, 1133],
-            [1410, 1288],
-            [1590, 1288],
-        ]) {
-            oval(ctx, x, y + 5, 16, 12, '#ac9498');
-            path(ctx, `M${x - 11} ${y + 1}v-26l11 -7 11 7v26l-11 8Z`, '#bda5a1', '#8f777e', 2.7);
-            path(ctx, `M${x - 11} ${y - 25}l11 -7 11 7-11 8Z`, '#f2d7b9', '#8f777e', 2.2);
-            oval(ctx, x, y - 25, 4, 3, '#ba926e');
+        if (layout.routes.supply) {
+            path(
+                ctx,
+                'M1357 1178 1407 1118 1593 1118 1643 1178V1270L1593 1333H1407L1357 1270Z',
+                '#897884',
+                '#695965',
+                5,
+            );
+            path(
+                ctx,
+                'M1357 1164 1407 1104 1593 1104 1643 1164V1255L1593 1318H1407L1357 1255Z',
+                '#e4c6b4',
+                '#937b85',
+                4,
+            );
+            path(
+                ctx,
+                'M1375 1173 1418 1124 1582 1124 1625 1173V1251L1582 1299H1418L1375 1251Z',
+                '#d6c2b3',
+                '#ad9397',
+                3,
+            );
+            oval(ctx, 1500, 1220, 102, 87, '#dfcdbd', '#bea2a1', 3);
+            oval(ctx, 1500, 1220, 77, 69, '#d7c4b5', '#b9a1a0', 2.5);
+            path(ctx, 'M1500 1153 1563 1220 1500 1287 1437 1220Z', null, '#bba2a1', 2.8);
+            for (const [x, y] of [
+                [1410, 1133],
+                [1590, 1133],
+                [1410, 1288],
+                [1590, 1288],
+            ]) {
+                oval(ctx, x, y + 5, 16, 12, '#ac9498');
+                path(
+                    ctx,
+                    `M${x - 11} ${y + 1}v-26l11 -7 11 7v26l-11 8Z`,
+                    '#bda5a1',
+                    '#8f777e',
+                    2.7,
+                );
+                path(ctx, `M${x - 11} ${y - 25}l11 -7 11 7-11 8Z`, '#f2d7b9', '#8f777e', 2.2);
+                oval(ctx, x, y - 25, 4, 3, '#ba926e');
+            }
         }
         // River-bank reeds, floating leaves and the bridge flags break up the
         // large quiet areas without competing with moving troop silhouettes.
@@ -630,11 +651,13 @@
             [1720, 722, 0],
         ])
             grove(x, y, type, 0.58);
+        ctx.save();
+        ctx.translate(0, -minY * K);
         for (const o of objects.sort((a, b) => a.y - b.y)) {
             ctx.globalAlpha = trees.includes(o.sprite) ? 0.81 : 0.87;
             blit(ctx, o.sprite, o.x, o.y * K, o.s);
         }
-        ctx.globalAlpha = 1;
+        ctx.restore();
         return terrain;
     }
 
@@ -1149,7 +1172,11 @@
             role: options.role,
         });
         const localSide = options.localSide ?? 0;
-        let kidsLevel = Number.isInteger(options.kidsLevel) ? options.kidsLevel : 0;
+        const layout = options.layout ?? Battle.mapLayout();
+        const { minY, maxY, height: mapHeight } = layout.bounds;
+        const terrainY = minY * K;
+        const fullMap = layout.activeRoutes.length === 3;
+        const routeCenter = layout.routes.upper ? (layout.routes.supply ? 900 : 740) : 900;
         if (localSide !== 0 && localSide !== 1) throw new RangeError('localSide must be 0 or 1');
         const enemySide = 1 - localSide;
         const attackDirection = localSide === 0 ? 1 : -1;
@@ -1164,10 +1191,13 @@
         mini.className = 'nr-map';
         mini.setAttribute(
             'aria-label',
-            '미니맵. 눌러서 이동하고 거인 제단을 눌러 제단을 확대합니다.',
+            layout.routes.supply
+                ? '미니맵. 눌러서 이동하고 거인 제단을 눌러 제단을 확대합니다.'
+                : '미니맵. 눌러서 전장을 이동합니다.',
         );
         mini.width = 240;
-        mini.height = 144;
+        mini.height = Math.round((mini.width * mapHeight) / W);
+        mini.style.aspectRatio = mini.width + ' / ' + mini.height;
         const controls = document.createElement('div');
         controls.className = 'nr-camera';
         const terrainLayer = document.createElement('canvas');
@@ -1264,7 +1294,7 @@
         const c = field.getContext('2d'),
             m = mini.getContext('2d'),
             camera = new CameraViewport({ projection }),
-            terrain = meadow();
+            terrain = meadow(layout);
         let a = sprites();
         function gpuSprite(sprite, x, y, scale = 1, facing = 1, angle = 0, alpha = 1) {
             const image = sprite.img;
@@ -1333,7 +1363,7 @@
         }
         function drawRouteCue(left, right, top, bottom) {
             const cue = scene.routeCue;
-            const points = cue && Battle.routes[cue.route];
+            const points = cue && layout.routes[cue.route];
             if (!points) return;
             const colors = routeColors[cue.route];
             const tints = routeTints[cue.route];
@@ -1449,14 +1479,14 @@
             // are reused across camera pans/zooms; no scrolling viewport is uploaded.
             const tile = terrainTileSize;
             const left = Math.max(0, cx - viewW / (2 * zoom));
-            const top = Math.max(0, cy * K - viewH / (2 * zoom));
+            const top = Math.max(0, cy * K - terrainY - viewH / (2 * zoom));
             const right = Math.min(terrain.width, cx + viewW / (2 * zoom));
-            const bottom = Math.min(terrain.height, cy * K + viewH / (2 * zoom));
+            const bottom = Math.min(terrain.height, cy * K - terrainY + viewH / (2 * zoom));
             for (let y = Math.floor(top / tile) * tile; y < bottom; y += tile) {
                 for (let x = Math.floor(left / tile) * tile; x < right; x += tile) {
                     const w = Math.min(tile, terrain.width - x),
                         h = Math.min(tile, terrain.height - y);
-                    gpu.image(terrain, x, y, w, h, x, y, w, h);
+                    gpu.image(terrain, x, y, w, h, x, y + terrainY, w, h);
                 }
             }
         }
@@ -1524,7 +1554,7 @@
             dpr = 1;
         const clamp = (x, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, x)));
         function fit() {
-            return Math.min(viewW / W, viewH / (H * K));
+            return Math.min(viewW / W, viewH / (mapHeight * K));
         }
         const framing = { x: cx, y: cy, zoom, width: 1, height: 1 };
         const siegeState = [
@@ -1552,10 +1582,11 @@
             }
         }
         function constrain(resizing = false) {
-            const minimum = mode === 'overview' ? fit() : Math.max(viewW / W, viewH / (H * K));
+            const minimum =
+                mode === 'overview' ? fit() : Math.max(viewW / W, viewH / (mapHeight * K));
             zoom = clamp(zoom, minimum, 2.8);
             cx = clamp(cx, viewW / (zoom * 2), W - viewW / (zoom * 2));
-            cy = clamp(cy, viewH / (zoom * 2 * K), H - viewH / (zoom * 2 * K));
+            cy = clamp(cy, minY + viewH / (zoom * 2 * K), maxY - viewH / (zoom * 2 * K));
             if (!resizing)
                 Object.assign(framing, { x: cx, y: cy, zoom, width: viewW, height: viewH });
             camera.setCamera({ x: cx, y: cy * K, zoom });
@@ -1692,8 +1723,8 @@
                 route === 'supply'
                     ? battle.station
                     : route === 'upper'
-                      ? Battle.routes.upper[3]
-                      : Battle.routes.bridge[1];
+                      ? layout.routes.upper[3]
+                      : layout.routes.bridge[1];
             if (!convoyUnit || convoyUnit.hp <= 0) {
                 convoyUnit = battle.units.findLast(
                     (u) =>
@@ -1724,12 +1755,13 @@
         function frameRoutes(name) {
             cx = W / 2;
             if (name === 'routes') {
-                // The opening shot includes the upper flank, bridge and giant altar together.
+                // Show the crossings that exist, not an empty reserved lane.
                 cx -= attackDirection * 235;
-                cy = 900;
-                zoom = Math.min(1.18, viewW / 850, Math.max(0.25, (viewH - 70) / (860 * K)));
+                cy = routeCenter;
+                const routeSpan = fullMap ? 860 : layout.routes.upper ? 540 : 300;
+                zoom = Math.min(1.18, viewW / 850, Math.max(0.25, (viewH - 70) / (routeSpan * K)));
             } else if (name === 'route-cue') {
-                cy = 1040;
+                cy = fullMap ? 1040 : routeCenter;
                 zoom = Math.min(0.98, viewW / 590, Math.max(0.28, (viewH - 92) / (470 * K)));
             } else if (name === 'supply') {
                 if (viewH > 295) {
@@ -1742,11 +1774,12 @@
                     cy = 1220 - (groundY - viewH / 2) / (zoom * K);
                 }
             } else {
-                cy = 1040;
-                zoom = Math.min(viewW / 2630, (viewH - 60) / (910 * K));
+                cy = fullMap ? 1040 : (minY + maxY) / 2;
+                zoom = fullMap ? Math.min(viewW / 2630, (viewH - 60) / (910 * K)) : fit();
             }
         }
         function navigate(name) {
+            if (name === 'supply' && !layout.routes.supply) return;
             openingViewAvailable = false;
             pendingConvoy = null;
             if (name === 'home') {
@@ -1924,7 +1957,7 @@
         function moveMini(e) {
             const r = mini.getBoundingClientRect();
             cx = ((e.clientX - r.left) / r.width) * W;
-            cy = ((e.clientY - r.top) / r.height) * H;
+            cy = minY + ((e.clientY - r.top) / r.height) * mapHeight;
             if (mode === 'overview') zoom = fightZoom();
             setMode('manual');
             constrain();
@@ -1956,7 +1989,7 @@
                 if (st && miniTap) {
                     const r = mini.getBoundingClientRect();
                     const dx = e.clientX - r.left - (st.x / W) * r.width;
-                    const dy = e.clientY - r.top - (st.y / H) * r.height;
+                    const dy = e.clientY - r.top - ((st.y - minY) / mapHeight) * r.height;
                     if (Math.abs(dx) < 8 && Math.abs(dy) < Math.min(9, r.height * 0.085)) {
                         navigate('supply');
                     }
@@ -1997,20 +2030,23 @@
         }
         function drawMini(b, s) {
             const mx = mini.width / W,
-                my = mini.height / H;
+                my = mini.height / mapHeight;
+            const mapY = (y) => (y - minY) * my;
             m.drawImage(miniTerrain, 0, 0);
             m.fillStyle = '#193a2824';
             m.fillRect(0, 0, mini.width, mini.height);
-            const routes = globalThis.Battle.routes;
+            const routes = layout.routes;
             if (routes) {
                 m.save();
                 m.scale(mx, my);
+                m.translate(0, -minY);
                 for (const [key, tint] of [
                     ['upper', '#91c2de'],
                     ['supply', '#b87a30'],
                     ['bridge', '#f9f0ce'],
                 ]) {
                     const points = routes[key];
+                    if (!points) continue;
                     const line = new Path2D();
                     points.forEach(({ x, y }, i) => (i ? line.lineTo(x, y) : line.moveTo(x, y)));
                     m.lineCap = 'round';
@@ -2031,7 +2067,7 @@
                 m.save();
                 m.beginPath();
                 points.forEach(({ x, y }, i) =>
-                    i ? m.lineTo(x * mx, y * my) : m.moveTo(x * mx, y * my),
+                    i ? m.lineTo(x * mx, mapY(y)) : m.moveTo(x * mx, mapY(y)),
                 );
                 m.lineJoin = 'round';
                 m.lineCap = 'round';
@@ -2051,7 +2087,7 @@
                 for (const u of b?.units ?? []) {
                     if (u.side !== side) continue;
                     const px = Math.floor(u.x * mx * 0.5),
-                        py = Math.floor(u.y * my * 0.5),
+                        py = Math.floor(mapY(u.y) * 0.5),
                         key = py * mini.width + px;
                     if (occupied.has(key)) continue;
                     occupied.add(key);
@@ -2059,7 +2095,7 @@
                 }
                 m.fill();
                 const x = s.base[side].x * mx,
-                    y = s.base[side].y * my;
+                    y = mapY(s.base[side].y);
                 m.fillStyle = teamColors[side].flag;
                 m.fillRect(x - 4, y - 4, 8, 8);
                 m.strokeStyle = '#384e3d';
@@ -2075,7 +2111,7 @@
             }
             for (const tower of s.towers) {
                 m.save();
-                m.translate(tower.x * mx, tower.y * my);
+                m.translate(tower.x * mx, mapY(tower.y));
                 if (tower.hp > 0) {
                     path(
                         m,
@@ -2089,17 +2125,15 @@
                 }
                 m.restore();
             }
+            // The central bridge exists in all layouts; the altar only on supply maps.
+            m.save();
+            m.translate(1500 * mx, mapY(900));
+            path(m, 'M-10 -4 H10 V4 H-10Z', '#fff4ce', '#516654', 2);
+            path(m, 'M-7 -5v10m14 -10v10', null, '#55664f', 2.4);
+            m.restore();
             if (s.station) {
-                const x = s.station.x * mx,
-                    y = s.station.y * my;
-                // The wide bridge and round altar remain distinguishable on a phone.
                 m.save();
-                m.translate(x, 900 * my);
-                path(m, 'M-10 -4 H10 V4 H-10Z', '#fff4ce', '#516654', 2);
-                path(m, 'M-7 -5v10m14 -10v10', null, '#55664f', 2.4);
-                m.restore();
-                m.save();
-                m.translate(x, y);
+                m.translate(s.station.x * mx, mapY(s.station.y));
                 path(
                     m,
                     'M-9 -4 -5 -8 5 -8 9 -4 9 4 5 8 -5 8 -9 4Z',
@@ -2114,7 +2148,7 @@
             for (const unit of b?.units ?? []) {
                 if (!unit.giantKind) continue;
                 m.save();
-                m.translate(unit.x * mx, unit.y * my);
+                m.translate(unit.x * mx, mapY(unit.y));
                 path(
                     m,
                     'M-7 3 -7 -4 -3 -8 3 -8 7 -4 7 3 0 7Z',
@@ -2132,13 +2166,13 @@
                 const f = b.focus;
                 m.fillStyle = '#fff5b0';
                 m.beginPath();
-                m.arc(f.x * mx, f.y * my, 4, 0, Math.PI * 2);
+                m.arc(f.x * mx, mapY(f.y), 4, 0, Math.PI * 2);
                 m.fill();
             }
             const w = Math.min((viewW / zoom) * mx, mini.width - 2),
                 h = Math.min((viewH / (zoom * K)) * my, mini.height - 2);
             const left = clamp(cx * mx - w / 2, 1, mini.width - w - 1),
-                top = clamp(cy * my - h / 2, 1, mini.height - h - 1);
+                top = clamp(mapY(cy) - h / 2, 1, mini.height - h - 1);
             m.strokeStyle = '#223f34';
             m.lineWidth = 3.4;
             m.strokeRect(left, top, w, h);
@@ -2930,10 +2964,10 @@
                 ground.fillRect(0, 0, terrainLayer.width, terrainLayer.height);
                 camera.applyToContext(ground);
                 const x = Math.max(0, cx - viewW / (2 * zoom)),
-                    y = Math.max(0, cy * K - viewH / (2 * zoom));
+                    y = Math.max(0, cy * K - terrainY - viewH / (2 * zoom));
                 const w = Math.min(terrain.width - x, viewW / zoom),
                     h = Math.min(terrain.height - y, viewH / zoom);
-                ground.drawImage(terrain, x, y, w, h, x, y, w, h);
+                ground.drawImage(terrain, x, y, w, h, x, y + terrainY, w, h);
                 terrainDirty = false;
             }
             camera.applyToContext(c);
@@ -3206,23 +3240,13 @@
                     if (y < obj.y * K - 43 && y < screenBottom - 22 / zoom)
                         tag(obj.x + (viewH < 176 && !damaged ? 90 : 0), y, label, n.side, hp);
                 }
-                if (
-                    n.kind === 'tower' &&
-                    obj.hp > 0 &&
-                    mode !== 'overview' &&
-                    (!kidsLevel || globalThis.NumoriKids.routes(kidsLevel).includes(obj.route))
-                ) {
+                if (n.kind === 'tower' && obj.hp > 0 && mode !== 'overview') {
                     const y = obj.y * K - 108;
                     const near = Math.abs(obj.x - cx) * zoom < viewW / 2 - 12;
                     if (near && y > screenTop + 19 / zoom && y < screenBottom - 16 / zoom)
                         tag(obj.x, y, '1차 타워', obj.side, obj.hp / obj.maxHp);
                 }
-                if (
-                    n.kind === 'unit' &&
-                    obj.giantKind &&
-                    mode !== 'overview' &&
-                    (!kidsLevel || kidsLevel >= 6)
-                ) {
+                if (n.kind === 'unit' && obj.giantKind && mode !== 'overview') {
                     const y = obj.y * K - 151;
                     if (
                         Math.abs(obj.x - cx) * zoom < viewW / 2 &&
@@ -3239,16 +3263,16 @@
                 }
             }
             const captureShown = updateCaptureCard(s.station, t);
-            if (s.station) {
+            {
                 const place = s.station;
                 const showTags =
                     ['overview', 'routes', 'route-cue', 'supply'].includes(mode) || zoom >= 0.42;
                 const bridgeY = 801 * K;
                 const upperY = 500 * K;
-                const altarY = place.y * K + (place.giantKind ? 31 : -8);
+                const altarY = place ? place.y * K + (place.giantKind ? 31 : -8) : 0;
                 if (
+                    place &&
                     !captureShown &&
-                    (!kidsLevel || kidsLevel >= 6) &&
                     showTags &&
                     visible(place.x, place.y) &&
                     altarY > screenTop + 16 / zoom &&
@@ -3268,7 +3292,7 @@
                 }
                 const tightCapture = captureShown && mode === 'supply' && viewH <= 295;
                 if (
-                    (!kidsLevel || kidsLevel >= 3) &&
+                    layout.routes.upper &&
                     showTags &&
                     visible(1500, 580) &&
                     upperY > screenTop + 10 / zoom &&
@@ -3311,9 +3335,7 @@
         render();
         return {
             render,
-            setKidsLevel(level) {
-                kidsLevel = Number.isInteger(level) ? level : 0;
-            },
+            layout,
             capture: (next, tickTimeMs) => presentation.capture(next, tickTimeMs),
             resetPresentation(next, frameTimeMs) {
                 scene = presentation.reset(next, frameTimeMs);
@@ -3333,10 +3355,16 @@
             overview: () => navigate('overview'),
             supply: () => navigate('supply'),
             route(route) {
-                if (Object.hasOwn(Battle.routes, route)) navigate('route-cue');
+                if (Object.hasOwn(layout.routes, route)) navigate('route-cue');
             },
             followDeployment(route) {
-                if (mode === 'manual' || mode === 'overview' || mode === 'home') return;
+                if (
+                    !Object.hasOwn(layout.routes, route) ||
+                    mode === 'manual' ||
+                    mode === 'overview' ||
+                    mode === 'home'
+                )
+                    return;
                 // A committed deployment may not be on the delayed display frame yet.
                 pendingConvoy = {
                     route,

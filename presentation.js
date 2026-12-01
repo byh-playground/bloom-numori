@@ -268,6 +268,8 @@ globalThis.NumoriPresentation = (() => {
                 sequence = 0;
                 records = new WeakMap();
                 effects.clear();
+                battle.towers = [{}, {}];
+                battle.station = null;
                 nextIdentity = 0;
                 finished = false;
             } else if (!initialized) {
@@ -294,7 +296,7 @@ globalThis.NumoriPresentation = (() => {
                 const target = record(structure, StructureView, 'structure');
                 Object.assign(target, structure);
             }
-            Object.assign(record(b.station, StationView, 'station'), b.station);
+            if (b.station) Object.assign(record(b.station, StationView, 'station'), b.station);
             function captureShot(shot, inFlight) {
                 const isNew = !records.has(shot);
                 const target = record(shot, ProjectileView, 'projectile');
