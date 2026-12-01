@@ -86,6 +86,12 @@
         let notice = '';
         let lastPortrait = '';
         let lastPayable = null;
+        let lastExact = false;
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const haptic = (ms) => {
+            if (!reducedMotion.matches && typeof navigator.vibrate === 'function')
+                navigator.vibrate(ms);
+        };
         const cache = new Map();
         const M = globalThis.MathCore;
         const dispatchHelp =
@@ -98,11 +104,11 @@
           <div class="ne-result-cell"><span>계산 결과</span><strong class="ne-result"></strong><span class="ne-combo" role="status"></span></div>
           <div class="ne-dispatch-cell"><span class="ne-dispatch-label">출격 수</span><strong class="ne-dispatch-count ne-unit-count">0마리</strong></div>
         </div>
-        <div class="ne-rule"></div><div class="ne-delta"></div>
+        <div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div>
         <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" title="마지막 식 편집을 실행 취소해요.">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button></div></div>
         <div class="ne-sheet">
           <div class="ne-expression"></div>
         </div>
@@ -239,6 +245,21 @@
                     hint(outcome?.reason || outcome?.error || '지금은 출격할 수 없어요.');
                     return;
                 }
+                if (name !== 'hold') {
+                    haptic(outcome.matched ? 25 : 16);
+                    if (!reducedMotion.matches) {
+                        const surface = find('.ne-produce');
+                        surface?.animate(
+                            [
+                                { transform: 'scale(1)' },
+                                { transform: 'scale(0.96)' },
+                                { transform: 'scale(1.025)' },
+                                { transform: 'scale(1)' },
+                            ],
+                            { duration: 300, easing: 'ease-out' },
+                        );
+                    }
+                }
                 if (!releasing && !allReleasing) {
                     const bank = state.stored.slice();
                     state = { ...fresh(), stored: bank };
@@ -297,7 +318,7 @@
         function tile(node, path = '', hint = '입력') {
             const selected = path === state.selected;
             const token = (text, kind = '') =>
-                `<button type="button" data-path="${path}" class="ne-token ${kind}${selected ? ' is-selected' : ''}" title="${escapeHtml(hint)}">${escapeHtml(text)}</button>`;
+                `<button type="button" data-path="${path}" class="ne-token ${kind}${selected ? ' is-selected' : ''}" aria-pressed="${selected}" title="${escapeHtml(hint)}">${escapeHtml(text)}</button>`;
             if (!node) return token('□', 'ne-hole');
             if (node.type === 'num') return token(node.key, 'ne-number');
             const op = M.ops[node.id];
@@ -365,6 +386,18 @@
             const range = Economy.summonRange(target);
             const hasTarget = range !== null;
             const qualified = complete && hasTarget && preview?.matched;
+            const stateKind = !hasTarget
+                ? 'waiting'
+                : !state.root
+                  ? 'empty'
+                  : !complete
+                    ? 'editing'
+                    : valid
+                      ? qualified
+                          ? 'exact'
+                          : 'near'
+                      : 'off';
+            find('.ne-score').dataset.state = stateKind;
             write('.ne-goal', hasTarget ? escapeHtml(decimalText(target)) : '—');
             const band = hasTarget
                 ? `출격 범위: ${decimalText(range.min)}~${decimalText(range.max)}`
@@ -381,38 +414,32 @@
             const dispatch = find('.ne-dispatch-cell');
             dispatch.classList.toggle('ready', actual > 0);
             dispatch.dataset.destination = valid ? route : '';
-            const tiers = [
-                ['차이 2', base],
-                ['차이 1', near],
-                ['일치', maximum],
-            ];
             const rule = hasTarget
-                ? '<span class="ne-range">' +
-                  escapeHtml(band) +
-                  '</span><span class="ne-tiers">' +
-                  tiers
-                      .map(
-                          ([key, count]) =>
-                              `<span><small>${key}</small> <b>${decimalText(count)}마리</b></span>`,
-                      )
-                      .join('') +
-                  '</span>'
+                ? '<span class="ne-range" title="' + escapeHtml(band) +
+                  '">정답 <b>' + decimalText(maximum) +
+                  '명</b> · 1 차이 ' + decimalText(near) +
+                  '명 · 2 차이 ' + decimalText(base) + '명</span>'
                 : '다음 목표를 기다리는 중';
             let difference = '';
-            if (complete && hasTarget) {
+            if (state.root && !complete) difference = '□ 빈칸에 숫자를 넣어 식을 완성하세요';
+            else if (complete && hasTarget) {
                 if (valid) {
-                    const tier = qualified ? '목표 일치' : `차이 ${Math.abs(delta)}`;
                     difference = preview.waste
-                        ? `${tier} · 보상 ${preview.raw}마리 중 ${actual}마리 출격`
-                        : `${tier} → ${actual}마리`;
-                } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요.';
+                        ? `✓ 출격 가능 · 병력 상한으로 ${actual}명만 출격`
+                        : qualified
+                          ? '✓ 정답! 병력 3배 · 출격 가능'
+                          : `✓ 목표와 ${Math.abs(delta)} 차이 · 출격 가능`;
+                } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
                 else if (result.value < range.min || result.value > range.max) {
                     const lower = result.value < range.min;
                     const gap = lower ? range.min - result.value : result.value - range.max;
-                    difference = `${decimalText(gap)} ${lower ? '더하면' : '줄이면'} 출격 범위에 들어가요.`;
-                } else difference = preview?.reason || '조건 미달';
+                    difference = `${lower ? '↑' : '↓'} ${decimalText(gap)} ${lower ? '더하면' : '줄이면'} 출격 가능`;
+                } else difference = preview?.reason || '지금은 출격할 수 없어요';
             }
             write('.ne-delta', escapeHtml(difference));
+            const enteringExact = qualified && !lastExact;
+            lastExact = !!qualified;
+            if (enteringExact) options.onExact?.();
             const showUnit = !!preview?.unitType && complete && result.value > 0;
             find('.ne-unit').hidden = !showUnit;
             if (showUnit) {
@@ -439,6 +466,10 @@
                 state.root ? tile(state.root) : '<span class="ne-placeholder">숫자 선택</span>',
             );
             write('.ne-result', complete ? escapeHtml(resultText(result)) : '—');
+            find('.ne-result').setAttribute(
+                'aria-label',
+                complete ? '계산 결과 ' + resultText(result) : '계산을 기다리는 중',
+            );
             const selected = state.selected !== null && subtree(state.root, state.selected);
             const incompleteAt = nextHole(state.root);
             let prompt = '';
@@ -486,6 +517,11 @@
                     const key = keyButton.dataset[attr];
                     const available = Math.max(0, (inventory[key] || 0) - (used[key] || 0));
                     const title = `${isOp ? M.ops[key].name : key} · 보유 ${inventory[key] || 0} · 예약 ${used[key] || 0}${isOp ? '\n' + M.ops[key].help + ' ' + M.ops[key].example : ''}`;
+                    const shortcut = isOp
+                        ? { add: '+', sub: '-', mul: '*', div: '/' }[key]
+                        : key;
+                    if (keyButton.getAttribute('aria-keyshortcuts') !== shortcut)
+                        keyButton.setAttribute('aria-keyshortcuts', shortcut);
                     if (title !== keyButton.title) {
                         keyButton.title = title;
                         keyButton.disabled = available === 0;
@@ -524,7 +560,13 @@
                     ? '출격 확인 중'
                     : valid
                       ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''} · ←상단 / 하단→`
-                      : `등호: ${decimalText(inventory['='] || 0)}`,
+                      : !state.root
+                      ? '숫자로 시작'
+                      : !complete
+                        ? '식 완성하기'
+                        : !valid && hasTarget
+                          ? '목표 숫자 맞히기'
+                          : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
                 launch.setAttribute(
@@ -647,6 +689,7 @@
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
             const route = routeFromFlick(dx);
             if (gesture.moved && (route !== gesture.route || flickCue.hidden)) {
+                if (route !== gesture.route && route !== 'bridge') haptic(6);
                 gesture.route = route;
                 routeCue(route, true);
             }
@@ -704,13 +747,14 @@
                     element.animate &&
                     !matchMedia('(prefers-reduced-motion: reduce)').matches
                 ) {
-                    const surface = find(state.root ? '.ne-result' : '.ne-sheet');
+                    const surface = find('.ne-sheet');
                     surface.animate(
                         [
-                            { backgroundColor: '#f9d98b' },
-                            { backgroundColor: getComputedStyle(surface).backgroundColor },
+                            { transform: 'scale(0.985)', backgroundColor: '#fff3d6' },
+                            { transform: 'scale(1.015)', backgroundColor: '#fff9e9' },
+                            { transform: 'scale(1)', backgroundColor: '#fffef8' },
                         ],
-                        { duration: 260 },
+                        { duration: 210, easing: 'ease-out' },
                     );
                 }
                 options.onChange?.(state.root);
