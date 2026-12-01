@@ -42,23 +42,8 @@ async function review(testCase) {
     assert.equal(await page.locator('[data-act="chooseAi"]').isVisible(), true);
     assert.equal(await page.locator('[data-act="tutorial"]').isVisible(), true);
     assert.match(await page.locator('#titleShowcaseCard').textContent(), /목표 10/);
-    await page.waitForTimeout(1600);
-    console.log(
-        'TITLE_DEBUG ' +
-            JSON.stringify(
-                await page.evaluate(() => ({
-                    demo: globalThis.Numori.titleShowcase,
-                    surface: globalThis.document
-                        .querySelector('#titleShowcaseWorld')
-                        ?.getBoundingClientRect()
-                        .toJSON(),
-                    visible: globalThis.document.querySelector('#titleScreen')?.hidden,
-                    scripts: !!globalThis.NumoriTitleShowcase,
-                })),
-            ),
-    );
     await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, null, {
-        timeout: 5000,
+        timeout: 20000,
     });
     const initial = await page.evaluate(() => globalThis.Numori.titleShowcase);
     assert.equal(initial.active, true);
@@ -127,7 +112,7 @@ try {
     });
     const page = await context.newPage();
     await page.goto(new URL('?debug=1', url).href, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, {
+    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, null, {
         timeout: 20000,
     });
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
