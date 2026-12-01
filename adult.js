@@ -109,20 +109,21 @@ globalThis.NumoriAdult = (() => {
     // Two distinct cells in row-major order across both 2×2 operands.
     // Keep the original diagonal layout at index zero for older questions.
     const matmulPositions = [[0, 3]];
-    for (let i = 0; i < 8; i++)
-        for (let j = i + 1; j < 8; j++)
+    for (let i = 0; i < 8; i++) {
+        for (let j = i + 1; j < 8; j++) {
             if (i !== 0 || j !== 3) matmulPositions.push([i, j]);
+        }
+    }
     function matmulOperands(q, a, b) {
         const [first, second] = matmulPositions[q.position ?? 0];
-        let fixedIndex = 0;
-        const cells = Array.from({ length: 8 }, (_, i) =>
-            i === first ? a : i === second ? b : q.fixed[fixedIndex++],
-        );
+        const cells = [...q.fixed];
+        cells.splice(first, 0, a);
+        cells.splice(second, 0, b);
         return [cells.slice(0, 4), cells.slice(4)];
     }
     function calculate(q, a, b) {
         if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 9)) return null;
-        const [c, d, e, f, g, h] = q.fixed;
+        const [c, d, e, f] = q.fixed;
         switch (q.op) {
             case 'add':
                 return scalar(a + b);
@@ -163,7 +164,9 @@ globalThis.NumoriAdult = (() => {
                 return matrix(left.map((n) => right.map((m) => n * m)));
             }
             case 'matmul': {
-                const [[x, y, z, w], [p, r, t, u]] = matmulOperands(q, a, b);
+                const [left, right] = matmulOperands(q, a, b);
+                const [x, y, z, w] = left;
+                const [p, r, t, u] = right;
                 return matrix([
                     [x * p + y * t, x * r + y * u],
                     [z * p + w * t, z * r + w * u],
@@ -179,7 +182,7 @@ globalThis.NumoriAdult = (() => {
     const nontrivialProduct = (a, b) => a > 1 && b > 1;
     function meaningful(q, a, b, result = calculate(q, a, b)) {
         if (!result) return false;
-        const [c, d, e, f, g, h] = q.fixed;
+        const [c, d, e, f] = q.fixed;
         switch (q.op) {
             case 'add':
             case 'sub':
@@ -231,15 +234,13 @@ globalThis.NumoriAdult = (() => {
                 return [a, b, c, d].every((n) => n > 1) && a !== c && b !== d;
             case 'matmul': {
                 const [left, right] = matmulOperands(q, a, b);
-                return (
-                    nonsingular(...left) &&
-                    nonsingular(...right) &&
-                    left.some((n, i) =>
-                        right
-                            .slice((i % 2) * 2, (i % 2) * 2 + 2)
-                            .some((m) => nontrivialProduct(n, m)),
-                    )
-                );
+                if (!nonsingular(...left) || !nonsingular(...right)) return false;
+                for (let i = 0; i < 4; i++) {
+                    const row = (i % 2) * 2;
+                    if (nontrivialProduct(left[i], right[row])) return true;
+                    if (nontrivialProduct(left[i], right[row + 1])) return true;
+                }
+                return false;
             }
             default:
                 return false;
@@ -362,8 +363,9 @@ globalThis.NumoriAdult = (() => {
                         const positions = Array.from({ length: count }, (_, i) => i);
                         const available = positions.filter((position) => position !== last);
                         let added = false;
-                        for (const position of available)
+                        for (const position of available) {
                             if (addQuestion({ id, op, fixed, position })) added = true;
+                        }
                         if (added) break;
                     } else if (addQuestion({ id, op, fixed })) break;
                 }
@@ -400,7 +402,7 @@ globalThis.NumoriAdult = (() => {
     const grid = (rows) => ({ rows });
     function expression(q, inputs = [slot(0), slot(1)]) {
         const [a, b] = inputs;
-        const [c, d, e, f, g, h] = q.fixed;
+        const [c, d, e, f] = q.fixed;
         switch (q.op) {
             case 'add':
             case 'sub':
@@ -441,11 +443,9 @@ globalThis.NumoriAdult = (() => {
             }
             case 'matmul': {
                 const [left, right] = matmulOperands(q, a, b);
-                return [
-                    grid([left.slice(0, 2), left.slice(2)]),
-                    '×',
-                    grid([right.slice(0, 2), right.slice(2)]),
-                ];
+                const first = grid([left.slice(0, 2), left.slice(2)]);
+                const second = grid([right.slice(0, 2), right.slice(2)]);
+                return [first, '×', second];
             }
             default:
                 return [];
@@ -473,7 +473,7 @@ globalThis.NumoriAdult = (() => {
     function example(q) {
         if (!q) return '';
         const { a, b, op, fixed, target } = q;
-        const [c, d, e, , g] = fixed;
+        const [c, d] = fixed;
         switch (op) {
             case 'pow':
                 return a + '의 ' + b + '제곱 = ' + target.text;
@@ -516,7 +516,9 @@ globalThis.NumoriAdult = (() => {
                 return left[0] + ' × ' + right[0] + ' = ' + left[0] * right[0] + ' (첫 번째 칸)';
             }
             case 'matmul': {
-                const [[x, y], [p, , t]] = matmulOperands(q, a, b);
+                const [left, right] = matmulOperands(q, a, b);
+                const [x, y] = left;
+                const [p, , t] = right;
                 return x + ' × ' + p + ' + ' + y + ' × ' + t + ' = ' + (x * p + y * t);
             }
             default:
