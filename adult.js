@@ -111,7 +111,7 @@ globalThis.NumoriAdult = (() => {
             case 'mul':
                 return scalar(a * b);
             case 'div':
-                return b === 1 ? null : scalar(a, b);
+                return b === 1 || a === b ? null : scalar(a, b);
             case 'pow':
                 return a ** b <= 729 ? scalar(a ** b) : null;
             case 'root':

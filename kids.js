@@ -31,13 +31,14 @@ globalThis.NumoriKids = (() => {
     const stage = (level) => stages[Math.max(0, Math.min(stages.length - 1, level - 1))];
     const routes = (level) => stage(level).routes;
     const ops = (level) => stage(level).ops;
+    const usefulDivision = (a, b) => b !== '1' && a !== b;
     function isTwoDigits(ast, op) {
         return (
             ast?.type === 'op' &&
             ast.id === op &&
             ast.args?.length === 2 &&
             ast.args.every((arg) => arg?.type === 'num') &&
-            !(op === 'div' && ast.args[1].key === '1')
+            (op !== 'div' || usefulDivision(ast.args[0].key, ast.args[1].key))
         );
     }
     function chooseGoal(inventory, level, previous = null, rng = Math.random) {
@@ -50,7 +51,7 @@ globalThis.NumoriKids = (() => {
             if (!(inventory[operator] > 0)) continue;
             for (const a of digits) {
                 for (const b of digits) {
-                    if (operator === 'div' && b === '1') continue;
+                    if (operator === 'div' && !usefulDivision(a, b)) continue;
                     if (a === b && inventory[a] < 2) continue;
                     const ast = math.op(operator, math.num(a), math.num(b));
                     const result = math.evaluate(ast);

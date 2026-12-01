@@ -56,7 +56,7 @@ for (const [mode, C] of [
                 i + 1,
             );
             assert.ok(q, mode + ' stage ' + stage);
-            assert.ok(q.op !== 'div' || String(q.b) !== '1');
+            assert.ok(q.op !== 'div' || (String(q.b) !== '1' && q.a !== q.b && q.target > 1));
             if (mode === 'adult') {
                 assert.ok(A.evaluateAnswer(q, q.ast).matched);
                 const slots = JSON.stringify(A.expression(q)).match(/"slot":[01]/g);
@@ -203,6 +203,24 @@ for (const [mode, C] of [
     loss.close();
 }
 assert.equal(K.chooseGoal({ 1: 2, 7: 1, div: 1 }, 5), null);
+assert.equal(K.chooseGoal({ 4: 2, div: 1 }, 5), null);
+assert.equal(K.isTwoDigits(M.op('div', M.num(4), M.num(4)), 'div'), false);
+assert.equal(K.isTwoDigits(M.op('div', M.num(8), M.num(4)), 'div'), true);
+assert.equal(A.calculate({ op: 'div', fixed: [] }, 4, 4), null);
+assert.equal(A.calculate({ op: 'div', fixed: [] }, 8, 4).text, '2');
+assert.equal(K.chooseGoal({ 4: 2, mul: 1, div: 1 }, 6)?.op, 'mul');
+for (let a = 1; a <= 9; a++) {
+    for (let b = a; b <= 9; b++) {
+        const inventory = { [a]: a === b ? 2 : 1, div: 1 };
+        if (a !== b) inventory[b] = 1;
+        const goal = K.chooseGoal(inventory, 5, null, () => 0);
+        if (a > 1 && b > a && b % a === 0) {
+            assert.equal(goal?.target, b / a);
+        } else {
+            assert.equal(goal, null);
+        }
+    }
+}
 assert.equal(A.chooseGoal({ 1: 3 }, 8), null);
 assert.equal(A.chooseGoal({ 7: 2 }, 12, null), null);
 assert.equal(A.calculate({ op: 'matmul', fixed: [2, 1, 1, 2, 3, 1] }, 3, 2).text, '[9, 8] [7, 4]');
