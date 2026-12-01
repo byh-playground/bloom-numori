@@ -319,18 +319,13 @@ globalThis.NumoriKidsEditor = (() => {
             const stageName = '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
             set('.ki-level-name', stageName);
             $('.ki-level-name').title = stageName;
-            set(
-                '.ki-xp-text',
-                progress.next === null
-                    ? '최고 레벨'
-                    : progress.current + ' / ' + progress.next + ' XP',
-            );
+            set('.ki-xp-text', progress.stageLabel);
             const sample = target.sample?.args;
             const showDetailed = hintRequested || mistakes >= 2 || target.solved === 0;
             const showPartial =
                 !showDetailed &&
                 (target.solved < 2 || mistakes >= 1 || performance.now() - lastInteraction > 7000);
-            $('.ki-xp-fill').style.width = progress.ratio * 100 + '%';
+            $('.ki-xp-fill').style.width = progress.stageRatio * 100 + '%';
             for (const [i, digit] of digits.entries()) {
                 const node = element.querySelector('[data-slot="' + i + '"]');
                 if (!node) continue;

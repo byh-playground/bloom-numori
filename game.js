@@ -33,11 +33,19 @@
         if (!state || !learningSave) return state;
         campaignProfile = state.profile;
         const cleared = state.profile.cleared.join(',');
-        const dirty = state.profile.xp !== learningSave.xp || cleared !== learningSave.cleared;
+        const dirty =
+            state.profile.xp !== learningSave.xp ||
+            state.profile.levelXp !== learningSave.levelXp ||
+            cleared !== learningSave.cleared;
         const now = performance.now();
         if (dirty && (force || now - learningSave.savedAt >= LEARNING_SAVE_INTERVAL)) {
             Learning.save(learningStore, state.profile);
-            learningSave = { xp: state.profile.xp, cleared, savedAt: now };
+            learningSave = {
+                xp: state.profile.xp,
+                levelXp: state.profile.levelXp,
+                cleared,
+                savedAt: now,
+            };
         }
         return state;
     }
@@ -172,11 +180,11 @@
     }
     function openLearningStages() {
         const profile = learningProfile();
-        const progress = Learning.progress(profile.xp);
+        const progress = Learning.progress(profile);
         const xpText =
             progress.next === null
                 ? '모든 스테이지 해금'
-                : progress.current + ' / ' + progress.next + ' XP';
+                : '진도 ' + progress.current + ' / ' + progress.next + ' XP';
         const renderStages = (mode) =>
             Learning.stages
                 .filter((stage) => stage.mode === mode)
@@ -218,11 +226,17 @@
                 xpText +
                 '</span></div><div class="learning-bar" aria-hidden="true"><i style="width:' +
                 progress.ratio * 100 +
-                '%"></i></div><small>공통 레벨 · 클리어 ' +
+                '%"></i></div><small>누적 ' +
+                profile.xp.toLocaleString('ko-KR') +
+                ' XP · 클리어 ' +
                 profile.cleared.length +
                 '/' +
                 Learning.stages.length +
-                '</small></section><h3 class="campaign-chapter">유아 · 기초 연산 <small>1~7</small></h3>' +
+                '</small>' +
+                (progress.next === null
+                    ? ''
+                    : '<small>최신 스테이지에서 150 XP를 모으면 다음 단계가 열려요.</small>') +
+                '</section><h3 class="campaign-chapter">유아 · 기초 연산 <small>1~7</small></h3>' +
                 '<div class="learning-stages" aria-label="유아 스테이지">' +
                 renderStages('kids') +
                 '</div><h3 class="campaign-chapter">성인 · 심화 연산 <small>8~' +
@@ -277,7 +291,7 @@
                 '<div class="help-simple">' +
                     '<p><b>① 숫자 두 개</b><span>중앙 수식의 빈칸을 눌러 목표와 같은 결과를 만드세요.</span></p>' +
                     '<p><b>② 첫 문제</b><span>빛나는 숫자를 순서대로 누르면 완성됩니다. 힌트는 언제든 다시 볼 수 있어요.</span></p>' +
-                    '<p><b>③ 출격</b><span>적 유닛·타워·본진을 처치하면 XP를 얻어요. 레벨이 오르면 다음 스테이지가 열려요.</span></p>' +
+                    '<p><b>③ 출격</b><span>적 유닛·타워·본진을 처치하면 XP를 얻어요. 최신 스테이지에서 150 XP를 모으면 다음 단계 하나가 열려요.</span></p>' +
                     '</div>',
                 'help',
             );
@@ -296,7 +310,7 @@
                 '<p><b>일꾼 배정</b> · 광산 일꾼 조절</p>' +
                 '</details>' +
                 (kidsMode
-                    ? '<p><b>캠페인</b><span>적 유닛·타워·본진을 처치하면 공통 XP를 얻고 다음 스테이지가 열려요.</span></p>'
+                    ? '<p><b>캠페인</b><span>전투 XP는 모두 누적돼요. 최신 스테이지에서 150 XP를 모으면 다음 단계 하나가 열려요.</span></p>'
                     : '') +
                 '</div>',
             'help',
@@ -564,6 +578,7 @@
             const profile = instance.learning.profile;
             learningSave = {
                 xp: profile.xp,
+                levelXp: profile.levelXp,
                 cleared: profile.cleared.join(','),
                 savedAt: performance.now(),
             };
@@ -856,7 +871,7 @@
         const learning = syncLearning(true);
         let rewardMessage = '';
         if (learning) {
-            const { earned, progress, initialLevel, stage } = learning;
+            const { earned, progress, initialLevel, stage, levelGain } = learning;
             const unlocked = progress.level > initialLevel;
             rewardMessage =
                 '<section class="learning-result"><strong>스테이지 ' +
@@ -874,11 +889,17 @@
                 earned.baseXp +
                 ' XP</dd></dl><div class="learning-total"><span>획득 XP</span><strong>+' +
                 earned.total +
-                '</strong></div><p>Lv.' +
+                '</strong></div><small>진도 반영 +' +
+                levelGain +
+                ' XP · 누적 ' +
+                learning.profile.xp.toLocaleString('ko-KR') +
+                ' XP</small><p>Lv.' +
                 progress.level +
                 (unlocked
-                    ? ' · 스테이지 ' + progress.level + '까지 해금!'
-                    : ' · 경험치 누적 완료') +
+                    ? ' · 스테이지 ' + progress.level + ' 해금!'
+                    : stage < progress.level
+                      ? ' · 재도전 XP 누적 완료'
+                      : ' · 진도 저장 완료') +
                 '</p></section>';
         } else if (won && match?.role === 'solo' && !tutorialRunning) {
             const drop = NumoriPerks.recordWin(perkProfile);
@@ -956,7 +977,8 @@
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
                     : learning
-                      ? (won && Learning.canPlay(learning.profile, learning.stage + 1)
+                      ? ((won || learning.progress.level > learning.initialLevel) &&
+                        Learning.canPlay(learning.profile, learning.stage + 1)
                             ? button('nextStage', '다음 스테이지', 'wide stage-next')
                             : '') +
                         button('restart', won ? '다시 플레이' : '다시 도전') +
@@ -992,11 +1014,8 @@
                 panel.dataset.level = String(progress.level);
                 panel.querySelector('strong').textContent =
                     '스테이지 ' + state.stage + ' · Lv.' + progress.level;
-                panel.querySelector('small').textContent =
-                    progress.next === null
-                        ? '최고 레벨'
-                        : progress.current + ' / ' + progress.next + ' XP';
-                panel.querySelector('i').style.width = progress.ratio * 100 + '%';
+                panel.querySelector('small').textContent = progress.stageLabel;
+                panel.querySelector('i').style.width = progress.stageRatio * 100 + '%';
             }
         }
         $('#timer').textContent = formatTime(battle.time);

@@ -15,8 +15,20 @@ globalThis.NumoriLearningProgress = (() => {
     ]);
     const stage = (number) => stages[number - 1];
     const validXp = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
-    function progress(xp) {
-        const value = validXp(xp);
+    const maxLevelXp = (stages.length - 1) * XP_PER_LEVEL;
+    // Legacy profiles lack levelXp. Preserve their existing unlocks on migration.
+    // New profiles keep lifetime battle XP and sequential learning credit separate.
+    function levelCredit(profile) {
+        const xp = validXp(profile?.xp);
+        const credit =
+            Number.isSafeInteger(profile?.levelXp) && profile.levelXp >= 0 ? profile.levelXp : xp;
+        return Math.min(xp, credit, maxLevelXp);
+    }
+    function progress(profile) {
+        const value =
+            typeof profile === 'number'
+                ? Math.min(validXp(profile), maxLevelXp)
+                : levelCredit(profile);
         const level = Math.min(stages.length, Math.floor(value / XP_PER_LEVEL) + 1);
         const max = level === stages.length;
         return {
@@ -28,7 +40,8 @@ globalThis.NumoriLearningProgress = (() => {
     }
     function normalize(profile = {}) {
         const xp = validXp(profile?.xp);
-        const level = progress(xp).level;
+        const levelXp = levelCredit(profile);
+        const level = progress(levelXp).level;
         const cleared = Array.isArray(profile?.cleared)
             ? [
                   ...new Set(
@@ -36,7 +49,7 @@ globalThis.NumoriLearningProgress = (() => {
                   ),
               ].sort((a, b) => a - b)
             : [];
-        return { xp, cleared };
+        return { xp, levelXp, cleared };
     }
     function fromLegacyXp(mode, oldXp) {
         const thresholds = curriculum(mode).legacyXpThresholds;
@@ -107,8 +120,13 @@ globalThis.NumoriLearningProgress = (() => {
             if (raw !== null) {
                 try {
                     const parsed = JSON.parse(raw);
-                    if (parsed && Number.isSafeInteger(parsed.xp) && parsed.xp >= 0)
-                        return normalize(parsed);
+                    if (parsed && Number.isSafeInteger(parsed.xp) && parsed.xp >= 0) {
+                        const profile = normalize(parsed);
+                        // Persist the additive migration once, so surplus XP cannot
+                        // turn into additional levels after reload.
+                        if (parsed.levelXp !== profile.levelXp) save(store, profile);
+                        return profile;
+                    }
                 } catch {
                     // A damaged profile can be recovered from old progression.
                 }
@@ -128,7 +146,7 @@ globalThis.NumoriLearningProgress = (() => {
         }
     }
     function canPlay(profile, number) {
-        return Number.isInteger(number) && number >= 1 && number <= progress(profile.xp).level;
+        return Number.isInteger(number) && number >= 1 && number <= progress(profile).level;
     }
     function reward(battle, side = 0) {
         const enemy = 1 - side;
@@ -143,17 +161,41 @@ globalThis.NumoriLearningProgress = (() => {
     function snapshot(initial, number, battle, side = 0) {
         const earned = reward(battle, side);
         const won = battle.winner === side;
+        const start = normalize(initial);
+        const initialLevel = progress(start).level;
+        // Only practice of the highest unlocked lesson advances learning.
+        // A match can unlock its successor, never lessons after that successor.
+        const levelXp =
+            number === initialLevel && initialLevel < stages.length
+                ? Math.min(initialLevel * XP_PER_LEVEL, start.levelXp + earned.total)
+                : start.levelXp;
         const profile = normalize({
-            xp: Math.min(Number.MAX_SAFE_INTEGER, initial.xp + earned.total),
-            cleared: won ? [...initial.cleared, number] : initial.cleared,
+            xp: Math.min(Number.MAX_SAFE_INTEGER, start.xp + earned.total),
+            levelXp,
+            cleared: won ? [...start.cleared, number] : start.cleared,
         });
+        const current = progress(profile);
+        const unlocked = current.level > initialLevel;
+        const replay = number < initialLevel;
+        const stageLabel = unlocked
+            ? '다음 단계 해금'
+            : current.next === null
+              ? '최고 레벨'
+              : replay
+                ? '재도전 · 누적 XP'
+                : current.current + ' / ' + current.next + ' XP';
         return {
             mode: stage(number).mode,
             stage: number,
             earned,
             profile,
-            progress: progress(profile.xp),
-            initialLevel: progress(initial.xp).level,
+            progress: {
+                ...current,
+                stageLabel,
+                stageRatio: unlocked || current.next === null ? 1 : replay ? 0 : current.ratio,
+            },
+            initialLevel,
+            levelGain: profile.levelXp - start.levelXp,
             won,
         };
     }
