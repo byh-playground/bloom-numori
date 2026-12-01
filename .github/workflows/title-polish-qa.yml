@@ -1,0 +1,33 @@
+name: Title mobile showcase QA (temporary)
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: read
+jobs:
+    title:
+        runs-on: ubuntu-latest
+        timeout-minutes: 12
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Verify source format and lint
+              run: |
+                  npx prettier --check title-showcase.js title-showcase.css qa/title-showcase-playwright.mjs README.md version.js
+                  npx eslint title-showcase.js qa/title-showcase-playwright.mjs
+            - run: npx playwright install --with-deps chromium
+            - name: Run original static server
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-title-polish.log 2>&1 &
+                  sleep 2
+            - name: Review desktop, 320px, 390px, landscape and reduced motion
+              run: node qa/title-showcase-playwright.mjs http://127.0.0.1:8765/
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: numori-title-polish-screens
+                  path: qa-out/title-showcase/
