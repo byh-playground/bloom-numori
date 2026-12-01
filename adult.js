@@ -197,15 +197,30 @@ globalThis.NumoriAdult = (() => {
                 return product > 9 && !(c === 4 && product % 2 === 0 && product <= 18);
             }
             case 'matvec':
-                return nonsingular(c, d, e, f) &&
-                    (nontrivialProduct(c, a) || nontrivialProduct(d, b) ||
-                        nontrivialProduct(e, a) || nontrivialProduct(f, b));
+                return (
+                    nonsingular(c, d, e, f) &&
+                    (nontrivialProduct(c, a) ||
+                        nontrivialProduct(d, b) ||
+                        nontrivialProduct(e, a) ||
+                        nontrivialProduct(f, b))
+                );
             case 'outer':
                 return [a, b, c, d].every((n) => n > 1) && a !== c && b !== d;
             case 'matmul':
-                return nonsingular(a, c, d, b) && nonsingular(e, f, g, h) &&
-                    [[a, e], [c, g], [a, f], [c, h], [d, e], [b, g], [d, f], [b, h]]
-                        .some(([x, y]) => nontrivialProduct(x, y));
+                return (
+                    nonsingular(a, c, d, b) &&
+                    nonsingular(e, f, g, h) &&
+                    [
+                        [a, e],
+                        [c, g],
+                        [a, f],
+                        [c, h],
+                        [d, e],
+                        [b, g],
+                        [d, f],
+                        [b, h],
+                    ].some(([x, y]) => nontrivialProduct(x, y))
+                );
             default:
                 return false;
         }
@@ -266,11 +281,15 @@ globalThis.NumoriAdult = (() => {
             else if (op === 'outer') pool = tuples(2).filter(([c, d]) => c > 1 && d > 1);
             else {
                 const matrices = tuples(4).filter(([a, b, c, d]) => nonsingular(a, b, c, d));
-                pool = op === 'matvec'
-                    ? matrices
-                    : tuples(2).flatMap((left) => matrices.map((right) => [...left, ...right]));
+                pool =
+                    op === 'matvec'
+                        ? matrices
+                        : tuples(2).flatMap((left) => matrices.map((right) => [...left, ...right]));
             }
-            fixedCache.set(op, pool.map((fixed) => Object.freeze(fixed)));
+            fixedCache.set(
+                op,
+                pool.map((fixed) => Object.freeze(fixed)),
+            );
         }
         return fixedCache.get(op);
     }
@@ -323,8 +342,11 @@ globalThis.NumoriAdult = (() => {
         }
         if (!candidates.length) return null;
         const novel = candidates.filter(
-            (q) => q.op !== previous?.op || q.target.key !== previous?.target?.key ||
-                q.form !== previous?.form || q.fixed.join('/') !== previous?.fixed?.join('/'),
+            (q) =>
+                q.op !== previous?.op ||
+                q.target.key !== previous?.target?.key ||
+                q.form !== previous?.form ||
+                q.fixed.join('/') !== previous?.fixed?.join('/'),
         );
         const pool = novel.length ? novel : candidates;
         const selectedOps = [...new Set(pool.map((q) => q.op))];

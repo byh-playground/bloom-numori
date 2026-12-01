@@ -37,7 +37,9 @@ globalThis.NumoriKids = (() => {
         return true;
     }
     const constraint = (op) =>
-        op === 'mul' ? '1을 곱하지 않고 목표를 만들어봐요.' : '1로 나누거나 같은 수끼리 나누지 않아요.';
+        op === 'mul'
+            ? '1을 곱하지 않고 목표를 만들어봐요.'
+            : '1로 나누거나 같은 수끼리 나누지 않아요.';
     function isTwoDigits(ast, op) {
         return (
             ast?.type === 'op' &&

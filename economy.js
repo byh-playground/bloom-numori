@@ -722,11 +722,19 @@
             if (this.kidsMode && side === 0) {
                 if (adult) {
                     if (!answer.matched)
-                        return fail(answer.mathMatched ? this.curriculum.constraint(s.adultQuestion) : '목표와 결과를 정확히 맞혀야 출격해요.');
+                        return fail(
+                            answer.mathMatched
+                                ? this.curriculum.constraint(s.adultQuestion)
+                                : '목표와 결과를 정확히 맞혀야 출격해요.',
+                        );
                     preview.equation = this.curriculum.format(s.adultQuestion, ast);
                 } else if (!this.curriculum.isTwoDigits(ast, s.kidOp)) {
-                    if (ast?.id === s.kidOp && ['mul', 'div'].includes(s.kidOp) &&
-                        ast.args?.length === 2 && ast.args.every((arg) => arg?.type === 'num'))
+                    if (
+                        ast?.id === s.kidOp &&
+                        ['mul', 'div'].includes(s.kidOp) &&
+                        ast.args?.length === 2 &&
+                        ast.args.every((arg) => arg?.type === 'num')
+                    )
                         return fail(this.curriculum.constraint(s.kidOp));
                     return fail('숫자 두 개로 목표를 만들어봐요.');
                 }

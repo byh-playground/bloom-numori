@@ -132,9 +132,13 @@ globalThis.NumoriKidsEditor = (() => {
         function showIntro(target) {
             introTitle.textContent =
                 '스테이지 ' + target.stage + ' · ' + K.stage(target.stage).name;
-            introText.textContent = K.use(target.stage, target.op) +
-                (adult && target.op === 'pow' ? ' ' + K.constraint(target.question) :
-                    !adult && target.op === 'mul' ? ' ' + K.constraint(target.op) : '');
+            introText.textContent =
+                K.use(target.stage, target.op) +
+                (adult && target.op === 'pow'
+                    ? ' ' + K.constraint(target.question)
+                    : !adult && target.op === 'mul'
+                      ? ' ' + K.constraint(target.op)
+                      : '');
             introExample.textContent = adult ? K.example(target.question) : '';
             introExample.hidden = !introExample.textContent;
             introUntil = performance.now() + 8500;
@@ -181,7 +185,8 @@ globalThis.NumoriKidsEditor = (() => {
                     matched: !!answer?.matched,
                     mathMatched: !!answer?.mathMatched,
                     result: answer?.result ?? null,
-                    constraint: answer?.mathMatched && !answer.matched ? K.constraint(target.question) : '',
+                    constraint:
+                        answer?.mathMatched && !answer.matched ? K.constraint(target.question) : '',
                 };
             }
             const result = M.evaluate(formula);
@@ -229,16 +234,17 @@ globalThis.NumoriKidsEditor = (() => {
                 if (!result) {
                     message =
                         target.op === 'log'
-                            ? target.question?.form !== 'two-digit' && !['2', '3'].includes(digits[0])
+                            ? target.question?.form !== 'two-digit' &&
+                              !['2', '3'].includes(digits[0])
                                 ? '로그의 밑은 2 또는 3으로 골라요'
                                 : '밑의 거듭제곱이 되는 진수를 골라요'
                             : target.op === 'tan'
                               ? '각도 칸은 2 또는 4를 골라요'
                               : ['sin', 'cos'].includes(target.op)
                                 ? '각도 칸은 2, 3, 4 중에서 골라요'
-                              : target.op === 'pow'
-                                ? '계산 범위를 넘었어요. 더 작은 지수를 골라요'
-                                : '계산할 수 없는 조합이에요';
+                                : target.op === 'pow'
+                                  ? '계산 범위를 넘었어요. 더 작은 지수를 골라요'
+                                  : '계산할 수 없는 조합이에요';
                 } else if (adult && result.kind === 'matrix') {
                     const expected = target.question.target.rows;
                     const count = result.rows.reduce(
@@ -591,7 +597,13 @@ globalThis.NumoriKidsEditor = (() => {
                 cue.remove();
                 intro.remove();
                 element.replaceChildren();
-                element.classList.remove('kids-editor', 'adult-editor', 'ki-correct', 'ki-wrong', 'ki-constraint');
+                element.classList.remove(
+                    'kids-editor',
+                    'adult-editor',
+                    'ki-correct',
+                    'ki-wrong',
+                    'ki-constraint',
+                );
                 delete element.dataset.answerState;
                 delete element.dataset.resultKind;
                 delete element.dataset.form;

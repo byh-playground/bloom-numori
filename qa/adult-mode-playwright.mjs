@@ -156,7 +156,9 @@ try {
             assert.equal(await editor.locator('.ki-radical .ki-digit-pair [data-slot]').count(), 2);
         }
         if (state.op === 'log') {
-            assert.ok([2, 3].includes(state.form === 'two-digit' ? state.fixed[0] : Number(state.a)));
+            assert.ok(
+                [2, 3].includes(state.form === 'two-digit' ? state.fixed[0] : Number(state.a)),
+            );
             assert.ok(Number(state.target) >= 2);
             if (state.form === 'two-digit') {
                 assert.equal(await editor.locator('.ki-digit-pair [data-slot]').count(), 2);
@@ -290,10 +292,14 @@ try {
                 side.kidOp = q.op;
                 side.targets.summon = q.target.basis;
                 side.summonWitness = q.ast;
-                for (const n of [1, 2, 3, 8]) side.inventory[n] = Math.max(side.inventory[n] || 0, 2);
+                for (const n of [1, 2, 3, 8])
+                    side.inventory[n] = Math.max(side.inventory[n] || 0, 2);
                 game.editor.refresh();
             });
-            assert.equal(await editor.locator('.ki-goal strong').getAttribute('aria-label'), '목표 8');
+            assert.equal(
+                await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+                '목표 8',
+            );
             await keys.locator('[data-number="8"]').click();
             await keys.locator('[data-number="1"]').click();
             assert.equal(await editor.getAttribute('data-answer-state'), 'constraint');
@@ -323,17 +329,24 @@ try {
                     side.kidOp = q.op;
                     side.targets.summon = q.target.basis;
                     side.summonWitness = q.ast;
-                    for (const [n, count] of Object.entries(stock)) side.inventory[n] = Math.max(side.inventory[n] || 0, count);
+                    for (const [n, count] of Object.entries(stock))
+                        side.inventory[n] = Math.max(side.inventory[n] || 0, count);
                     game.editor.refresh();
                     return { form: q.form, base: q.form === 'two-digit' ? q.fixed[0] : q.a };
                 }, scenario.stock);
                 assert.equal(question.form, scenario.form);
                 assert.equal(question.base, scenario.base);
-                assert.equal(await editor.locator('.ki-goal strong').getAttribute('aria-label'), '목표 ' + scenario.target);
+                assert.equal(
+                    await editor.locator('.ki-goal strong').getAttribute('aria-label'),
+                    '목표 ' + scenario.target,
+                );
                 assert.equal(await editor.locator('[data-slot]').count(), 2);
                 if (scenario.form === 'two-digit') {
                     assert.equal(await editor.locator('.ki-digit-pair [data-slot]').count(), 2);
-                    assert.equal(await editor.locator('.ki-sub').textContent(), String(scenario.base));
+                    assert.equal(
+                        await editor.locator('.ki-sub').textContent(),
+                        String(scenario.base),
+                    );
                 }
                 await keys.locator('[data-number="' + scenario.a + '"]').click();
                 await keys.locator('[data-number="' + scenario.b + '"]').click();

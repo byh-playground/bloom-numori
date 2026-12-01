@@ -295,13 +295,20 @@ for (let a = 1; a <= 9; a++) {
     for (let b = a; b <= 9; b++) {
         const pairStock = { [a]: a === b ? 2 : 1 };
         if (a !== b) pairStock[b] = 1;
-        const order = [[a, b], [b, a]];
+        const order = [
+            [a, b],
+            [b, a],
+        ];
         const any = (predicate) => order.some(([x, y]) => predicate(x, y));
         const expected = {
             9: any((x, y) => x > 1 && y > 1 && x ** y <= 729),
             10: any((x, y) => hasSquareFactor(10 * x + y)),
-            11: any((x, y) => (x === 2 && [4, 8].includes(y)) || (x === 3 && y === 9) ||
-                [16, 32, 64, 27, 81].includes(10 * x + y)),
+            11: any(
+                (x, y) =>
+                    (x === 2 && [4, 8].includes(y)) ||
+                    (x === 3 && y === 9) ||
+                    [16, 32, 64, 27, 81].includes(10 * x + y),
+            ),
             12: any((x, y) => x % 2 === 0 && [2, 3, 4].includes(y)),
             13: any((x, y) => x % 2 === 0 && [2, 3, 4].includes(y)),
             14: any((x, y) => [2, 4].includes(y)),
@@ -336,7 +343,13 @@ const normTargets = new Set();
 for (let stage = 9; stage <= 21; stage++) {
     let previous = null;
     for (let i = 0; i < 150; i++) {
-        const q = A.chooseGoal(stock, stage, previous, () => ((i * 53 + stage * 29) % 997) / 997, i + 1);
+        const q = A.chooseGoal(
+            stock,
+            stage,
+            previous,
+            () => ((i * 53 + stage * 29) % 997) / 997,
+            i + 1,
+        );
         assert.ok(q && A.evaluateAnswer(q, q.ast).matched);
         assert.ok(A.meaningful(q, q.a, q.b));
         if (q.op === 'log') {
@@ -358,7 +371,10 @@ for (let stage = 9; stage <= 21; stage++) {
 }
 assert.equal(logForms.size, 2);
 assert.equal(logBases.size, 2);
-assert.ok(normTargets.size > 10, 'radical vector lengths must not be starved by the integer preference');
+assert.ok(
+    normTargets.size > 10,
+    'radical vector lengths must not be starved by the integer preference',
+);
 
 function tempoScenario(active) {
     const match = Match.create({ seed: 193, kidsMode: true, learningStage: 1 });
@@ -522,4 +538,14 @@ assert.equal(normal.economy.learningTempo, null);
 assert.ok(normal.produce(normal.economy.sides[0].summonWitness).ok);
 assert.equal(normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
 normal.close();
-console.log({ generated, matches, rejected, scarcityCases, educationalGoals, alternateAnswers, passive, active, normal: true });
+console.log({
+    generated,
+    matches,
+    rejected,
+    scarcityCases,
+    educationalGoals,
+    alternateAnswers,
+    passive,
+    active,
+    normal: true,
+});
