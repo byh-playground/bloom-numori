@@ -100,6 +100,15 @@ globalThis.NumoriAdult = (() => {
         const ratio = ratios[op][b];
         return ratio ? scalar(a * ratio[0], ratio[1], ratio[2]) : null;
     }
+    // Bit 0 moves the column-vector slot; bit 1 moves the row-vector slot.
+    function outerOperands(q, a, b) {
+        const [c, d] = q.fixed;
+        const position = q.position ?? 0;
+        return [
+            position & 1 ? [c, a] : [a, c],
+            position & 2 ? [b, d] : [d, b],
+        ];
+    }
     function calculate(q, a, b) {
         if (![a, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 9)) return null;
         const [c, d, e, f, g, h] = q.fixed;
@@ -138,11 +147,10 @@ globalThis.NumoriAdult = (() => {
                 return trig('cos', a * b, c);
             case 'matvec':
                 return matrix([[c * a + d * b], [e * a + f * b]]);
-            case 'outer':
-                return matrix([
-                    [a * d, a * b],
-                    [c * d, c * b],
-                ]);
+            case 'outer': {
+                const [left, right] = outerOperands(q, a, b);
+                return matrix(left.map((n) => right.map((m) => n * m)));
+            }
             case 'matmul':
                 return matrix([
                     [a * e + c * g, a * f + c * h],
@@ -338,7 +346,15 @@ globalThis.NumoriAdult = (() => {
                 // educational filter just because one random template is unusable.
                 for (let i = 0; i < templates.length; i++) {
                     const fixed = templates[(start + i) % templates.length];
-                    if (addQuestion({ id, op, fixed })) break;
+                    if (op === 'outer') {
+                        const positions = [0, 1, 2, 3].filter(
+                            (position) => previous?.op !== 'outer' || position !== (previous.position ?? 0),
+                        );
+                        let added = false;
+                        for (const position of positions)
+                            if (addQuestion({ id, op, fixed, position })) added = true;
+                        if (added) break;
+                    } else if (addQuestion({ id, op, fixed })) break;
                 }
             } else addQuestion({ id, op, fixed: [] });
         }
@@ -348,6 +364,7 @@ globalThis.NumoriAdult = (() => {
                 q.op !== previous?.op ||
                 q.target.key !== previous?.target?.key ||
                 q.form !== previous?.form ||
+                q.position !== previous?.position ||
                 q.fixed.join('/') !== previous?.fixed?.join('/'),
         );
         const pool = novel.length ? novel : candidates;
@@ -402,8 +419,10 @@ globalThis.NumoriAdult = (() => {
                     '×',
                     grid([[a], [b]]),
                 ];
-            case 'outer':
-                return [grid([[a], [c]]), '×', grid([[d, b]])];
+            case 'outer': {
+                const [left, right] = outerOperands(q, a, b);
+                return [grid(left.map((n) => [n])), '×', grid([right])];
+            }
             case 'matmul':
                 return [
                     grid([
@@ -480,8 +499,10 @@ globalThis.NumoriAdult = (() => {
                 return c + ' × ' + a + ' + ' + d + ' × ' + b + ' = ' + (c * a + d * b);
             case 'angleDot':
                 return a + ' × ' + b + ' × cos ' + c * 15 + '° = ' + target.text;
-            case 'outer':
-                return a + ' × ' + d + ' = ' + a * d + ' (첫 번째 칸)';
+            case 'outer': {
+                const [left, right] = outerOperands(q, a, b);
+                return left[0] + ' × ' + right[0] + ' = ' + left[0] * right[0] + ' (첫 번째 칸)';
+            }
             case 'matmul':
                 return a + ' × ' + e + ' + ' + c + ' × ' + g + ' = ' + (a * e + c * g);
             default:
