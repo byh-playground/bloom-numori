@@ -1376,6 +1376,14 @@
         box-shadow: 0 3px 0 #16472e66;
     }
 }
+/* Readability beats the crossfade: white active text must immediately get a
+   dark button behind it when an unfinished formula becomes deployable. */
+.numori-editor .ne-produce:not(:disabled) {
+    transition:
+        transform 110ms ease-out,
+        box-shadow 110ms ease-out,
+        filter 110ms ease-out;
+}
 .numori-editor .ne-key:not(:disabled):active,
 .numori-editor .ne-toolbar button:not(:disabled):active {
     transform: translateY(1px) scale(0.97);
@@ -1407,6 +1415,15 @@
     min-height: 40px;
 }
 @media (max-width: 680px) and (orientation: portrait) {
+    .ne-route-hint {
+        display: none;
+    }
+    .ne-produce-label {
+        font-size: 13px;
+    }
+    .numori-editor .ne-produce small {
+        font-size: 11px;
+    }
     .ne-delta,
     .ne-rule {
         white-space: nowrap;
@@ -1421,6 +1438,17 @@
     .numori-editor .ne-hint {
         min-height: 40px;
         padding: 3px 4px 9px;
+    }
+}
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .ne-route-hint {
+        display: none;
+    }
+    .ne-produce-label {
+        font-size: 13px;
+    }
+    .numori-editor .ne-produce small {
+        font-size: 11px;
     }
 }
 @media (prefers-reduced-motion: reduce) {
