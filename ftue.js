@@ -63,8 +63,10 @@ globalThis.NumoriFTUE = (() => {
             const example = sample ? MathCore.format(sample) : '';
             if (stage === 'start') {
                 label.textContent = '첫 출격 · 1/3';
-                message.textContent = '목표 ' + goal + '! 숫자를 눌러 시작해요.';
                 const number = firstNumber(sample);
+                message.textContent = number
+                    ? '목표 ' + goal + '! 먼저 숫자 ' + number + '를 눌러봐요.'
+                    : '목표 ' + goal + '! 숫자를 눌러 시작해요.';
                 if (number) {
                     suggested = screen.querySelector('#editor [data-number="' + number + '"]');
                     suggested?.classList.add('is-ftue-suggested');
