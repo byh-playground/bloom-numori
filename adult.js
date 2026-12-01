@@ -2,8 +2,6 @@
  * The economy owns inventory and deployment; this module only generates and grades questions. */
 globalThis.NumoriAdult = (() => {
     'use strict';
-    const STORAGE_KEY = 'numori.adult.xp.v1';
-    const STAGE_XP = 5;
     const definitions = [
         ['add', '덧셈', '수량을 합치거나 여러 값을 누적할 때 사용해요.'],
         ['sub', '뺄셈', '두 값의 차이와 예측 오차를 계산할 때 사용해요.'],
@@ -44,35 +42,11 @@ globalThis.NumoriAdult = (() => {
     };
     const stages = definitions.map(([id, name]) => ({ name, ops: [id] }));
     stages.push({ name: '종합 복습', ops: definitions.map(([id]) => id) });
-    const xpThresholds = stages.map((_, i) => i * STAGE_XP);
-    const normalizeXp = (xp) => (Number.isSafeInteger(xp) && xp >= 0 ? Math.min(xp, 999999) : 0);
-    const levelForXp = (xp) => Math.min(stages.length, Math.floor(normalizeXp(xp) / STAGE_XP) + 1);
+    const legacyXpThresholds = Object.freeze(stages.map((_, i) => i * 5));
     const stage = (level) => stages[Math.max(0, Math.min(stages.length - 1, level - 1))];
     const routes = (level) =>
         level < 3 ? ['bridge'] : level < 6 ? ['bridge', 'upper'] : ['bridge', 'upper', 'supply'];
     const ops = (level) => stage(level).ops;
-    function progress(xp) {
-        const level = levelForXp(xp);
-        return {
-            level,
-            current: normalizeXp(xp) - xpThresholds[level - 1],
-            next: level === stages.length ? null : STAGE_XP,
-        };
-    }
-    function read(store) {
-        try {
-            return normalizeXp(Number(store.getItem(STORAGE_KEY)));
-        } catch {
-            return 0;
-        }
-    }
-    function save(store, xp) {
-        try {
-            store.setItem(STORAGE_KEY, String(normalizeXp(xp)));
-        } catch {
-            // Storage may be unavailable in private mode.
-        }
-    }
     function gcd(a, b) {
         while (b) [a, b] = [b, a % b];
         return Math.abs(a);
@@ -134,7 +108,7 @@ globalThis.NumoriAdult = (() => {
             case 'mul':
                 return scalar(a * b);
             case 'div':
-                return scalar(a, b);
+                return b === 1 ? null : scalar(a, b);
             case 'pow':
                 return a ** b <= 729 ? scalar(a ** b) : null;
             case 'root':
@@ -356,15 +330,11 @@ globalThis.NumoriAdult = (() => {
     };
     return Object.freeze({
         stages,
-        xpThresholds,
+        legacyXpThresholds,
         symbol: symbols,
-        levelForXp,
         stage,
         routes,
         ops,
-        progress,
-        read,
-        save,
         chooseGoal,
         makeAnswer,
         validAnswer,

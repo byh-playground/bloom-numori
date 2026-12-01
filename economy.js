@@ -42,6 +42,12 @@
     const AI_SIDE = 1;
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
+    const LEARNING_AI = Object.freeze({
+        basePerMinute: 1,
+        stageStep: 0.15,
+        playerFactor: 0.65,
+        windowSeconds: 60,
+    });
 
     function seeded(seed) {
         const rng = new NumoriGameKit.SeededPRNG(seed >>> 0);
@@ -264,6 +270,8 @@
         #aiDraft = null;
         #lastAIInput = '';
         #lastAILaunch = -Infinity;
+        #learningLaunchTimes = [];
+        #learningAiCredit = 0;
 
         constructor({
             seed = 1,
@@ -274,7 +282,7 @@
             computerOpponent = true,
             perks = [],
             kidsMode = false,
-            kidsXp = 0,
+            learningStage = 1,
         }) {
             const allowedWeights = (overrides, defaults) => {
                 const entries = Object.entries(overrides ?? {}).filter(
@@ -302,10 +310,6 @@
             this.adultMode = kidsMode === 'adult';
             this.curriculum = this.adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids;
             this.kidsMode = !!kidsMode && !!this.curriculum;
-            this.kidsXp =
-                this.kidsMode && Number.isSafeInteger(kidsXp) && kidsXp >= 0
-                    ? Math.min(kidsXp, 999999)
-                    : 0;
             this.nextId = 1;
             this.battle = battle;
             this.rng = seeded(seed);
@@ -317,9 +321,7 @@
                     ? NumoriPerks.unique(perks).slice(0, NumoriPerks.maxEquipped)
                     : [];
             this.routeHistory = [[], []];
-            this.ai = this.kidsMode
-                ? { ...this.config.ai.easy, recovery: 30 }
-                : this.config.ai[this.difficulty];
+            this.ai = this.kidsMode ? this.config.ai.easy : this.config.ai[this.difficulty];
             this.time = 0;
             this.bases = battle.bases;
             this.mines = this.bases.map((base, side) => {
@@ -354,8 +356,13 @@
                 stats: stats(),
             }));
             if (this.kidsMode) {
-                this.sides[0].kidXp = this.kidsXp;
-                this.sides[0].kidLevel = this.curriculum.levelForXp(this.kidsXp);
+                if (
+                    !Number.isInteger(learningStage) ||
+                    learningStage < 1 ||
+                    learningStage > this.curriculum.stages.length
+                )
+                    throw new RangeError('유효하지 않은 학습 스테이지');
+                this.sides[0].kidStage = learningStage;
                 this.sides[0].kidOp = null;
             }
             this.sides.forEach((_, side) => {
@@ -369,6 +376,32 @@
         }
         get aiWork() {
             return this.#aiView;
+        }
+        get learningTempo() {
+            if (!this.kidsMode) return null;
+            const stage = this.sides[0].kidStage;
+            const baseline = LEARNING_AI.basePerMinute + (stage - 1) * LEARNING_AI.stageStep;
+            const cutoff = this.time - LEARNING_AI.windowSeconds;
+            const recent = this.#learningLaunchTimes.filter((time) => time > cutoff).length;
+            const playerPerMinute = (recent * 60) / LEARNING_AI.windowSeconds;
+            return {
+                baseline,
+                playerPerMinute,
+                targetPerMinute: baseline + LEARNING_AI.playerFactor * playerPerMinute,
+                credit: this.#learningAiCredit,
+            };
+        }
+        #updateLearningTempo(dt) {
+            const cutoff = this.time - LEARNING_AI.windowSeconds;
+            while (this.#learningLaunchTimes.length && this.#learningLaunchTimes[0] <= cutoff)
+                this.#learningLaunchTimes.shift();
+            if (this.sides[0].stats.firstProduction === null) return;
+            // Retain time accumulated during the visible AI draft, but never bank a backlog
+            // of waves while resources or population capacity are unavailable.
+            this.#learningAiCredit = Math.min(
+                this.#aiDraft ? 2 : 1,
+                this.#learningAiCredit + (this.learningTempo.targetPerMinute * dt) / 60,
+            );
         }
         allocation(side) {
             const result = { mineral: 0, gas: 0, idle: 0 };
@@ -507,7 +540,7 @@
                 const id = (s.adultQuestionId || 0) + 1;
                 const choice = this.curriculum.chooseGoal(
                     availableInventory(s.inventory, reserved),
-                    s.kidLevel,
+                    s.kidStage,
                     s.adultQuestion,
                     this.rng,
                     id,
@@ -523,11 +556,11 @@
             if (this.kidsMode && side === 0) {
                 // Symbols/equal signs are not the challenge in Kids: the two
                 // available digit tiles still have real stock and are consumed.
-                for (const key of [...this.curriculum.ops(s.kidLevel), '='])
+                for (const key of [...this.curriculum.ops(s.kidStage), '='])
                     s.inventory[key] = Math.max(s.inventory[key] || 0, 8);
                 const choice = this.curriculum.chooseGoal(
                     availableInventory(s.inventory, reserved),
-                    s.kidLevel,
+                    s.kidStage,
                     { target: s.targets.summon, op: s.kidOp },
                     this.rng,
                 );
@@ -624,7 +657,7 @@
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
             if (this.kidsMode && side === 0) {
-                if (!this.curriculum.routes(s.kidLevel).includes(route))
+                if (!this.curriculum.routes(s.kidStage).includes(route))
                     return fail('아직 열리지 않은 전선이에요.');
                 if (adult) {
                     if (!answer.matched) return fail('목표와 결과를 정확히 맞혀야 출격해요.');
@@ -743,14 +776,7 @@
             recordAccuracy(s, p.matched, this.time);
             if (p.matched) {
                 stats.hits++;
-                if (this.kidsMode && side === 0) {
-                    const before = s.kidLevel;
-                    s.kidXp += 1;
-                    s.kidLevel = this.curriculum.levelForXp(s.kidXp);
-                    p.kidXp = s.kidXp;
-                    p.kidLevel = s.kidLevel;
-                    p.levelUp = s.kidLevel > before;
-                }
+                if (this.kidsMode && side === 0) this.#learningLaunchTimes.push(this.time);
                 this.refreshTarget(side, reserved);
             }
             stats.maxValue = Math.max(stats.maxValue, p.value);
@@ -902,7 +928,7 @@
         }
         chooseRoute(side) {
             if (this.kidsMode) {
-                const allowed = this.curriculum.routes(this.sides[0].kidLevel);
+                const allowed = this.curriculum.routes(this.sides[0].kidStage);
                 if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
                     return 'bridge';
                 return allowed.reduce(
@@ -1044,6 +1070,7 @@
                 return;
             }
             this.#lastAILaunch = this.time;
+            if (this.kidsMode) this.#learningAiCredit = Math.max(0, this.#learningAiCredit - 1);
             this.#writeAI(
                 draft,
                 draft.tokens.length,
@@ -1070,7 +1097,11 @@
             const usualBatch = this.config.baseBatch * this.config.troopMultiplier;
             const lead = (army - this.battle.count(0)) / Math.max(1, usualBatch * 2);
             const tempo = underSiege ? 0.55 : Math.min(1.35, Math.max(0.7, 1 + 0.2 * lead));
-            if (this.time - this.#lastAILaunch < this.ai.recovery * tempo) {
+            if (
+                this.kidsMode
+                    ? this.#learningAiCredit < 1
+                    : this.time - this.#lastAILaunch < this.ai.recovery * tempo
+            ) {
                 this.#waitAI('tactics');
                 return;
             }
@@ -1117,6 +1148,7 @@
         tick(dt) {
             if (!(dt > 0) || !Number.isFinite(dt) || this.battle.winner !== -1) return;
             this.time += dt;
+            if (this.kidsMode) this.#updateLearningTempo(dt);
             for (const side of this.sides)
                 for (const worker of side.workers) this.updateWorker(worker, dt);
             if (this.computerOpponent) this.#playAITurn();

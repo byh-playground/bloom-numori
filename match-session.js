@@ -139,12 +139,34 @@ globalThis.NumoriMatch = (() => {
         onFailure = () => {},
         onProduce = () => {},
         kidsMode = false,
-        kidsXp = 0,
+        learningStage = 1,
+        learningProfile = {},
     } = {}) {
         if (!['solo', 'host', 'guest'].includes(role)) throw new Error('알 수 없는 경기 방식');
         if (role !== 'solo' && typeof send !== 'function')
             throw new Error('멀티플레이 전송 함수가 필요합니다.');
         const side = role === 'guest' ? 1 : 0;
+        const progression = globalThis.NumoriLearningProgress;
+        const learningMode = role === 'solo' && kidsMode ? (kidsMode === 'adult' ? 'adult' : 'kids') : null;
+        const initialProfile = learningMode ? progression.normalize(learningMode, learningProfile) : null;
+        if (learningMode && !progression.canPlay(learningMode, initialProfile, learningStage))
+            throw new RangeError('아직 해금되지 않은 스테이지');
+        let learningSnapshot = null;
+        let learningRevision = '';
+        function learningState() {
+            if (!learningMode || !battle) return null;
+            const revision = [
+                battle.stats.deaths[1],
+                battle.stats.towerLosses[1],
+                Number(battle.bases[1].hp <= 0),
+                battle.winner,
+            ].join('/');
+            if (learningRevision !== revision) {
+                learningRevision = revision;
+                learningSnapshot = progression.snapshot(learningMode, initialProfile, learningStage, battle);
+            }
+            return learningSnapshot;
+        }
         let battle,
             economy,
             matchId,
@@ -175,7 +197,7 @@ globalThis.NumoriMatch = (() => {
                 computerOpponent: role === 'solo',
                 perks: role === 'solo' ? perks : [],
                 kidsMode: role === 'solo' && kidsMode,
-                kidsXp: role === 'solo' ? kidsXp : 0,
+                learningStage,
                 reservations: role === 'solo' ? reservations : (actor) => paidReservations[actor],
             });
         }
@@ -495,6 +517,9 @@ globalThis.NumoriMatch = (() => {
             releaseAll: (route = 'bridge') => submit({ kind: 'releaseAll', route }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
             surrender: () => submit({ kind: 'surrender' }),
+            get learning() {
+                return learningState();
+            },
             get battle() {
                 return battle;
             },
