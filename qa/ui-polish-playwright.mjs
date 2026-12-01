@@ -59,7 +59,7 @@ async function review(view) {
     const startScore = await page.locator('.ne-score').boundingBox();
     assert.equal(await state(page), 'empty');
     assert.equal((await status(page)).trim(), '');
-    assert.match(await page.locator('.ne-rule').textContent(), /정답.*24.*±1.*16.*±2.*8/);
+    assert.match(await page.locator('.ne-rule').textContent(), /정답.*3배.*±1.*2배.*±2.*기본/);
     assert.equal(await page.locator('.ne-delta').getAttribute('aria-live'), 'polite');
     assert.equal(await number(page, 8).getAttribute('aria-keyshortcuts'), '8');
     assert.match(
