@@ -887,7 +887,7 @@
                 break;
             case 'start':
             case 'restart':
-                start();
+                start(false, kidsMode);
                 break;
             case 'hint':
                 if ($('#targetHint').hidden) showHint();
