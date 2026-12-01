@@ -105,8 +105,9 @@ async function run(level, screen, number) {
         await page.mouse.move(x + (lane === 'upper' ? -50 : 50), y, { steps: 3 });
         await page.mouse.up();
     }
-    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].kidXp >
-        Number(localStorage.getItem('numori.kids.xp.v1')) - 1, { timeout: 3000 });
+    await page.waitForFunction((initial) =>
+        globalThis.Numori.economy.sides[0].kidXp === initial + 1,
+        level.xp, { timeout: 8000 });
     const result = await page.evaluate(() => {
         const s = globalThis.Numori.economy.sides[0];
         return {
