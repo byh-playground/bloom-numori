@@ -173,7 +173,10 @@ globalThis.NumoriKidsEditor = (() => {
             const result = M.evaluate(formula);
             return { matched: M.matches(result, target.goal), result: result.ok ? result : null };
         }
-        const formatValue = (n) => Number.isInteger(n) ? String(n) : '약 ' + Number(n.toPrecision(4));
+        function formatValue(n) {
+            const rounded = Number(n.toPrecision(4));
+            return rounded === n ? String(n) : '약 ' + rounded;
+        }
         function renderFeedback(target, check, evaluation, ready, correct) {
             const result = check.result;
             const wrong = ready && !check.matched;
@@ -191,10 +194,14 @@ globalThis.NumoriKidsEditor = (() => {
                 status = '× 오답';
                 if (!result) {
                     message = target.op === 'log'
-                        ? '밑의 거듭제곱이 되는 진수를 골라요'
+                        ? digits[0] === '1'
+                            ? '로그의 밑은 1보다 커야 해요'
+                            : '밑의 거듭제곱이 되는 진수를 골라요'
                         : ['sin', 'cos', 'tan'].includes(target.op)
                           ? '각도 칸은 2, 3, 4 중에서 골라요'
-                          : '계산할 수 없는 조합이에요';
+                          : target.op === 'pow'
+                            ? '계산 범위를 넘었어요. 더 작은 지수를 골라요'
+                            : '계산할 수 없는 조합이에요';
                 } else if (adult && result.kind === 'matrix') {
                     const expected = target.question.target.rows;
                     const count = result.rows.reduce((total, row, r) =>
@@ -301,7 +308,9 @@ globalThis.NumoriKidsEditor = (() => {
                 'aria-label',
                 correct
                     ? options.routeName(options.route()) + ' · ' + evaluation.actual + '명 출격'
-                    : '정답을 맞히면 출격할 수 있어요',
+                    : rawCorrect
+                      ? evaluation?.reason || '출격 준비 중'
+                      : '정답을 맞히면 출격할 수 있어요',
             );
             if (correct && !lastQualified) options.onExact?.();
             lastQualified = correct;
