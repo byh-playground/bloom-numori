@@ -193,8 +193,10 @@ globalThis.NumoriAdult = (() => {
             }
             case 'angleDot': {
                 const product = a * b;
-                // A product <=9 admits 1×product. At 60°, 2×n cancels cos60°.
-                return product > 9 && !(c === 4 && product % 2 === 0 && product <= 18);
+                // All three cos ratios have a denominator of 2. A product
+                // of 2*n (n <= 9) exposes n directly in the goal, even if
+                // another factorization of that product looks nontrivial.
+                return product > 9 && !(product % 2 === 0 && product <= 18);
             }
             case 'matvec':
                 return (

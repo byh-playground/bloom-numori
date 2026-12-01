@@ -632,7 +632,7 @@
             // Finish sampling before the tie-break draws from the same match RNG.
             const requireCalculation = this.freeCampaign && side === 0;
             const usable = (option) =>
-                positiveInteger(option.r) && (!requireCalculation || option.r.value >= 10);
+                positiveInteger(option.r) && (!requireCalculation || option.r.value >= 12);
             let candidates = [...basicCandidates(stock, this.rng, 96)].filter(usable);
             if (requireCalculation && !candidates.length) {
                 // Find any real stocked solution before asking the player to wait.

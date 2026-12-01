@@ -35,6 +35,7 @@ function create() {
             { x: 360, y: 900 },
             { x: 2640, y: 900 },
         ],
+        layout: { routes: Battle.routes },
         winner: -1,
         totals: [0, 0],
         count(side) {
