@@ -553,7 +553,8 @@ globalThis.Battle = (() => {
                 if (distance > radius * radius) continue;
                 // A cavalry unit can slip around a front line to catch a nearby ranged unit.
                 // It still fights the nearest enemy when an opponent closes to contact.
-                const flank = u.spec.charge && foe.spec.shot && foe.spec.blast && distance > 34 ** 2;
+                const flank =
+                    u.spec.charge && foe.spec.shot && foe.spec.blast && distance > 34 ** 2;
                 const priority = flank ? 0.48 : 1;
                 if (distance * priority < best) {
                     target = foe;
@@ -929,15 +930,9 @@ globalThis.Battle = (() => {
                             dx: -dx / distance,
                             dy: -dy / distance,
                         });
-                        const guardRatio =
-                            p.kind === 'arrow' ? (guard.spec.arrowGuard ?? guard.spec.guard) : guard.spec.guard;
-                        this.damage(
-                            guard,
-                            source,
-                            s.damage * guardRatio,
-                            s.push * 0.25,
-                            'blocked',
-                        );
+                        const arrowGuard = guard.spec.arrowGuard ?? guard.spec.guard;
+                        const guardRatio = p.kind === 'arrow' ? arrowGuard : guard.spec.guard;
+                        this.damage(guard, source, s.damage * guardRatio, s.push * 0.25, 'blocked');
                     } else this.damage(p.target, source, s.damage, s.push, p.kind);
                 }
             }
