@@ -7,14 +7,20 @@ globalThis.NumoriAudio = (() => {
     let settings = { volume: 0.4, music: true, mute: false };
     try {
         Object.assign(settings, JSON.parse(localStorage.getItem('numori-sound')));
-    } catch {}
+    } catch {
+        // Audio and persistence are optional; keep the match playable.
+    }
     function unlock() {
         try {
             if (!ctx) {
                 ctx = new (window.AudioContext || window.webkitAudioContext)();
                 bus = ctx.createGain();
                 bus.connect(ctx.destination);
-                impactTexture = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.28), ctx.sampleRate);
+                impactTexture = ctx.createBuffer(
+                    1,
+                    Math.ceil(ctx.sampleRate * 0.28),
+                    ctx.sampleRate,
+                );
                 const samples = impactTexture.getChannelData(0);
                 let noiseSeed = 1259;
                 for (let i = 0; i < samples.length; i++) {
@@ -24,13 +30,18 @@ globalThis.NumoriAudio = (() => {
                 update();
             }
             if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-        } catch {}
+        } catch {
+            // Audio and persistence are optional; keep the match playable.
+        }
     }
     function update() {
-        if (bus) bus.gain.setTargetAtTime(settings.mute ? 0 : settings.volume, ctx.currentTime, 0.04);
+        if (bus)
+            bus.gain.setTargetAtTime(settings.mute ? 0 : settings.volume, ctx.currentTime, 0.04);
         try {
             localStorage.setItem('numori-sound', JSON.stringify(settings));
-        } catch {}
+        } catch {
+            // Audio and persistence are optional; keep the match playable.
+        }
     }
     function tone(frequency, duration, type, volume, delay = 0, bend = 1) {
         if (!ctx || settings.mute || ctx.state !== 'running') return;
@@ -79,6 +90,7 @@ globalThis.NumoriAudio = (() => {
     const cues = {
         pick: [530, 0.09],
         merge: [720, 0.16],
+        ready: [880, 0.13],
         return: [900, 0.09],
         spawn: [370, 0.24],
         bonus: [620, 0.3],
@@ -96,7 +108,14 @@ globalThis.NumoriAudio = (() => {
         last[key] = now;
         const [f, d] = cues[key],
             percussive = ['hit', 'attack', 'destroy'].includes(key);
-        tone(f, d, percussive ? 'triangle' : 'sine', percussive ? 0.12 : 0.15, 0, percussive ? 0.45 : 1);
+        tone(
+            f,
+            d,
+            percussive ? 'triangle' : 'sine',
+            percussive ? 0.12 : 0.15,
+            0,
+            percussive ? 0.45 : 1,
+        );
         if (['merge', 'spawn', 'bonus', 'capture', 'win', 'lose'].includes(key))
             tone(f * (key === 'lose' ? 0.84 : 1.5), d, 'triangle', 0.085, 0.09);
         if (key === 'win' || key === 'bonus') tone(f * 2, d * 1.2, 'sine', 0.09, 0.18);

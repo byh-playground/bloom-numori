@@ -543,6 +543,7 @@
                     ? result.then(finish)
                     : finish(result);
             },
+            onExact: () => audio.play('ready'),
             onChange: (ast) => {
                 if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
                 ftue?.onExpression(ast);
@@ -938,7 +939,9 @@
                 '[data-op="' + { '+': 'add', '-': 'sub', '*': 'mul', '/': 'div' }[e.key] + '"]',
             );
         } else if (e.key === 'Enter' || e.key === '=') {
-            if (e.key === 'Enter' && e.target.matches('[data-action="produce"]')) return;
+            // Let Enter activate the currently focused button (hint, undo, menu,
+            // keyboard key) instead of hijacking focus to deploy.
+            if (e.key === 'Enter' && e.target.closest('button,a,[role="button"]')) return;
             node = $('[data-action="produce"]');
         } else if (e.key === 'Backspace' || (e.ctrlKey && e.key.toLowerCase() === 'z'))
             node = document.querySelector('[data-action="undo"]');
