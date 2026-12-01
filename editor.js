@@ -397,7 +397,8 @@
                           ? 'exact'
                           : 'near'
                       : 'off';
-            find('.ne-score').dataset.state = stateKind;
+            const score = find('.ne-score');
+            if (score.dataset.state !== stateKind) score.dataset.state = stateKind;
             write('.ne-goal', hasTarget ? escapeHtml(decimalText(target)) : '—');
             const band = hasTarget
                 ? `출격 범위: ${decimalText(range.min)}~${decimalText(range.max)}`
