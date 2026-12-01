@@ -1,0 +1,405 @@
+/* Kids-only view: stable two-slot equation and large accessible number keys. */
+.title-play {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.title-play .kids-launch {
+    min-width: 0;
+    min-height: 44px;
+    border: 2px solid var(--cover-ink);
+    border-radius: 9px;
+    background: #f9d985;
+    color: #4f391d;
+    font: 850 clamp(13px, 1.2vw, 17px)/1.1 system-ui, sans-serif;
+    cursor: pointer;
+}
+#gameScreen.kids-mode .field-tools [data-act='labor'],
+#gameScreen.kids-mode .field-tools [data-act='units'],
+#gameScreen.kids-mode #fieldToolsDock [data-act='labor'],
+#gameScreen.kids-mode #fieldToolsDock [data-act='units'] {
+    display: none;
+}
+.kids-editor {
+    --ki-ink: #214537;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    min-width: 0;
+    width: 100%;
+    color: var(--ki-ink);
+    font: 750 15px/1.3 system-ui, sans-serif;
+    container-type: inline-size;
+}
+.kids-editor * {
+    box-sizing: border-box;
+}
+.kids-editor button {
+    font: inherit;
+    cursor: pointer;
+}
+.kids-editor button:focus-visible {
+    outline: 3px solid #b77823;
+    outline-offset: 2px;
+}
+.kids-editor button:disabled {
+    cursor: default;
+    opacity: 0.48;
+}
+.ki-head {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 9px;
+    min-height: 49px;
+}
+.ki-level {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: 1px 7px;
+    flex: 1;
+    min-width: 0;
+    padding: 4px 10px;
+    border: 1px solid #94b59c;
+    border-radius: 9px;
+    background: #e8f0dd;
+}
+.ki-lv {
+    font-size: 17px;
+    font-weight: 900;
+    white-space: nowrap;
+}
+.ki-level-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+.ki-xp-track {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 5px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #b6ccb1;
+}
+.ki-xp-fill {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #e8ae37;
+}
+.ki-goal {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 91px;
+    padding: 5px 12px;
+    border: 2px solid #28745b;
+    border-radius: 9px;
+    background: #1e6047;
+    color: #fff;
+}
+.ki-goal span {
+    font-size: 12px;
+}
+.ki-goal strong {
+    font-size: 29px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+.ki-equation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
+    gap: 6px;
+    padding: 8px;
+    border: 2px solid #88ab94;
+    border-radius: 12px;
+    background: #fffdf0;
+    min-height: 78px;
+    font-variant-numeric: tabular-nums;
+}
+.ki-equation [data-slot] {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-width: 0;
+    min-height: 58px;
+    border: 2px dashed #92a994;
+    border-radius: 9px;
+    background: #f4f7e6;
+    color: #305a3c;
+    font-size: 30px;
+    font-weight: 900;
+}
+.ki-equation [data-slot].is-selected {
+    border: 3px solid #d29b39;
+    background: #fff1c5;
+}
+.ki-op,
+.ki-equals,
+.ki-answer {
+    font-size: clamp(20px, 5cqw, 30px);
+    font-weight: 900;
+}
+.ki-op {
+    color: #7b4f79;
+}
+.ki-equals {
+    color: #718173;
+}
+.ki-answer.is-correct {
+    color: #177443;
+}
+.ki-feedback {
+    min-height: 23px;
+    padding: 0 4px;
+    font-size: 15px;
+    font-weight: 850;
+    text-align: center;
+    color: #2c6a4f;
+}
+.ki-guide {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 37px;
+}
+.ki-example {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 850;
+    color: #68512b;
+    font-variant-numeric: tabular-nums;
+}
+.ki-example[hidden] {
+    display: none;
+}
+.ki-guide [data-action='hint'] {
+    flex: none;
+    min-width: 74px;
+    min-height: 37px;
+    padding: 3px 8px;
+    border: 1px solid #ceb06b;
+    border-radius: 8px;
+    background: #fff1cb;
+    color: #644918;
+    font-size: 12px;
+    font-weight: 850;
+}
+.ki-numbers {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+}
+.ki-numbers button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-width: 0;
+    min-height: 56px;
+    padding: 3px 0;
+    border: 2px solid #7ca68a;
+    border-radius: 10px;
+    background: #dbefcf;
+    color: #264e36;
+}
+.ki-numbers button b {
+    font-size: 24px;
+    line-height: 1;
+}
+.ki-numbers button small {
+    margin-top: 1px;
+    font-size: 10px;
+    color: #46624c;
+}
+.ki-numbers button.is-suggested:not(:disabled) {
+    border-color: #b9741b;
+    background: #ffdfa0;
+    box-shadow: 0 0 0 2px #fff1ca;
+}
+.ki-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+}
+.ki-route-note {
+    font-size: 11px;
+    font-weight: 750;
+    color: #436c59;
+    text-align: center;
+}
+.ki-route-note:empty {
+    display: none;
+}
+.ki-produce {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 54px;
+    padding: 6px;
+    border: 2px solid #226548;
+    border-radius: 9px;
+    background: #216c4d;
+    color: white;
+    font-size: 21px !important;
+    font-weight: 900 !important;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.ki-produce:disabled {
+    background: #e0e5d5;
+    color: #516152;
+    border-color: #9aab9c;
+    opacity: 1 !important;
+}
+.ki-route-cue {
+    position: fixed;
+    z-index: 80;
+    display: flex;
+    align-items: stretch;
+    justify-content: stretch;
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid #527f62;
+    border-radius: 8px;
+    background: #fff9e9;
+    color: #2f644a;
+    box-shadow: 0 6px 18px #0c2e2390;
+    pointer-events: none;
+}
+.ki-route-cue[hidden],
+.ki-route-cue span[hidden] {
+    display: none !important;
+}
+.ki-route-cue span {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    place-items: center;
+    font: 800 13px/1.1 system-ui, sans-serif;
+    border-radius: 6px;
+    padding: 7px 2px;
+}
+.ki-route-cue span.chosen {
+    background: #267755;
+    color: white;
+}
+@media (hover:hover) {
+    .ki-numbers button:not(:disabled):hover,
+    .ki-produce:not(:disabled):hover {
+        filter: brightness(1.06);
+    }
+}
+.ki-numbers button:not(:disabled):active {
+    transform: scale(0.96);
+}
+@media (max-width: 720px) and (orientation:portrait) {
+    .title-play .kids-launch {
+        min-height: 48px;
+    }
+    .kids-editor {
+        gap: 3px;
+    }
+    .ki-head {
+        min-height: 38px;
+    }
+    .ki-level {
+        padding: 3px 7px;
+    }
+    .ki-goal {
+        min-width: 77px;
+        padding: 3px 8px;
+    }
+    .ki-goal strong {
+        font-size: 24px;
+    }
+    .ki-equation {
+        min-height: 51px;
+        padding: 3px 6px;
+        gap: 3px;
+    }
+    .ki-equation [data-slot] {
+        min-height: 45px;
+        font-size: 26px;
+    }
+    .ki-feedback {
+        font-size: 12px;
+        min-height: 18px;
+    }
+    .ki-guide {
+        min-height: 30px;
+    }
+    .ki-guide [data-action='hint'] {
+        min-height: 32px;
+    }
+    .ki-numbers {
+        gap: 3px;
+    }
+    .ki-numbers button {
+        min-height: 45px;
+    }
+    .ki-numbers button b {
+        font-size: 21px;
+    }
+    .ki-produce {
+        min-height: 48px;
+        font-size: 18px !important;
+    }
+}
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .kids-editor {
+        gap: 3px;
+    }
+    .ki-head {
+        min-height: 32px;
+    }
+    .ki-level {
+        padding-block: 2px;
+    }
+    .ki-goal strong {
+        font-size: 22px;
+    }
+    .ki-equation {
+        min-height: 43px;
+        padding: 3px;
+    }
+    .ki-equation [data-slot] {
+        min-height: 35px;
+        font-size: 20px;
+    }
+    .ki-guide {
+        min-height: 26px;
+    }
+    .ki-guide [data-action='hint'] {
+        min-height: 30px;
+    }
+    .ki-numbers button {
+        min-height: 35px;
+    }
+    .ki-numbers button b {
+        font-size: 17px;
+    }
+    .ki-feedback {
+        min-height: 17px;
+        font-size: 12px;
+    }
+    .ki-produce {
+        min-height: 39px;
+        font-size: 17px !important;
+    }
+}
+@media (prefers-reduced-motion:reduce) {
+    .ki-numbers button:active {
+        transform: none;
+    }
+}
