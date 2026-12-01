@@ -1,1 +1,1 @@
-globalThis.NumoriVersion = '0.27.0';
+globalThis.NumoriVersion = '0.28.0';
