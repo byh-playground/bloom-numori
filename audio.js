@@ -31,8 +31,8 @@ globalThis.NumoriAudio = (() => {
             }
             if (ctx.state === 'suspended') ctx.resume().catch(() => {});
         } catch {
-        // Audio and persistence are optional; keep the match playable.
-    }
+            // Audio and persistence are optional; keep the match playable.
+        }
     }
     function update() {
         if (bus)
@@ -40,8 +40,8 @@ globalThis.NumoriAudio = (() => {
         try {
             localStorage.setItem('numori-sound', JSON.stringify(settings));
         } catch {
-        // Audio and persistence are optional; keep the match playable.
-    }
+            // Audio and persistence are optional; keep the match playable.
+        }
     }
     function tone(frequency, duration, type, volume, delay = 0, bend = 1) {
         if (!ctx || settings.mute || ctx.state !== 'running') return;
