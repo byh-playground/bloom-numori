@@ -1451,6 +1451,14 @@
         font-size: 11px;
     }
 }
+/* Short landscape: the secondary combo badge overlaps the calculator heading.
+   The primary target/result/count must stay unobstructed. */
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .ne-combo,
+    .ne-unit-reason {
+        display: none;
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     .ne-score[data-state='exact'] .ne-dispatch-count {
         animation: none;
