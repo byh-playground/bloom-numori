@@ -579,7 +579,7 @@
         world = NumoriWorld.mount($('#world'), {
             localSide,
             role: instance.role,
-            kidsLevel: kids ? economy.sides[localSide].kidStage : 0,
+            layout: battle.layout,
         });
         // Prepared orders share one HUD/navigation path, whether released singly or together.
         const finishPrepared = (p, followOpening) => {
@@ -631,8 +631,8 @@
                       economy.preview(localSide, 'summon', ast, reservations, route),
                   produce(ast, reservations, route) {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
-                      if (!curriculum.routes(economy.sides[localSide].kidStage).includes(route))
-                          return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
+                      if (!Object.hasOwn(battle.layout.routes, route))
+                          return { ok: false, reason: '이 스테이지에 존재하지 않는 전선이에요.' };
                       const opening = economy.sides[localSide].stats.firstProduction === null;
                       const finish = (outcome) => {
                           if (outcome?.ok && match === instance) {
@@ -890,14 +890,12 @@
         const rows = [
             ['경기 시간', formatTime(battle.time)],
             ['총 출격 병력', st.produced],
-            ['확보한 거인', battle.station.recruits[localSide] + '마리'],
+            ...(battle.station ? [['확보한 거인', battle.station.recruits[localSide] + '마리']] : []),
             [
                 '파괴한 적 타워',
                 battle.stats.towerLosses[1 - localSide] +
                     ' / ' +
-                    (learning
-                        ? economy.curriculum.routes(learning.stage).length
-                        : Object.keys(Battle.routes).length),
+                    Object.keys(battle.towers[1 - localSide]).length,
             ],
             ['최대 동시 병력', st.maxArmy],
             [
@@ -966,10 +964,7 @@
     function hud() {
         const s = economy.sides[localSide];
         if (kidsMode) {
-            world?.setKidsLevel(s.kidStage);
-            $('#gameScreen').dataset.kidsRouteCount = String(
-                economy.curriculum.routes(s.kidStage).length,
-            );
+            $('#gameScreen').dataset.kidsRouteCount = String(battle.layout.activeRoutes.length);
         }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();

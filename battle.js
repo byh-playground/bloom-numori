@@ -72,6 +72,26 @@ globalThis.Battle = (() => {
             { x: 2640, y: 900 },
         ],
     };
+    // Each match owns a fixed map. The route coordinates are shared with rendering,
+    // but absent lanes have no road, tower, capture point or movement destination.
+    function mapLayout(active = Object.keys(routes)) {
+        if (!Array.isArray(active) || !active.includes('bridge') ||
+            active.some((route) => !Object.hasOwn(routes, route)) ||
+            new Set(active).size !== active.length ||
+            (active.includes('supply') && !active.includes('upper')))
+            throw new RangeError('Invalid battlefield routes');
+        const selected = Object.freeze(Object.fromEntries(
+            Object.entries(routes).filter(([route]) => active.includes(route)),
+        ));
+        const full = active.length === Object.keys(routes).length;
+        const minY = full ? 0 : Math.min(...Object.values(selected).flat().map((point) => point.y)) - 360;
+        const maxY = full ? settings.height : Math.max(...Object.values(selected).flat().map((point) => point.y)) + 380;
+        return Object.freeze({
+            routes: selected,
+            activeRoutes: Object.freeze(active.slice()),
+            bounds: Object.freeze({ minY, maxY, height: maxY - minY }),
+        });
+    }
     const types = {
         archer: {
             name: '궁병',
@@ -224,7 +244,8 @@ globalThis.Battle = (() => {
         };
     }
     class Field {
-        constructor(seed = 1) {
+        constructor(seed = 1, activeRoutes) {
+            this.layout = mapLayout(activeRoutes);
             this.seed = Number(seed) >>> 0;
             this.time = 0;
             this.tickTime = NumoriGameKit.tickTime({ tickRate: settings.tickRate });
@@ -254,30 +275,30 @@ globalThis.Battle = (() => {
                 const [, fork, bend] = routes[route];
                 return fork.y + ((bend.y - fork.y) * (towerX - fork.x)) / (bend.x - fork.x);
             };
-            this.towers = [towerX, settings.width - towerX].map((x, side) => ({
-                upper: structure(
-                    this.tickTime,
-                    'tower',
-                    -7 - side,
-                    x,
-                    routeTowerY('upper'),
-                    side,
-                    'upper',
+            const towerIds = {
+                upper: (side) => -7 - side,
+                bridge: (side) => -3 - 2 * side,
+                supply: (side) => -4 - 2 * side,
+            };
+            this.towers = [towerX, settings.width - towerX].map((x, side) =>
+                Object.fromEntries(
+                    Object.keys(this.layout.routes).map((route) => [
+                        route,
+                        structure(
+                            this.tickTime,
+                            'tower',
+                            towerIds[route](side),
+                            x,
+                            route === 'bridge' ? 900 : routeTowerY(route),
+                            side,
+                            route,
+                        ),
+                    ]),
                 ),
-                bridge: structure(this.tickTime, 'tower', -3 - 2 * side, x, 900, side, 'bridge'),
-                supply: structure(
-                    this.tickTime,
-                    'tower',
-                    -4 - 2 * side,
-                    x,
-                    routeTowerY('supply'),
-                    side,
-                    'supply',
-                ),
-            }));
+            );
             this.defenders = [...this.bases, ...this.towers.flatMap(Object.values)];
-            this.station = {
-                ...routes.supply[3],
+            this.station = this.layout.routes.supply ? {
+                ...this.layout.routes.supply[3],
                 kind: 'giantCamp',
                 owner: -1,
                 claimant: -1,
@@ -288,10 +309,10 @@ globalThis.Battle = (() => {
                 lastRecruit: null,
                 recruits: [0, 0],
                 rotation: 0,
-            };
+            } : null;
             this.giantOrder = [];
-            this.mines = [this.station];
-            this.appearGiant();
+            this.mines = this.station ? [this.station] : [];
+            if (this.station) this.appearGiant();
             this.focus = { x: 1500, y: 900 };
             this.stats = {
                 attacks: 0,
@@ -330,6 +351,7 @@ globalThis.Battle = (() => {
         }
         appearGiant() {
             const camp = this.station;
+            if (!camp) return;
             if (!this.giantOrder.length) {
                 const order = Object.keys(giants);
                 for (let i = order.length - 1; i > 0; i--) {
@@ -420,7 +442,7 @@ globalThis.Battle = (() => {
                 count < 1
             )
                 return 0;
-            if (!Object.hasOwn(routes, route)) return 0;
+            if (!Object.hasOwn(this.layout.routes, route)) return 0;
             count = Math.min(count, settings.armyLimit - this.count(side));
             if (count <= 0) return 0;
             const base = this.bases[side],
@@ -465,8 +487,8 @@ globalThis.Battle = (() => {
                     settings.width - 20 - halfDepth,
                 );
                 if (route !== 'bridge') {
-                    const fork = routes[route][waypoint - facing],
-                        bend = routes[route][waypoint];
+                    const fork = this.layout.routes[route][waypoint - facing],
+                        bend = this.layout.routes[route][waypoint];
                     const progress = (launchX - fork.x) / (bend.x - fork.x);
                     launchY = fork.y + (bend.y - fork.y) * clamp(progress, 0, 1);
                     if (progress > 1) waypoint += facing;
@@ -925,7 +947,7 @@ globalThis.Battle = (() => {
             const scanDue = this.tickTime.fires(timing.scan, settings.scanPeriodMs) > 0;
             timing.scan = this.tickTime.everyOnce(timing.scan, settings.scanPeriodMs);
             if (!timing.windup && scanDue) u.target = this.acquire(u);
-            const road = routes[u.route];
+            const road = this.layout.routes[u.route];
             let waypoint = road[u.waypoint];
             const atStation = u.route === 'supply' && u.waypoint === 3;
             const fullArmyCanAdvance =
@@ -1024,8 +1046,8 @@ globalThis.Battle = (() => {
             if (waitingAtTower && (u.x - gate) * dir > 0) u.x = gate;
             u.y = clamp(
                 u.y + u.vy * impulseTime + clamp(u.sy, -correction, correction),
-                20,
-                settings.height - 20,
+                this.layout.bounds.minY + 20,
+                this.layout.bounds.maxY - 20,
             );
             u.vx *= decay;
             u.vy *= decay;
@@ -1034,6 +1056,7 @@ globalThis.Battle = (() => {
         }
         capture(dt) {
             const camp = this.station;
+            if (!camp) return;
             camp.presence.fill(0);
             if (!camp.giantKind) {
                 if (this.time + 1e-8 < camp.nextSpawn) return;
@@ -1116,5 +1139,5 @@ globalThis.Battle = (() => {
             this.effects.length = keep;
         }
     }
-    return { types, giants, roles, settings, routes, defense, create: (seed) => new Field(seed) };
+    return { types, giants, roles, settings, routes, defense, mapLayout, create: (seed, activeRoutes) => new Field(seed, activeRoutes) };
 })();

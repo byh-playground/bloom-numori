@@ -668,9 +668,9 @@
                 return fail('자원 예약을 확인하세요.');
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
+            if (!Object.hasOwn(this.battle.layout.routes, route))
+                return fail('이 스테이지에 존재하지 않는 전선이에요.');
             if (this.kidsMode && side === 0) {
-                if (!this.curriculum.routes(s.kidStage).includes(route))
-                    return fail('아직 열리지 않은 전선이에요.');
                 if (adult) {
                     if (!answer.matched) return fail('목표와 결과를 정확히 맞혀야 출격해요.');
                     preview.equation = this.curriculum.format(s.adultQuestion, ast);
@@ -758,7 +758,7 @@
         produce(side, type, ast, reserved = {}, route = 'bridge') {
             const p = this.preview(side, type, ast, reserved, route);
             if (!p.ok) return p;
-            if (!Object.hasOwn(Battle.routes, route))
+            if (!Object.hasOwn(this.battle.layout.routes, route))
                 return { ...p, ok: false, reason: '출격 경로를 확인하세요.' };
             const s = this.sides[side],
                 stats = s.stats;
@@ -847,7 +847,7 @@
             const s = this.sides[side];
             if (!Number.isSafeInteger(slot) || slot < 0 || slot >= s.held.length)
                 return { ok: false, reason: '출격 대기 슬롯을 확인하세요.' };
-            if (this.battle.winner !== -1 || !Object.hasOwn(Battle.routes, route))
+            if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
             const order = s.held[slot];
             const others = s.held.reduce((sum, held, i) => sum + (i === slot ? 0 : held.raw), 0);
@@ -902,7 +902,7 @@
             const held = this.sides[side].held;
             if (held.length !== HOLD_SLOTS)
                 return { ok: false, reason: '함께 출격할 병력 2개를 준비하세요.' };
-            if (this.battle.winner !== -1 || !Object.hasOwn(Battle.routes, route))
+            if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
             const reserved = held.reduce((total, order) => total + order.raw, 0);
             if (this.battle.count(side) + reserved > this.config.armyLimit)
@@ -940,7 +940,7 @@
         }
         chooseRoute(side) {
             if (this.kidsMode) {
-                const allowed = this.curriculum.routes(this.sides[0].kidStage);
+                const allowed = this.battle.layout.activeRoutes;
                 if (this.battle.threat[side] || this.sides[side].stats.firstProduction === null)
                     return 'bridge';
                 return allowed.reduce(

@@ -64,7 +64,7 @@ globalThis.NumoriMatch = (() => {
         for (const side of [0, 1]) {
             for (const structure of [
                 battle.bases[side],
-                ...routeKeys.map((route) => battle.towers[side][route]),
+                ...Object.values(battle.towers[side]),
             ]) {
                 add(Math.round(structure.hp * 100));
                 add(structure.attackCharge);
@@ -78,10 +78,12 @@ globalThis.NumoriMatch = (() => {
         }
         const station = battle.station;
         const giantId = (kind) => giantKinds.indexOf(kind) + 1;
-        add(giantId(station.giantKind));
-        add(station.rotation);
-        add(station.nextSpawn === null ? -1 : Math.round(station.nextSpawn / dt));
-        for (const recruits of station.recruits) add(recruits);
+        if (station) {
+            add(giantId(station.giantKind));
+            add(station.rotation);
+            add(station.nextSpawn === null ? -1 : Math.round(station.nextSpawn / dt));
+            for (const recruits of station.recruits) add(recruits);
+        }
         for (const side of economy.sides) {
             for (const key of blocks) add(side.inventory[key] || 0);
             add(side.inventory['='] || 0);
@@ -197,7 +199,7 @@ globalThis.NumoriMatch = (() => {
 
         function initialize(value) {
             seed = value >>> 0;
-            battle = Battle.create(seed);
+            battle = Battle.create(seed, learningMode ? progression.curriculum(learningMode).routes(learningStage) : undefined);
             economy = new Economy({
                 seed,
                 difficulty,
