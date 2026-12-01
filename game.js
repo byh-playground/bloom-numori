@@ -71,7 +71,8 @@
         level = 'normal',
         paused = false,
         ftue = null,
-        kidsMode = false;
+        kidsMode = false,
+        adultMode = false;
     let lastHud = -Infinity,
         lastFrame = 0,
         modalPage = '',
@@ -168,6 +169,18 @@
         );
     }
     function help() {
+        if (kidsMode) {
+            openPanel(
+                '학습 모드 플레이 방법',
+                '<div class="help-simple">' +
+                    '<p><b>① 숫자 두 개</b><span>중앙 수식의 빈칸을 눌러 목표와 같은 결과를 만드세요.</span></p>' +
+                    '<p><b>② 첫 문제</b><span>빛나는 숫자를 순서대로 누르면 완성됩니다. 힌트는 언제든 다시 볼 수 있어요.</span></p>' +
+                    '<p><b>③ 출격</b><span>정확한 정답으로 병력을 보내면 학습 경험치가 올라요. 전선은 단계별로 열립니다.</span></p>' +
+                    '</div>',
+                'help',
+            );
+            return;
+        }
         openPanel(
             '플레이 방법',
             '<div class="help-simple">' +
@@ -291,7 +304,8 @@
     }
     function cleanView() {
         kidsMode = false;
-        $('#gameScreen').classList.remove('kids-mode');
+        adultMode = false;
+        $('#gameScreen').classList.remove('kids-mode', 'adult-mode');
         delete $('#gameScreen').dataset.kidsRouteCount;
         ftue?.destroy();
         ftue = null;
@@ -399,7 +413,9 @@
             seed,
             difficulty: kids ? 'easy' : level,
             kidsMode: role === 'solo' && kids,
-            kidsXp: kids ? globalThis.NumoriKids.read(localStorage) : 0,
+            kidsXp: kids
+                ? (kids === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids).read(localStorage)
+                : 0,
             perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
@@ -429,6 +445,8 @@
         titleShowcase.stop();
         tutorialRunning = !!tutorial || !!kids;
         kidsMode = !!kids;
+        adultMode = kids === 'adult';
+        const curriculum = adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids;
         battle = instance.battle;
         economy = instance.economy;
         localSide = instance.side;
@@ -443,6 +461,7 @@
         $('#titleScreen').hidden = true;
         $('#gameScreen').hidden = false;
         $('#gameScreen').classList.toggle('kids-mode', kidsMode);
+        $('#gameScreen').classList.toggle('adult-mode', adultMode);
         fieldFocus(false);
         world = NumoriWorld.mount($('#world'), {
             localSide,
@@ -476,7 +495,10 @@
         };
         editor = kidsMode
             ? globalThis.NumoriKidsEditor.mount($('#editor'), {
+                  curriculum,
+                  adult: adultMode,
                   target: () => ({
+                      question: economy.sides[localSide].adultQuestion,
                       goal: economy.sides[localSide].targets.summon,
                       op: economy.sides[localSide].kidOp,
                       level: economy.sides[localSide].kidLevel,
@@ -496,9 +518,7 @@
                   produce(ast, reservations, route) {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
                       if (
-                          !globalThis.NumoriKids.routes(economy.sides[localSide].kidLevel).includes(
-                              route,
-                          )
+                          !curriculum.routes(economy.sides[localSide].kidLevel).includes(route)
                       )
                           return { ok: false, reason: '아직 열리지 않은 전선이에요.' };
                       const opening = economy.sides[localSide].stats.firstProduction === null;
@@ -511,10 +531,7 @@
                               else world.followDeployment(outcome.route);
                               showLaunchReceipt(outcome);
                               closeHint();
-                              globalThis.NumoriKids.save(
-                                  localStorage,
-                                  economy.sides[localSide].kidXp,
-                              );
+                              curriculum.save(localStorage, economy.sides[localSide].kidXp);
                           }
                           return outcome;
                       };
@@ -748,13 +765,21 @@
             ['출격 예약', st.heldWaves + '회'],
             ['정예 출격', st.eliteWaves + '회'],
             ['오버클럭', st.overclockWaves + '회'],
-            ['가장 큰 계산 결과', Number(st.maxValue.toPrecision(7))],
+            [
+                adultMode ? '최대 병종 판정 기준' : '가장 큰 계산 결과',
+                Number(st.maxValue.toPrecision(7)),
+            ],
             ['한 번에 출격한 최대 병력', st.maxBatch],
             ['상한 초과 제외', st.waste],
             [
                 '사용한 연산자',
                 Object.entries(st.operators)
-                    .map(([k, n]) => MathCore.ops[k].symbol + ' ×' + n)
+                    .map(
+                        ([k, n]) =>
+                            (MathCore.ops[k]?.symbol ?? globalThis.NumoriAdult.symbol[k] ?? k) +
+                            ' ×' +
+                            n,
+                    )
                     .join(' · ') || '없음',
             ],
         ];
@@ -789,7 +814,7 @@
         if (kidsMode) {
             world?.setKidsLevel(s.kidLevel);
             $('#gameScreen').dataset.kidsRouteCount = String(
-                globalThis.NumoriKids.routes(s.kidLevel).length,
+                economy.curriculum.routes(s.kidLevel).length,
             );
         }
         $('#timer').textContent = formatTime(battle.time);
@@ -906,7 +931,7 @@
                 break;
             case 'start':
             case 'restart':
-                start(false, kidsMode);
+                start(false, adultMode ? 'adult' : kidsMode);
                 break;
             case 'hint':
                 if ($('#targetHint').hidden) showHint();
@@ -949,6 +974,9 @@
                 break;
             case 'kids':
                 start(false, true);
+                break;
+            case 'adult':
+                start(false, 'adult');
                 break;
             case 'leave':
                 returnToTitle();
@@ -1061,7 +1089,10 @@
     if (params.get('debug') === '1')
         window.Numori = {
             get kidsMode() {
-                return kidsMode;
+                return kidsMode && !adultMode;
+            },
+            get adultMode() {
+                return adultMode;
             },
             get ftue() {
                 return ftue?.diagnostics ?? null;
