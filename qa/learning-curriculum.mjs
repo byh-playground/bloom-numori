@@ -148,9 +148,11 @@ for (const [mode, C] of [
             const route = C.routes(stage).at(-1);
             const output = match.produce(ast, {}, route);
             assert.ok(output.ok && output.matched);
-            assert.equal(output.actual, 24);
+            const expected =
+                economy.config.baseBatch[output.unitType] * economy.config.troopMultiplier;
+            assert.equal(output.actual, expected);
             assert.equal(match.learning.profile.xp, xp, 'answers must not grant combat XP');
-            assert.equal(side.stats.byRoute[route], 24);
+            assert.equal(side.stats.byRoute[route], expected);
             for (const [key, n] of Object.entries(cost)) {
                 if (M.numbers.includes(key)) assert.equal(side.inventory[key], before[key] - n);
             }
@@ -165,7 +167,11 @@ for (const [mode, C] of [
             const cpu = economy.sides[1];
             const cpuPreview = economy.preview(1, 'summon', cpu.summonWitness);
             assert.ok(cpuPreview.ok && cpuPreview.matched);
-            assert.equal(cpuPreview.baseRaw, 24, 'AI exact formula uses the same batch size');
+            assert.equal(
+                cpuPreview.baseRaw,
+                economy.config.baseBatch[cpuPreview.unitType] * economy.config.troopMultiplier,
+                'AI exact formula uses the same reward multiplier',
+            );
             assert.ok(
                 economy.learningTempo.intervalScale >= 0.8 &&
                     economy.learningTempo.intervalScale < 1.2,
@@ -538,7 +544,7 @@ f.inventory = { 9: 1, 3: 1, add: 1, '=': 1 };
 free.economy.refreshTarget(0);
 assert.equal(f.targets.summon, 12);
 assert.equal(free.economy.preview(0, 'summon', M.num(9)).ok, false);
-assert.equal(free.economy.preview(0, 'summon', f.summonWitness).actual, 24);
+assert.equal(free.economy.preview(0, 'summon', f.summonWitness).actual, 15);
 f.inventory = savedInventory;
 free.economy.refreshTarget(0);
 assert.ok(initialGoal >= 12 && f.targets.summon >= 12);
