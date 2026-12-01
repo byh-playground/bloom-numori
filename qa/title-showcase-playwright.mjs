@@ -1,0 +1,142 @@
+/* Reusable title-screen onboarding regression. Serve the original source root:
+   python3 -m http.server 8765 --bind 127.0.0.1
+   node qa/title-showcase-playwright.mjs http://127.0.0.1:8765/ */
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const url = process.argv[2] ?? 'http://127.0.0.1:8765/';
+const screenshots = process.env.NUMORI_TITLE_CAPTURES ?? 'qa-out/title-showcase';
+await mkdir(screenshots, { recursive: true });
+const browser = await chromium.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
+});
+const cases = [
+    { name: 'desktop', viewport: { width: 1440, height: 900 } },
+    { name: 'portrait-390', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+    { name: 'portrait-320', viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true },
+    {
+        name: 'landscape-780',
+        viewport: { width: 780, height: 360 },
+        isMobile: true,
+        hasTouch: true,
+    },
+];
+
+async function review(testCase) {
+    const context = await browser.newContext({
+        ...testCase,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+        if (message.type() === 'error') console.log('TITLE_BROWSER_ERROR ' + message.text());
+    });
+    await page.goto(new URL('?debug=1&seed=193', url).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#titleShowcaseCard').waitFor();
+    assert.match(await page.locator('.title-lockup p').textContent(), /본진/);
+    assert.equal(await page.locator('[data-act="chooseAi"]').isVisible(), true);
+    assert.equal(await page.locator('[data-act="tutorial"]').isVisible(), true);
+    assert.match(await page.locator('#titleShowcaseCard').textContent(), /목표 10/);
+    await page.waitForTimeout(1600);
+    console.log(
+        'TITLE_DEBUG ' +
+            JSON.stringify(
+                await page.evaluate(() => ({
+                    demo: globalThis.Numori.titleShowcase,
+                    surface: globalThis.document
+                        .querySelector('#titleShowcaseWorld')
+                        ?.getBoundingClientRect()
+                        .toJSON(),
+                    visible: globalThis.document.querySelector('#titleScreen')?.hidden,
+                    scripts: !!globalThis.NumoriTitleShowcase,
+                })),
+            ),
+    );
+    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, null, {
+        timeout: 5000,
+    });
+    const initial = await page.evaluate(() => globalThis.Numori.titleShowcase);
+    assert.equal(initial.active, true);
+    assert.ok(initial.units >= 30, 'intro must display live simulated soldiers');
+    await page.screenshot({ path: screenshots + '/' + testCase.name + '-title.png' });
+
+    const card = await page.locator('#titleShowcaseCard').boundingBox();
+    const play = await page.locator('.title-play').boundingBox();
+    const brand = await page.locator('.title-lockup').boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(card && play && brand && viewport, 'main menu missing');
+    assert.ok(
+        card.x >= -1 && card.y >= -1 && card.x + card.width <= viewport.width + 1,
+        testCase.name + ': instruction card clipped horizontally',
+    );
+    assert.ok(
+        card.y + card.height <= viewport.height + 1,
+        testCase.name + ': instruction card clipped vertically',
+    );
+    const intersects = (a, b) =>
+        Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+        Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+    assert.equal(intersects(card, play), 0, testCase.name + ': intro blocks start buttons');
+    assert.equal(intersects(card, brand), 0, testCase.name + ': intro blocks title');
+    await page.waitForFunction(() => globalThis.Numori.titleShowcase.chapter === 1, {
+        timeout: 14000,
+    });
+    const deployed = await page.evaluate(() => globalThis.Numori.titleShowcase);
+    assert.equal(deployed.wave, 24, 'match math bonus: 8 × 3 = 24');
+    assert.equal(deployed.produced, 24, 'exact formula must use real economy production');
+    assert.match(await page.locator('.title-demo-expression').textContent(), /5 \+ 5 = 10/);
+    await page.screenshot({ path: screenshots + '/' + testCase.name + '-wave.png' });
+    await page.locator('.title-demo-toggle').click();
+    assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
+    await page.locator('.title-demo-toggle').click();
+
+    // Real match must immediately release the title simulation and its WebGL surface.
+    await page.locator('[data-act="chooseAi"]').click();
+    await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
+    await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
+        timeout: 30000,
+    });
+    assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).active, false);
+    assert.equal(await page.locator('#titleShowcaseWorld canvas').count(), 0);
+    assert.deepEqual(errors, [], testCase.name + ': JavaScript errors');
+    console.log(
+        'TITLE_SHOWCASE_PASS ' +
+            JSON.stringify({
+                view: testCase.name,
+                backend: initial.backend,
+                initialSoldiers: initial.units,
+                wave: deployed.wave,
+                buttonOverlap: 0,
+                stoppedOnMatch: true,
+            }),
+    );
+    await context.close();
+}
+
+try {
+    for (const testCase of cases) await review(testCase);
+    const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        reducedMotion: 'reduce',
+        serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await page.goto(new URL('?debug=1', url).href, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => globalThis.Numori.titleShowcase.backend !== null, {
+        timeout: 20000,
+    });
+    assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
+    await page.locator('.title-demo-toggle').click();
+    assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, true);
+    console.log(
+        'TITLE_SHOWCASE_PASS ' + JSON.stringify({ view: 'reduced-motion', playerControl: true }),
+    );
+    await context.close();
+} finally {
+    await browser.close();
+}
