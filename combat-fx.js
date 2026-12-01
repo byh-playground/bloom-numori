@@ -8,7 +8,19 @@ globalThis.NumoriCombatFx = (() => {
     ];
     const largeImpacts = new Set(['defenseBlast', 'giantBlast']);
     const owned = new Set(['hit', 'death', 'charge', 'brace', 'block', 'blast', ...largeImpacts]);
-    const glyphs = ['cut', 'thrust', 'guard', 'stop', 'rush', 'spark', 'shard', 'leaf', 'puff', 'crack', 'defenseBurst'];
+    const glyphs = [
+        'cut',
+        'thrust',
+        'guard',
+        'stop',
+        'rush',
+        'spark',
+        'shard',
+        'leaf',
+        'puff',
+        'crack',
+        'defenseBurst',
+    ];
     const spriteIndex = Object.fromEntries(glyphs.map((name, i) => [name, i]));
 
     const ringIndex = glyphs.length;
@@ -41,7 +53,12 @@ globalThis.NumoriCombatFx = (() => {
                     }
                 };
                 if (name === 'cut') {
-                    shape('M-26 13 Q7 14 24 -22 Q15 7 -1 17 Q-15 22 -26 13Z', '#fff0bc', '#6c4929', 2);
+                    shape(
+                        'M-26 13 Q7 14 24 -22 Q15 7 -1 17 Q-15 22 -26 13Z',
+                        '#fff0bc',
+                        '#6c4929',
+                        2,
+                    );
                     shape('M-20 15 Q4 14 19 -9 Q8 13 -6 17Z', color.accent);
                 } else if (name === 'thrust') {
                     shape('M-30 1 L12 -2 7 -6 30 0 8 6 12 2Z', '#ffedac', '#634128', 1.7);
@@ -177,7 +194,12 @@ globalThis.NumoriCombatFx = (() => {
             if (gpu) {
                 if (!ringTints.has(color)) {
                     const rgb = parseInt(color.slice(1), 16);
-                    ringTints.set(color, [(rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255, 1]);
+                    ringTints.set(color, [
+                        (rgb >> 16) / 255,
+                        ((rgb >> 8) & 255) / 255,
+                        (rgb & 255) / 255,
+                        1,
+                    ]);
                 }
                 const diameter = (radius * 2 * cell) / (cell - 8);
                 gpu.image(
@@ -209,7 +231,11 @@ globalThis.NumoriCombatFx = (() => {
         // a dozen opaque effects on top of a single contact. The camera selects locally.
         function placed(list, x, y, spacing, family) {
             for (const p of list)
-                if (p.family === family && Math.abs(x - p.x) < spacing && Math.abs(y - p.y) < spacing * 0.72)
+                if (
+                    p.family === family &&
+                    Math.abs(x - p.x) < spacing &&
+                    Math.abs(y - p.y) < spacing * 0.72
+                )
                     return false;
             list.push({ x, y, family });
             return true;
@@ -221,7 +247,16 @@ globalThis.NumoriCombatFx = (() => {
                 if (p.kind !== 'mortar' || !v.visible(p.endX, p.endY)) continue;
                 const radius = p.splashRadius;
                 if (radius > 0)
-                    ring(c, p.endX, p.endY * v.heightScale, radius, v.heightScale, '#a75a3b', 1.6, 0.45);
+                    ring(
+                        c,
+                        p.endX,
+                        p.endY * v.heightScale,
+                        radius,
+                        v.heightScale,
+                        '#a75a3b',
+                        1.6,
+                        0.45,
+                    );
             }
             accepted.length = 0;
             for (let i = b.effects.length - 1; i >= 0 && accepted.length < 12; i--) {
@@ -234,16 +269,44 @@ globalThis.NumoriCombatFx = (() => {
                 const a = f.age / f.life;
                 if (largeImpacts.has(f.kind)) {
                     const radius = f.radius * (v.reducedMotion ? 1 : 0.75 + 0.25 * Math.sqrt(a));
-                    const shade = f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
-                    ring(c, x, y, radius, v.heightScale, shade?.edge ?? '#a75a3b', 4, 0.82 * (1 - a));
-                    ring(c, x, y, radius - 4, v.heightScale, shade?.accent ?? '#ffd582', 3, 0.93 * (1 - a));
+                    const shade =
+                        f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
+                    ring(
+                        c,
+                        x,
+                        y,
+                        radius,
+                        v.heightScale,
+                        shade?.edge ?? '#a75a3b',
+                        4,
+                        0.82 * (1 - a),
+                    );
+                    ring(
+                        c,
+                        x,
+                        y,
+                        radius - 4,
+                        v.heightScale,
+                        shade?.accent ?? '#ffd582',
+                        3,
+                        0.93 * (1 - a),
+                    );
                     stamp(c, 'crack', f.side, x, y, f.radius, 0, 0.52 * (1 - a));
                 } else if (f.kind === 'blast') {
                     const r = v.reducedMotion ? 22 : 13 + Math.sqrt(a) * 18;
                     ring(c, x, y, r, 0.43, '#9f7450', 2.6, 0.64 * (1 - a));
                     stamp(c, 'crack', f.side, x, y, 31, 0, 0.53 * (1 - a));
                 } else {
-                    ring(c, x, y, 10, 0.32, palette[f.side === localSide ? 0 : 1].shadow, 1.5, 0.55 * (1 - a));
+                    ring(
+                        c,
+                        x,
+                        y,
+                        10,
+                        0.32,
+                        palette[f.side === localSide ? 0 : 1].shadow,
+                        1.5,
+                        0.55 * (1 - a),
+                    );
                 }
             }
         }
@@ -260,11 +323,19 @@ globalThis.NumoriCombatFx = (() => {
                 if (flare > 0) {
                     const sweep = f.giantKind === 'bulwark';
                     const size = f.kind === 'giantBlast' ? f.radius * 1.55 : 67;
-                    stamp(c, sweep ? 'cut' : 'defenseBurst', side, x, y - 17, size, sweep ? dir : 0,
-                        flare * (v.reducedMotion ? 0.66 : 0.92));
+                    stamp(
+                        c,
+                        sweep ? 'cut' : 'defenseBurst',
+                        side,
+                        x,
+                        y - 17,
+                        size,
+                        sweep ? dir : 0,
+                        flare * (v.reducedMotion ? 0.66 : 0.92),
+                    );
                 }
                 for (let k = 0; k < 4; k++) {
-                    const theta = (f.seed || 0) * 0.63 + k * Math.PI / 2;
+                    const theta = (f.seed || 0) * 0.63 + (k * Math.PI) / 2;
                     const spread = f.radius * (0.32 + t * 0.78);
                     stamp(
                         c,
@@ -341,7 +412,16 @@ globalThis.NumoriCombatFx = (() => {
                     );
                 }
             } else if (f.kind === 'block') {
-                stamp(c, 'guard', side, x - 6 * Math.cos(dir), y - 15, 31 + 4 * t, dir + Math.PI, fade);
+                stamp(
+                    c,
+                    'guard',
+                    side,
+                    x - 6 * Math.cos(dir),
+                    y - 15,
+                    31 + 4 * t,
+                    dir + Math.PI,
+                    fade,
+                );
                 if (!v.reducedMotion)
                     stamp(
                         c,
@@ -354,13 +434,50 @@ globalThis.NumoriCombatFx = (() => {
                         fade,
                     );
             } else if (f.kind === 'brace') {
-                stamp(c, 'stop', side, x + 12 * Math.cos(dir), y - 15 + Math.sin(dir) * 7, 33, dir, fade);
+                stamp(
+                    c,
+                    'stop',
+                    side,
+                    x + 12 * Math.cos(dir),
+                    y - 15 + Math.sin(dir) * 7,
+                    33,
+                    dir,
+                    fade,
+                );
             } else if (f.kind === 'charge') {
                 const hx = Math.cos(dir),
                     hy = Math.sin(dir);
-                stamp(c, 'rush', side, x - (25 + 8 * t) * hx, y - 11 - 9 * hy, 48 + 6 * t, dir, fade * 0.75);
-                stamp(c, 'cut', side, x + 19 * hx, y - 18 + 5 * hy, 66, dir - 0.36 + t * 0.34, Math.min(1, fade * 1.5));
-                if (a < 0.45) stamp(c, 'spark', side, x + 7 * hx, y - 16, 29, dir, Math.min(1, (0.45 - a) / 0.24));
+                stamp(
+                    c,
+                    'rush',
+                    side,
+                    x - (25 + 8 * t) * hx,
+                    y - 11 - 9 * hy,
+                    48 + 6 * t,
+                    dir,
+                    fade * 0.75,
+                );
+                stamp(
+                    c,
+                    'cut',
+                    side,
+                    x + 19 * hx,
+                    y - 18 + 5 * hy,
+                    66,
+                    dir - 0.36 + t * 0.34,
+                    Math.min(1, fade * 1.5),
+                );
+                if (a < 0.45)
+                    stamp(
+                        c,
+                        'spark',
+                        side,
+                        x + 7 * hx,
+                        y - 16,
+                        29,
+                        dir,
+                        Math.min(1, (0.45 - a) / 0.24),
+                    );
             }
         }
 
@@ -375,12 +492,22 @@ globalThis.NumoriCombatFx = (() => {
             // Keep the rare, readable artillery impact amid rapid direct fire and casualties.
             for (let i = b.effects.length - 1; i >= 0 && marks.length < Math.min(6, cap); i--) {
                 const f = b.effects[i];
-                if (largeImpacts.has(f.kind) && v.visible(f.x, f.y) && placed(accepted, f.x, f.y * k, 22 / z, f.kind))
+                if (
+                    largeImpacts.has(f.kind) &&
+                    v.visible(f.x, f.y) &&
+                    placed(accepted, f.x, f.y * k, 22 / z, f.kind)
+                )
                     marks.push(f);
             }
             for (let i = b.effects.length - 1; i >= 0 && marks.length < cap; i--) {
                 const f = b.effects[i];
-                if (!owned.has(f.kind) || f.kind === 'hit' || largeImpacts.has(f.kind) || !v.visible(f.x, f.y)) continue;
+                if (
+                    !owned.has(f.kind) ||
+                    f.kind === 'hit' ||
+                    largeImpacts.has(f.kind) ||
+                    !v.visible(f.x, f.y)
+                )
+                    continue;
                 if (!placed(accepted, f.x, f.y * k, (crowd ? 51 : 35) / z, f.kind)) continue;
                 marks.push(f);
             }
@@ -403,10 +530,29 @@ globalThis.NumoriCombatFx = (() => {
                     const t = v.reducedMotion ? 0.3 : age / 0.19,
                         fade = 1 - age / 0.19;
                     if (ev.style === 'melee')
-                        stamp(c, 'cut', ev.side, x + 10 * Math.cos(dir), y - 3, 47, dir + t * 0.35, fade);
-                    if (ev.style === 'thrust') stamp(c, 'thrust', ev.side, x - 13 * Math.cos(dir), y, 43, dir, fade);
+                        stamp(
+                            c,
+                            'cut',
+                            ev.side,
+                            x + 10 * Math.cos(dir),
+                            y - 3,
+                            47,
+                            dir + t * 0.35,
+                            fade,
+                        );
+                    if (ev.style === 'thrust')
+                        stamp(c, 'thrust', ev.side, x - 13 * Math.cos(dir), y, 43, dir, fade);
                     if (ev.style === 'arrow') {
-                        stamp(c, 'shard', ev.side, x + 8 * Math.cos(dir) + t * 7, y - 5 - 6 * t, 6, dir + t, fade);
+                        stamp(
+                            c,
+                            'shard',
+                            ev.side,
+                            x + 8 * Math.cos(dir) + t * 7,
+                            y - 5 - 6 * t,
+                            6,
+                            dir + t,
+                            fade,
+                        );
                         stamp(c, 'spark', ev.side, x, y, 14 + 5 * (1 - t), dir, fade);
                     } else stamp(c, 'spark', ev.side, x, y, ev.base ? 21 : 15, dir, fade);
                 }
@@ -437,7 +583,15 @@ globalThis.NumoriCombatFx = (() => {
                 const text = numberText(ev.amount);
                 let advance = 0;
                 for (let i = 0; i < text.length; i++) advance += metrics[text[i]].advance;
-                const row = ev.critical ? 4 : ev.kills ? 3 : ev.style === 'blocked' ? 2 : ev.targetSide === localSide ? 1 : 0;
+                const row = ev.critical
+                    ? 4
+                    : ev.kills
+                      ? 3
+                      : ev.style === 'blocked'
+                        ? 2
+                        : ev.targetSide === localSide
+                          ? 1
+                          : 0;
                 const alpha = Math.min(1, (1 - t) / 0.3);
                 if (gpu) {
                     const scale = size / digitFontSize / z;
@@ -476,7 +630,12 @@ globalThis.NumoriCombatFx = (() => {
                 c.restore();
             }
         }
-        return { draw, drawGround, prewarm: (backend) => backend.register(atlas), owns: (kind) => owned.has(kind) };
+        return {
+            draw,
+            drawGround,
+            prewarm: (backend) => backend.register(atlas),
+            owns: (kind) => owned.has(kind),
+        };
     }
     return { create, numberText };
 })();
