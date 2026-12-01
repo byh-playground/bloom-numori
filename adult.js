@@ -104,10 +104,7 @@ globalThis.NumoriAdult = (() => {
     function outerOperands(q, a, b) {
         const [c, d] = q.fixed;
         const position = q.position ?? 0;
-        return [
-            position & 1 ? [c, a] : [a, c],
-            position & 2 ? [b, d] : [d, b],
-        ];
+        return [position & 1 ? [c, a] : [a, c], position & 2 ? [b, d] : [d, b]];
     }
     // Two distinct cells in row-major order across both 2×2 operands.
     // Keep the original diagonal layout at index zero for older questions.
@@ -361,15 +358,11 @@ globalThis.NumoriAdult = (() => {
                     const fixed = templates[(start + i) % templates.length];
                     if (op === 'outer' || op === 'matmul') {
                         const count = op === 'outer' ? 4 : matmulPositions.length;
-                        const positions = Array.from(
-                            { length: count },
-                            (_, position) => position,
-                        ).filter(
-                            (position) =>
-                                previous?.op !== op || position !== (previous.position ?? 0),
-                        );
+                        const last = previous?.op === op ? (previous.position ?? 0) : -1;
+                        const positions = Array.from({ length: count }, (_, i) => i);
+                        const available = positions.filter((position) => position !== last);
                         let added = false;
-                        for (const position of positions)
+                        for (const position of available)
                             if (addQuestion({ id, op, fixed, position })) added = true;
                         if (added) break;
                     } else if (addQuestion({ id, op, fixed })) break;
