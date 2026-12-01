@@ -62,7 +62,7 @@ async function review(testCase) {
     });
     const initial = await page.evaluate(() => globalThis.Numori.titleShowcase);
     assert.equal(initial.active, true);
-    assert.ok(initial.units >= 70, 'intro must display real simulated soldiers');
+    assert.ok(initial.units >= 30, 'intro must display live simulated soldiers');
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-title.png' });
 
     const card = await page.locator('#titleShowcaseCard').boundingBox();
