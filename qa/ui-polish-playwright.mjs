@@ -115,8 +115,11 @@ async function review(view) {
         'refresh must not repeat the ready tone',
     );
     if (view.name === 'landscape-780') {
-        assert.equal(await page.locator('.ne-combo').isVisible(), false,
-            'compact landscape must not cover the calculator label with a combo badge');
+        assert.equal(
+            await page.locator('.ne-combo').isVisible(),
+            false,
+            'compact landscape must not cover the calculator label with a combo badge',
+        );
         assert.equal(await page.locator('.ne-unit-reason').isVisible(), false);
     }
     await page.screenshot({ path: captures + '/' + view.name + '-ready.png' });
