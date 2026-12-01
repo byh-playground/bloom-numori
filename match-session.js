@@ -136,6 +136,8 @@ globalThis.NumoriMatch = (() => {
         onStart = () => {},
         onFailure = () => {},
         onProduce = () => {},
+        kidsMode = false,
+        kidsXp = 0,
     } = {}) {
         if (!['solo', 'host', 'guest'].includes(role)) throw new Error('알 수 없는 경기 방식');
         if (role !== 'solo' && typeof send !== 'function')
@@ -170,6 +172,8 @@ globalThis.NumoriMatch = (() => {
                 battle,
                 computerOpponent: role === 'solo',
                 perks: role === 'solo' ? perks : [],
+                kidsMode: role === 'solo' && kidsMode,
+                kidsXp: role === 'solo' ? kidsXp : 0,
                 reservations: role === 'solo' ? reservations : (actor) => paidReservations[actor],
             });
         }
