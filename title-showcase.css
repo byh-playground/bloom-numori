@@ -78,7 +78,7 @@
     font-weight: 650;
 }
 #titleScreen .title-demo-toggle {
-    min-height: 29px;
+    min-height: 36px;
     padding: 3px 9px;
     border: 1px solid #a2b6a3;
     border-radius: 7px;
@@ -190,7 +190,10 @@
         font-size: 16px;
     }
     .title-demo-detail {
-        font-size: 11px;
+        font-size: 12px;
+    }
+    #titleScreen .title-demo-toggle {
+        min-height: 40px;
     }
     .title-demo-math {
         min-height: 39px;
@@ -203,10 +206,10 @@
         gap: 4px;
     }
     .title-demo-title {
-        font-size: 15px;
+        font-size: 16px;
     }
     .title-demo-detail {
-        font-size: 10px;
+        font-size: 11px;
     }
 }
 @media (max-height: 500px) and (orientation: landscape) {
@@ -216,14 +219,14 @@
     .title-demo-card {
         top: 16%;
         right: max(var(--cover-pad), env(safe-area-inset-right));
-        width: clamp(250px, 34vw, 340px);
+        width: clamp(280px, 40vw, 340px);
         padding: 7px 10px;
         gap: 3px;
         border-radius: 9px;
     }
     .title-demo-head > span,
     .title-demo-detail {
-        font-size: 10px;
+        font-size: 11px;
     }
     .title-demo-head small {
         font-size: 9px;
@@ -244,7 +247,7 @@
         padding: 2px 4px;
     }
     #titleScreen .title-demo-toggle {
-        min-height: 24px;
+        min-height: 34px;
     }
 }
 @media (prefers-reduced-motion: reduce) {
