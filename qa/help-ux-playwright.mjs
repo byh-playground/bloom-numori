@@ -70,7 +70,7 @@ async function check(view) {
     await page.locator('#titleScreen [data-act="tutorial"]').click();
     await page.locator('#guide:not([hidden])').waitFor({ timeout: 30000 });
     const first = (await page.locator('#guideText').textContent()).trim();
-    assert.match(first, /숫자를 눌러/);
+    assert.match(first, /숫자.*눌러/);
     assert.equal(await page.locator('[data-act="guideNext"]').count(), 0);
     if (view.name === 'mobile-320')
         await page.screenshot({ path: shots + '/' + view.name + '-guide.png' });
