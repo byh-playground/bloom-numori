@@ -515,8 +515,8 @@
                           : finish(result);
                   },
                   onExact: () => audio.play('ready'),
-                  onChange: (ast) => {
-                      if (ast) audio.play('pick');
+                  onChange: () => {
+                      audio.play('pick');
                       lastHud = -Infinity;
                   },
               })
