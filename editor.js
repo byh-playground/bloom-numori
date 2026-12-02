@@ -102,25 +102,25 @@
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
-        <div class="ne-pair">
-          <div class="ne-goal-cell"><span class="ne-goal-label">목표 숫자</span><strong class="ne-goal"></strong><button class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false">힌트</button></div>
-          <div class="ne-result-cell"><span class="ne-result-label">계산 결과</span><strong class="ne-result"></strong><span class="ne-combo" role="status"></span></div>
-          <div class="ne-dispatch-cell"><span class="ne-dispatch-label">출격 수</span><strong class="ne-dispatch-count ne-unit-count">0마리</strong></div>
+        <div class="ne-sheet" role="group" aria-label="수식과 목표">
+          <div class="ne-expression"></div>
+          <div class="ne-rhs"><span class="ne-equals" aria-hidden="true">=</span><span class="ne-actual" hidden><strong class="ne-result"></strong><span class="ne-not-equal" aria-hidden="true">≠</span></span><span class="ne-goal-cell"><small>목표</small><strong class="ne-goal"></strong></span><span class="ne-correct-mark" aria-label="정답" hidden>✓</span></div>
+          <span class="ne-upgrade" hidden></span>
         </div>
-        <div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div>
-        <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
+        <div class="ne-feedback"><div class="ne-status"><div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div><div class="ne-notice" role="status"></div></div>
+          <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
+          <span class="ne-research-title" hidden></span><span class="ne-combo" role="status"></span>
+          <div class="ne-research-cost" hidden></div>
+        </div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" hidden>연구</button></div></div>
-        <div class="ne-sheet">
-          <div class="ne-expression"></div>
-        </div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" hidden>연구</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false">힌트</button></div></div>
       </div>
       <div class="ne-keyboard"><div class="ne-palette">
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers"></div></div>
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators"></div></div>
       </div>
-      <div class="ne-deploy"><div class="ne-preview"></div><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span><div class="ne-notice" role="status"></div></div></div>
+      <div class="ne-deploy"><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span></div></div>
       <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯"><button type="button" data-action="hold" class="ne-hold">병력 준비</button><div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
         const write = (selector, html) => {
@@ -391,7 +391,7 @@
                 research?.mode === 'challenge' &&
                 research.remainingMs > 0 &&
                 name === 'produce' &&
-                state.root?.type === 'op' &&
+                state.root &&
                 M.evaluate(state.root).ok
             ) {
                 options.onResearchAction?.('submit', {
@@ -426,8 +426,43 @@
                 { duration: 180, easing: 'ease-out' },
             );
         }
-        function renderDraft(result, heldCount, valid, blocked = false) {
+        function renderEquation(result, target) {
+            const hasTarget = Number.isSafeInteger(target);
             const complete = !!result?.ok;
+            const matched = hasTarget && M.matches(result, target);
+            find('.ne-sheet').dataset.equation = matched
+                ? 'exact'
+                : complete && hasTarget
+                  ? 'mismatch'
+                  : 'editing';
+            find('.ne-rhs').hidden = false;
+            find('.ne-upgrade').hidden = true;
+            find('.ne-actual').hidden = !complete || matched;
+            find('.ne-not-equal').hidden = !hasTarget;
+            find('.ne-correct-mark').hidden = !matched;
+            write('.ne-goal', hasTarget ? escapeHtml(decimalText(target)) : '—');
+            write('.ne-result', complete ? escapeHtml(resultText(result)) : '—');
+            const actual = complete ? resultText(result) : '—';
+            find('.ne-result').title = actual;
+            find('.ne-result').setAttribute('aria-label', '계산 결과 ' + actual);
+            find('.ne-goal').setAttribute('aria-label', '목표 ' + (hasTarget ? target : '없음'));
+        }
+        function renderCost(plan) {
+            const cost = find('.ne-research-cost');
+            cost.hidden = !plan;
+            if (!plan) return;
+            const entry = (name, available, required) => {
+                const missing = Math.max(0, required - available);
+                const label = missing ? missing + ' 부족' : '충족 ✓';
+                return `<div class="ne-cost-item" data-ready="${!missing}"><span>${name} <b>${available}/${required}</b></span><span>${label}</span><div class="ne-cost-track" aria-hidden="true"><i style="width:${Math.min(100, (100 * available) / required)}%"></i></div></div>`;
+            };
+            write(
+                '.ne-research-cost',
+                entry('숫자', plan.availableDigits, plan.digits) +
+                    entry('연산', plan.availableOperators, plan.operators),
+            );
+        }
+        function renderDraft(result, heldCount, valid, blocked = false) {
             const bankCandidate = completedForBank(state.root);
             find('[data-action="new"]').disabled =
                 blocked ||
@@ -439,12 +474,10 @@
                 blocked || (!state.root && !state.stored.length);
             write(
                 '.ne-expression',
-                state.root ? tile(state.root) : '<span class="ne-placeholder">숫자 선택</span>',
+                state.root
+                    ? tile(state.root)
+                    : '<span class="ne-placeholder" aria-label="숫자 선택">□</span>',
             );
-            write('.ne-result', complete ? escapeHtml(resultText(result)) : '—');
-            const answerLabel = complete ? '계산 결과 ' + resultText(result) : '계산을 기다리는 중';
-            if (find('.ne-result').getAttribute('aria-label') !== answerLabel)
-                find('.ne-result').setAttribute('aria-label', answerLabel);
             const selected = state.selected !== null && subtree(state.root, state.selected);
             const incompleteAt = nextHole(state.root);
             let prompt = '';
@@ -528,11 +561,11 @@
             score.classList.remove('is-qualified');
             find('.ne-hint').hidden = true;
             find('.ne-unit').hidden = true;
-            find('.ne-combo').hidden = true;
-            find('.ne-dispatch-cell').classList.remove('ready');
-            find('.ne-dispatch-cell').dataset.destination = '';
+            find('.ne-combo').hidden = !solving;
+            find('.ne-research-title').hidden = !solving;
+            find('.ne-status').hidden = !solving;
+            renderCost(solving ? null : view.plan);
             find('.ne-hold-actions').hidden = true;
-            write('.ne-preview', '');
             write('.ne-notice', escapeHtml(view.notice || (solving ? notice : '')));
             const launch = find('.ne-produce');
             launch.dataset.destination = '';
@@ -544,26 +577,36 @@
             meter.hidden = !solving;
             if (solving) {
                 const result = state.root && M.evaluate(state.root);
-                const complete = result?.ok && state.root?.type === 'op';
+                const complete = !!result?.ok;
                 const matched = Economy.researchMatches(result, view.question);
                 score.classList.toggle('is-qualified', matched);
-                write('.ne-goal-label', '목표 숫자');
-                write('.ne-goal', escapeHtml(decimalText(view.question.target)));
-                write('.ne-result-label', '계산 결과');
-                write('.ne-dispatch-label', '연구 ' + view.correct + '/' + view.streak);
-                write('.ne-dispatch-count', (view.remainingMs / 1000).toFixed(1) + '초');
-                write('.ne-rule', '등호 무료 · 연구 비용 지불 완료');
+                renderEquation(result, view.question.target);
+                write('.ne-research-title', escapeHtml(view.unitName + ' Lv.' + view.level));
                 write(
-                    '.ne-delta',
-                    escapeHtml(
-                        view.unitName +
-                            ' Lv.' +
-                            view.level +
-                            ' · 연산 ' +
-                            view.question.minOps +
-                            '회 이상',
-                    ),
+                    '.ne-combo',
+                    '<span class="ne-combo-short">' +
+                        view.correct +
+                        '/' +
+                        view.streak +
+                        '</span><span class="ne-combo-bars" aria-hidden="true">' +
+                        Array.from(
+                            { length: view.streak },
+                            (_, n) => '<i class="' + (n < view.correct ? 'is-lit' : '') + '"></i>',
+                        ).join('') +
+                        '</span>',
                 );
+                find('.ne-combo').title = '연구 진행 ' + view.correct + '/' + view.streak;
+                find('.ne-combo').setAttribute('aria-label', find('.ne-combo').title);
+                const gap = complete ? view.question.target - result.value : 0;
+                const difference = matched
+                    ? '✓ 정답'
+                    : complete
+                      ? decimalText(Math.abs(gap)) + (gap > 0 ? ' 부족' : ' 초과')
+                      : state.root && nextHole(state.root) === null
+                        ? result.error
+                        : '수식 완성하기';
+                write('.ne-rule', '');
+                write('.ne-delta', escapeHtml(difference));
                 renderDraft(result, 0, false, blocked);
                 write('.ne-produce-arrow', '=');
                 write('.ne-produce-label', '연구 제출');
@@ -574,10 +617,10 @@
                         : matched
                           ? '✓ 목표 달성'
                           : complete
-                            ? '조건 확인 · 오답 주의'
+                            ? '오답 주의'
                             : '수식 완성하기',
                 );
-                write('.ne-equals-label', '남은 시간');
+                write('.ne-equals-label', (view.remainingMs / 1000).toFixed(1) + '초');
                 meter.querySelector('i').style.width =
                     Math.min(100, (100 * view.remainingMs) / view.questionMs) + '%';
                 element.classList.toggle('research-urgent', view.remainingMs <= 1500);
@@ -592,23 +635,18 @@
                 find('[data-action="new"]').disabled = true;
                 find('[data-action="undo"]').disabled = true;
                 find('[data-action="clear"]').disabled = true;
-                find('.ne-result').removeAttribute('aria-label');
                 element.classList.remove('research-urgent');
-                write('.ne-goal-label', '다음 단계');
-                write('.ne-goal', plan ? 'Lv.' + plan.next : '완료');
-                write('.ne-result-label', '숫자 비용');
-                write('.ne-result', plan ? String(plan.digits) : '—');
-                write('.ne-dispatch-label', '연산 비용');
-                write('.ne-dispatch-count', plan ? String(plan.operators) : '—');
-                write('.ne-rule', '실패·취소 시 비용 소멸 · 등호 무료');
-                write(
-                    '.ne-delta',
-                    escapeHtml(
-                        plan
-                            ? plan.upgrade.detail + ' · 실패·취소 시 비용 소멸'
-                            : '최대 단계 연구 완료',
-                    ),
-                );
+                find('.ne-sheet').dataset.equation = 'select';
+                find('.ne-rhs').hidden = true;
+                find('.ne-upgrade').hidden = false;
+                const detail = plan
+                    ? 'Lv.' + plan.next + ' · ' + plan.upgrade.detail
+                    : '최대 단계 연구 완료';
+                write('.ne-upgrade', escapeHtml(detail));
+                find('.ne-upgrade').title = detail + ' · 실패·취소 시 비용 소멸 · 등호 무료';
+                find('.ne-status').hidden = !!plan;
+                write('.ne-rule', '');
+                write('.ne-delta', plan ? '' : '최대 단계 연구 완료');
                 write(
                     '.ne-expression',
                     '<select class="ne-research-select" aria-label="연구할 병종">' +
@@ -682,8 +720,9 @@
             element.classList.remove('research-urgent');
             find('.ne-hint').hidden = false;
             find('.ne-combo').hidden = false;
-            write('.ne-goal-label', '목표 숫자');
-            write('.ne-result-label', '계산 결과');
+            find('.ne-research-title').hidden = true;
+            find('.ne-status').hidden = false;
+            renderCost(null);
             const normalLaunch = find('.ne-produce');
             normalLaunch.title = dispatchHelp;
             normalLaunch.setAttribute('aria-describedby', 'numori-dispatch-help');
@@ -747,7 +786,7 @@
                       : 'off';
             const score = find('.ne-score');
             if (score.dataset.state !== stateKind) score.dataset.state = stateKind;
-            write('.ne-goal', hasTarget ? escapeHtml(decimalText(target)) : '—');
+            renderEquation(result, hasTarget ? target : null);
             const band = hasTarget
                 ? `출격 범위: ${decimalText(range.min)}~${decimalText(range.max)}`
                 : '';
@@ -758,11 +797,6 @@
                 options.payable?.(valid);
             }
             const destination = routeName(route);
-            write('.ne-dispatch-label', valid ? escapeHtml(destination) : '출격 수');
-            write('.ne-dispatch-count', decimalText(actual) + '마리');
-            const dispatch = find('.ne-dispatch-cell');
-            dispatch.classList.toggle('ready', actual > 0);
-            dispatch.dataset.destination = valid ? route : '';
             const rule = hasTarget
                 ? '<span class="ne-range" title="' +
                   escapeHtml(band) +
@@ -773,7 +807,8 @@
                   '배 · ±2 기본</span>'
                 : '다음 목표를 기다리는 중';
             let difference = '';
-            if (state.root && !complete) difference = '□ 빈칸에 숫자 입력';
+            if (state.root && !complete)
+                difference = nextHole(state.root) === null ? result.error : '□ 빈칸에 숫자 입력';
             else if (complete && hasTarget) {
                 if (valid) {
                     difference = preview.waste
@@ -811,13 +846,6 @@
             renderDraft(result, held.length, valid);
             updateKeys('.ne-numbers', M.numbers, false, inventory, used);
             updateKeys('.ne-basic-operators', Object.keys(M.ops), true, inventory, used);
-            const waste = preview?.waste ?? 0;
-            write(
-                '.ne-preview',
-                valid && waste > 0
-                    ? `병력 상한 초과: <b>${decimalText(actual)}마리만 출격</b> (${decimalText(waste)}마리 제외)`
-                    : '',
-            );
             const launch = find('[data-action="produce"]');
             launch.disabled = !valid || awaitingHost || options.active?.() === false;
             launch.dataset.destination = valid ? route : '';
@@ -855,7 +883,7 @@
                     : charge?.count === 0
                       ? '식 준비 가능'
                       : valid
-                        ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                        ? `<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
                         : !state.root
                           ? '숫자로 시작'
                           : !complete
@@ -901,13 +929,7 @@
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
-            const message =
-                notice ||
-                (complete && !valid
-                    ? preview?.reason || preview?.error
-                    : state.root && nextHole(state.root) === null && !complete
-                      ? result.error
-                      : '');
+            const message = notice;
             write('.ne-notice', escapeHtml(message));
         }
         // One pointer gesture owns one action. A synthesized click after release
