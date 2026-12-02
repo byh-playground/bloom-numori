@@ -924,9 +924,10 @@
             options.onAim?.(visible ? route : null);
         }
         function pickerItems(mode, view = null) {
-            const researchChoices = mode === 'research'
-                ? (view ?? options.researchView?.(reservations()))?.choices ?? []
-                : [];
+            const researchChoices =
+                mode === 'research'
+                    ? ((view ?? options.researchView?.(reservations()))?.choices ?? [])
+                    : [];
             return globalThis.NumoriUnitPicker.types.map((type) => {
                 const name = Battle.types[type].name;
                 if (mode === 'research') {
