@@ -1315,7 +1315,10 @@ globalThis.Battle = (() => {
                     : { ...archetype, hp: combatInteger(hp), damage };
             const cols = Math.ceil(Math.sqrt(count * 0.72));
             const rows = Math.ceil(count / cols);
-            const spacing = Math.min(Math.max(15,(archetype.radius??6.5)*2+4), 390 / Math.max(cols, rows));
+            const spacing = Math.min(
+                specialTypes[type] ? Math.max(15, archetype.radius * 2 + 4) : 15,
+                390 / Math.max(cols, rows),
+            );
             const angle = this.random(this.nextId) * 0.28 - 0.14;
             const cos = Math.cos(angle),
                 sin = Math.sin(angle);
