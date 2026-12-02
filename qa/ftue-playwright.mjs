@@ -93,7 +93,10 @@ async function test(view) {
     assert.match(await banner.innerText(), /적 본진/);
     const produced = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced);
     assert.equal(produced, 24, 'first production must use authoritative equation reward');
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.spear), 24);
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.spear),
+        24,
+    );
     const seen = await page.evaluate(() => localStorage.getItem('numori.first-deployment.v2'));
     assert.equal(seen, 'done', 'successful launch should persist onboarding completion');
     await page.screenshot({ path: captures + '/' + view.name + '-success.png' });
