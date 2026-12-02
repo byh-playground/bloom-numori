@@ -324,6 +324,7 @@
             perks = [],
             kidsMode = false,
             learningStage = 1,
+            researchPractice = false,
         }) {
             const allowedWeights = (overrides, defaults) => {
                 const entries = Object.entries(overrides ?? {}).filter(
@@ -355,6 +356,7 @@
             });
             this.learningMode = !!kidsMode;
             this.strategyEnabled = !this.learningMode;
+            this.researchPractice = !!researchPractice && this.strategyEnabled && computerOpponent;
             this.researchSeed = seed >>> 0;
             this.curriculum = kidsMode === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids;
             const lesson = this.learningMode ? this.curriculum.stage(learningStage) : null;
@@ -1119,6 +1121,34 @@
                 cost,
                 upgrade: Battle.research[type][level],
             };
+        }
+        // Explicit solo tutorial only. Top up the first lesson, not general-match income.
+        prepareResearchPractice(side, reserved = {}) {
+            const s = this.sides[side];
+            if (
+                !this.researchPractice ||
+                side !== 0 ||
+                s.research ||
+                this.battle.winner >= 0 ||
+                Object.values(this.battle.researchLevels[side]).some(Boolean)
+            )
+                return false;
+            const { availableDigits, availableOperators } = this.researchStock(side, reserved);
+            const protectedStock =
+                (s.summonWitness && MathCore.evaluate(s.summonWitness).cost) || {};
+            let supported = false;
+            const topUp = (key, missing) => {
+                if (missing <= 0) return;
+                supported = true;
+                s.inventory[key] =
+                    Math.max(
+                        s.inventory[key] || 0,
+                        (reserved[key] || 0) + (protectedStock[key] || 0),
+                    ) + missing;
+            };
+            topUp('1', this.config.researchCost.digits - availableDigits);
+            topUp('add', this.config.researchCost.operators - availableOperators);
+            return supported;
         }
         researchDuration(level) {
             return level === 3
