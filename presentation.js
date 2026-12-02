@@ -14,6 +14,10 @@ globalThis.NumoriPresentation = (() => {
             born: this.STEP,
             x: this.POSITION_X,
             y: this.POSITION_Y,
+            z: this.POSITION_Z,
+            vx: this.LINEAR,
+            deathAt: this.STEP,
+            landedAt: this.STEP,
             hp: this.LINEAR,
             maxHp: this.STEP,
             facing: this.STEP,
@@ -146,6 +150,7 @@ globalThis.NumoriPresentation = (() => {
             style: this.STEP,
             side: this.STEP,
             targetSide: this.STEP,
+            targetId: this.STEP,
             base: this.STEP,
             spread: this.STEP,
         };
@@ -172,6 +177,10 @@ globalThis.NumoriPresentation = (() => {
         'born',
         'x',
         'y',
+        'z',
+        'vx',
+        'deathAt',
+        'landedAt',
         'hp',
         'maxHp',
         'facing',
@@ -215,6 +224,7 @@ globalThis.NumoriPresentation = (() => {
             time: 0,
             winner: -1,
             units: [],
+            fallen: [],
             projectiles: [],
             effects: [],
             damageFx: new Map(),
@@ -277,11 +287,13 @@ globalThis.NumoriPresentation = (() => {
             const e = source.economy;
             const timeMs = b.tick * stepMs;
             entities.length = 0;
-            for (const unit of b.units) {
-                const target = record(unit, UnitView, 'unit');
-                copy(unit, target, unitFields);
-                target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
-                target.recoil = b.tickTime.remainingMs(unit.timing.recoil) / 1000;
+            for (const list of [b.units, b.fallen]) {
+                for (const unit of list) {
+                    const target = record(unit, UnitView, 'unit');
+                    copy(unit, target, unitFields);
+                    target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
+                    target.recoil = b.tickTime.remainingMs(unit.timing.recoil) / 1000;
+                }
             }
             for (const side of e.sides) {
                 for (const worker of side.workers) {
@@ -367,7 +379,8 @@ globalThis.NumoriPresentation = (() => {
             const current = runtime.frame(nowMs);
             const time = current.timeMs / 1000;
             battle.time = economy.time = time;
-            battle.units.length = battle.projectiles.length = battle.effects.length = 0;
+            battle.units.length = battle.fallen.length = 0;
+            battle.projectiles.length = battle.effects.length = 0;
             battle.damageFx.clear();
             battle.bases.length = battle.mines.length = 0;
             for (const side of economy.sides) side.workers.length = 0;
@@ -375,7 +388,8 @@ globalThis.NumoriPresentation = (() => {
             current.forEach((model, id) => {
                 switch (model.viewKind) {
                     case 'unit':
-                        battle.units.push(model);
+                        if (model.deathAt != null) battle.fallen.push(model);
+                        else battle.units.push(model);
                         break;
                     case 'worker':
                         economy.sides[model.team].workers.push(model);
