@@ -1065,12 +1065,8 @@
             };
         }
         // Preserve the current solvable goal and any draft blocks. Only true surplus is spent.
-        researchCost(side, type, reserved = {}) {
+        researchStock(side, reserved = {}) {
             const s = this.sides[side];
-            if (!this.strategyEnabled || !Object.hasOwn(Battle.research, type)) return null;
-            const level = this.battle.researchLevels[side][type];
-            if (level >= Battle.research[type].length) return null;
-            const next = level + 1;
             const witness = s.summonWitness && MathCore.evaluate(s.summonWitness);
             const protectedStock = witness?.cost ?? {};
             const available = Object.fromEntries(
@@ -1082,10 +1078,20 @@
                     ),
                 ]),
             );
+            return {
+                available,
+                availableDigits: MathCore.numbers.reduce((sum, key) => sum + available[key], 0),
+                availableOperators: BASIC.reduce((sum, key) => sum + available[key], 0),
+            };
+        }
+        researchCost(side, type, reserved = {}) {
+            if (!this.strategyEnabled || !Object.hasOwn(Battle.research, type)) return null;
+            const level = this.battle.researchLevels[side][type];
+            if (level >= Battle.research[type].length) return null;
+            const next = level + 1;
+            const { available, availableDigits, availableOperators } = this.researchStock(side, reserved);
             const digits = this.config.researchCost.digits * next;
             const operators = this.config.researchCost.operators * next;
-            const availableDigits = MathCore.numbers.reduce((sum, key) => sum + available[key], 0);
-            const availableOperators = BASIC.reduce((sum, key) => sum + available[key], 0);
             const cost = {};
             function spend(keys, count) {
                 for (let i = 0; i < count; i++) {
