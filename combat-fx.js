@@ -7,7 +7,16 @@ globalThis.NumoriCombatFx = (() => {
         { edge: '#753d39', accent: '#ffad7c', shadow: '#cf705b' },
     ];
     const largeImpacts = new Set(['defenseBlast', 'giantBlast']);
-    const owned = new Set(['hit', 'death', 'charge', 'brace', 'block', 'blast', 'landing', ...largeImpacts]);
+    const owned = new Set([
+        'hit',
+        'death',
+        'charge',
+        'brace',
+        'block',
+        'blast',
+        'landing',
+        ...largeImpacts,
+    ]);
     const glyphs = [
         'cut',
         'thrust',
@@ -267,11 +276,20 @@ globalThis.NumoriCombatFx = (() => {
                 if (!placed(accepted, x, y, 28 / v.zoom, f.kind)) continue;
                 const a = f.age / f.life;
                 if (f.kind === 'landing') {
-                const spread = 5 + 15 * t;
-                for (const sign of [-1, 1]) {
-                    stamp(c, 'puff', side, x + sign * spread, y - 3, 12 + 6 * t, 0, fade * 0.75);
-                }
-            } else if (largeImpacts.has(f.kind)) {
+                    const spread = 5 + 15 * t;
+                    for (const sign of [-1, 1]) {
+                        stamp(
+                            c,
+                            'puff',
+                            side,
+                            x + sign * spread,
+                            y - 3,
+                            12 + 6 * t,
+                            0,
+                            fade * 0.75,
+                        );
+                    }
+                } else if (largeImpacts.has(f.kind)) {
                     const radius = f.radius * (v.reducedMotion ? 1 : 0.75 + 0.25 * Math.sqrt(a));
                     const shade =
                         f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
@@ -524,12 +542,15 @@ globalThis.NumoriCombatFx = (() => {
                 if (age < 0.17 && contacts < (crowd ? 56 : 72) && z >= 0.29) {
                     contacts++;
                     const dir = Math.atan2(ev.dy * k, ev.dx);
-                    const dx = Math.cos(dir), dy = Math.sin(dir);
+                    const dx = Math.cos(dir),
+                        dy = Math.sin(dir);
                     const x = ev.x - (ev.base ? 30 : 6) * dx;
                     const y = ev.y * k - (ev.base ? 26 : 15) - (ev.height ?? 0) - 5 * dy;
                     const t = age / 0.17;
                     const motion = v.reducedMotion ? 0 : t;
-                    const weight = (ev.base ? 1.5 : 1) * (ev.critical ? 1.38 : 1) *
+                    const weight =
+                        (ev.base ? 1.5 : 1) *
+                        (ev.critical ? 1.38 : 1) *
                         (0.85 + Math.min(0.32, ev.amount / 60));
                     const alpha = Math.max(0, 1 - t);
                     if (ev.style === 'thrust') {
@@ -540,13 +561,30 @@ globalThis.NumoriCombatFx = (() => {
                         const size = ev.style === 'melee' || ev.style === 'charge' ? 19 : 13;
                         stamp(c, 'spark', ev.side, x, y, size * weight, dir, alpha);
                     }
-                    if (age < 0.055) stamp(c, 'spark', ev.side, x, y, 12 * weight, dir, 1 - age / 0.055);
+                    if (age < 0.055)
+                        stamp(c, 'spark', ev.side, x, y, 12 * weight, dir, 1 - age / 0.055);
                     const reach = 7 + 15 * motion;
-                    stamp(c, 'shard', ev.side, x + dx * reach, y + dy * reach - 6 * motion,
-                        6 * weight, dir + motion, alpha * 0.85);
+                    stamp(
+                        c,
+                        'shard',
+                        ev.side,
+                        x + dx * reach,
+                        y + dy * reach - 6 * motion,
+                        6 * weight,
+                        dir + motion,
+                        alpha * 0.85,
+                    );
                     if (ev.critical || ev.kills) {
-                        stamp(c, 'shard', ev.side, x - dy * reach, y + dx * reach - 6,
-                            8 * weight, dir - 0.6, alpha);
+                        stamp(
+                            c,
+                            'shard',
+                            ev.side,
+                            x - dy * reach,
+                            y + dx * reach - 6,
+                            8 * weight,
+                            dir - 0.6,
+                            alpha,
+                        );
                     }
                 }
                 const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
