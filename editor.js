@@ -98,8 +98,7 @@
         };
         const cache = new Map();
         const M = globalThis.MathCore;
-        const dispatchHelp =
-            '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
+        const dispatchHelp = '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
         const selectionHelp = '누르고 병종까지 밀어 놓기 · 탭으로 메뉴 열기 · 비용 없음';
         element.classList.add('numori-editor');
         element.innerHTML = `
@@ -796,7 +795,11 @@
             updateKeys('.ne-basic-operators', Object.keys(M.ops), true, inventory, used);
             const launch = find('[data-action="produce"]');
             launch.dataset.mode = selection ? 'select' : 'route';
-            launch.disabled = (!selection && !valid) || awaitingHost || !!view?.busy || options.active?.() === false;
+            launch.disabled =
+                (!selection && !valid) ||
+                awaitingHost ||
+                !!view?.busy ||
+                options.active?.() === false;
             launch.dataset.destination = valid ? route : '';
             launch.title = selection ? selectionHelp : dispatchHelp;
             write('#numori-dispatch-help', selection ? selectionHelp : dispatchHelp);
@@ -816,7 +819,10 @@
                 meter.querySelector('i').style.width = (full ? 100 : charge.progress * 100) + '%';
                 launch.dataset.charging = charge.count === 0 ? 'true' : 'false';
             }
-            write('.ne-produce-arrow', selection ? '▾' : route === 'supply' ? '→' : route === 'upper' ? '←' : '↑');
+            write(
+                '.ne-produce-arrow',
+                selection ? '▾' : route === 'supply' ? '→' : route === 'upper' ? '←' : '↑',
+            );
             write(
                 '.ne-produce-label',
                 selection
@@ -837,18 +843,21 @@
                       ? escapeHtml(Battle.types[selectedType].name) + ' · 선택'
                       : charge?.count === 0
                         ? '식 준비 가능'
-                      : valid
-                        ? `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
-                        : !state.root
-                          ? '숫자로 시작'
-                          : !complete
-                            ? '식 완성하기'
-                            : !valid && hasTarget
-                              ? '목표 숫자 맞히기'
-                              : `등호: ${decimalText(inventory['='] || 0)}`,
+                        : valid
+                          ? `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                          : !state.root
+                            ? '숫자로 시작'
+                            : !complete
+                              ? '식 완성하기'
+                              : !valid && hasTarget
+                                ? '목표 숫자 맞히기'
+                                : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (selection) {
-                launch.setAttribute('aria-label', '병종 선택 · 현재 ' + Battle.types[selectedType].name);
+                launch.setAttribute(
+                    'aria-label',
+                    '병종 선택 · 현재 ' + Battle.types[selectedType].name,
+                );
             } else if (valid) {
                 launch.setAttribute(
                     'aria-label',
@@ -959,7 +968,8 @@
                             (plan.affordable ? ' · 실패/취소 시 비용 소멸' : ''),
                     };
                 }
-                const p = state.root && options.preview(state.root, otherCosts(), dispatchRoute(), type);
+                const p =
+                    state.root && options.preview(state.root, otherCosts(), dispatchRoute(), type);
                 const level = options.unitLevel?.(type) ?? 0;
                 return {
                     type,
@@ -1009,7 +1019,9 @@
             const pickerMode =
                 command === 'research' && options.researchView
                     ? 'research'
-                    : options.freeUnits && (command === 'choose-unit' || (command === 'produce' && button.dataset.mode === 'select'))
+                    : options.freeUnits &&
+                        (command === 'choose-unit' ||
+                            (command === 'produce' && button.dataset.mode === 'select'))
                       ? 'select'
                       : null;
             if (
@@ -1079,7 +1091,10 @@
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
             if (gesture.pickerMode) {
-                const unit = picker.visible && gesture.moved ? picker.hit(event.clientX, event.clientY) : null;
+                const unit =
+                    picker.visible && gesture.moved
+                        ? picker.hit(event.clientX, event.clientY)
+                        : null;
                 if (unit !== gesture.unit) {
                     if (unit) haptic(6);
                     gesture.unit = unit;
@@ -1102,8 +1117,10 @@
             const dy = event.clientY - current.y;
             const moved = current.moved || Math.hypot(dx, dy) > 13;
             const returned = moved && Math.hypot(dx, dy) <= 13;
-            const picked = current.pickerMode && picker.visible && moved
-                ? picker.hit(event.clientX, event.clientY) : null;
+            const picked =
+                current.pickerMode && picker.visible && moved
+                    ? picker.hit(event.clientX, event.clientY)
+                    : null;
             const routeHit = !current.pickerMode ? cueHit(event.clientX, event.clientY) : null;
             const canCommit =
                 !research &&
@@ -1126,7 +1143,8 @@
                 chooseUnit(picked, current.pickerMode);
             } else if (canCommit && !current.pickerMode && !returned) {
                 const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
-                if (routeHit || !vertical) void action(current.command, routeHit ?? routeFromFlick(dx));
+                if (routeHit || !vertical)
+                    void action(current.command, routeHit ?? routeFromFlick(dx));
             }
             event.preventDefault();
         }
