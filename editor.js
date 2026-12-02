@@ -893,8 +893,9 @@
             if (gesture && !gesture.cancelled && !gestureValid(gesture)) cancelGesture();
             if (picker.visible)
                 picker.update(
-                    pickerItems(picker.mode),
+                    pickerItems(picker.mode, view),
                     picker.mode === 'research' ? null : selectedType,
+                    picker.mode === 'research' ? view?.stock : null,
                 );
         }
         // One pointer gesture owns one action. A synthesized click after release
@@ -922,9 +923,10 @@
             }
             options.onAim?.(visible ? route : null);
         }
-        function pickerItems(mode) {
-            const researchChoices =
-                mode === 'research' ? (options.researchView?.(reservations())?.choices ?? []) : [];
+        function pickerItems(mode, view = null) {
+            const researchChoices = mode === 'research'
+                ? (view ?? options.researchView?.(reservations()))?.choices ?? []
+                : [];
             return globalThis.NumoriUnitPicker.types.map((type) => {
                 const name = Battle.types[type].name;
                 if (mode === 'research') {
@@ -934,33 +936,28 @@
                         return {
                             type,
                             ready: false,
-                            info: 'Lv.3 완료',
-                            detail: name + ' · 최대 단계',
+                            level: choice?.level ?? Battle.research[type].length,
+                            max: true,
+                            detail: '최대 단계',
+                            reason: name + ' · 연구 완료',
                         };
                     const digits = Math.max(0, plan.digits - plan.availableDigits);
                     const ops = Math.max(0, plan.operators - plan.availableOperators);
+                    const shortages = [
+                        digits ? '숫자 ' + digits + '개' : '',
+                        ops ? '연산자 ' + ops + '개' : '',
+                    ].filter(Boolean);
                     return {
                         type,
                         ready: plan.affordable,
-                        info: '수 ' + plan.availableDigits + '/' + plan.digits,
-                        extra: '연 ' + plan.availableOperators + '/' + plan.operators,
-                        detail:
-                            name +
-                            ' Lv.' +
-                            plan.next +
-                            ' · ' +
-                            plan.upgrade.detail +
-                            ' · 숫자 ' +
-                            plan.availableDigits +
-                            '/' +
-                            plan.digits +
-                            (digits ? ' (' + digits + ' 부족)' : ' ✓') +
-                            ' · 연산 ' +
-                            plan.availableOperators +
-                            '/' +
-                            plan.operators +
-                            (ops ? ' (' + ops + ' 부족)' : ' ✓') +
-                            (plan.affordable ? ' · 실패/취소 시 비용 소멸' : ''),
+                        level: plan.level,
+                        next: plan.next,
+                        requirements: {
+                            digits: { count: plan.digits, met: !digits },
+                            operators: { count: plan.operators, met: !ops },
+                        },
+                        detail: plan.upgrade.detail,
+                        reason: shortages.length ? '연구 비용 부족 · ' + shortages.join(' · ') : '',
                     };
                 }
                 const p =
@@ -985,7 +982,7 @@
             if (destroyed || awaitingHost || research || options.active?.() === false) return;
             const item = pickerItems(mode).find((entry) => entry.type === type);
             if (!item?.ready) {
-                hint(item?.detail || '지금 선택할 수 없어요.');
+                hint(item?.reason || item?.detail || '지금 선택할 수 없어요.');
                 return;
             }
             if (mode === 'research') options.onResearchAction?.('start', type);
@@ -1009,7 +1006,14 @@
             return null;
         }
         function openPicker(button, mode) {
-            picker.show(button, mode, pickerItems(mode), mode === 'research' ? null : selectedType);
+            const view = mode === 'research' ? options.researchView?.(reservations()) : null;
+            picker.show(
+                button,
+                mode,
+                pickerItems(mode, view),
+                mode === 'research' ? null : selectedType,
+                view?.stock ?? null,
+            );
         }
         function gestureValid(current) {
             return (
