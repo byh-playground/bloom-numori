@@ -97,7 +97,8 @@ try {
         const stockValue = (kind) =>
             menu.locator('.up-stock [data-resource="' + kind + '"] .up-resource-count').innerText();
         const unit = (type) => menu.locator('[data-unit-choice="' + type + '"]');
-        const requirement = (type, kind) => unit(type).locator('.up-requirement[data-resource="' + kind + '"]');
+        const requirement = (type, kind) =>
+            unit(type).locator('.up-requirement[data-resource="' + kind + '"]');
         const checkCost = async (type, kind, count, met) => {
             const cost = requirement(type, kind);
             assert.equal(await cost.locator('.up-resource-count').innerText(), String(count));
@@ -124,7 +125,12 @@ try {
         await setStock(24, 12, { shield: 0, archer: 1, spear: 2, charger: 3, thrower: 0 });
         assert.equal(await stockValue('digits'), '24');
         assert.equal(await stockValue('operators'), '12');
-        for (const [type, level] of [['shield', '0 → 1'], ['archer', '1 → 2'], ['spear', '2 → 3'], ['charger', 'Lv.3']])
+        for (const [type, level] of [
+            ['shield', '0 → 1'],
+            ['archer', '1 → 2'],
+            ['spear', '2 → 3'],
+            ['charger', 'Lv.3'],
+        ])
             assert.equal(await unit(type).locator('.up-research-level').innerText(), level);
         await checkCost('shield', 'digits', 10, true);
         await checkCost('archer', 'operators', 10, true);
@@ -134,13 +140,14 @@ try {
         assert.equal(await unit('charger').locator('.up-requirement:visible').count(), 0);
         assert.equal(await unit('charger').getAttribute('data-ready'), 'false');
         assert.equal(await menu.locator('.up-info:visible, .up-extra:visible').count(), 0);
-        const geometry = () => menu.evaluate((node) => {
-            const bounds = (el) => {
-                const r = el.getBoundingClientRect();
-                return [r.x, r.y, r.width, r.height];
-            };
-            return [bounds(node), ...[...node.querySelectorAll('.up-choice')].map(bounds)];
-        });
+        const geometry = () =>
+            menu.evaluate((node) => {
+                const bounds = (el) => {
+                    const r = el.getBoundingClientRect();
+                    return [r.x, r.y, r.width, r.height];
+                };
+                return [bounds(node), ...[...node.querySelectorAll('.up-choice')].map(bounds)];
+            });
         const fixed = await geometry();
         const target = '.up-picker [data-unit-choice="spear"]';
         await researchPress.move(await researchPress.center(target));
@@ -151,18 +158,29 @@ try {
             const root = node.getBoundingClientRect();
             const title = node.querySelector('.up-title').getBoundingClientRect();
             const stock = node.querySelector('.up-stock').getBoundingClientRect();
-            const clipped = [...node.querySelectorAll('.up-choice, .up-requirement, .up-stock, .up-detail')]
+            const clipped = [
+                ...node.querySelectorAll('.up-choice, .up-requirement, .up-stock, .up-detail'),
+            ]
                 .filter((el) => !el.hidden && el.getBoundingClientRect().width > 0)
-                .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+                .filter(
+                    (el) =>
+                        el.scrollWidth > el.clientWidth + 1 ||
+                        el.scrollHeight > el.clientHeight + 1,
+                );
             return {
-                contained: root.left >= 0 && root.top >= 0 &&
-                    root.right <= globalThis.innerWidth + 1 && root.bottom <= globalThis.innerHeight + 1,
+                contained:
+                    root.left >= 0 &&
+                    root.top >= 0 &&
+                    root.right <= globalThis.innerWidth + 1 &&
+                    root.bottom <= globalThis.innerHeight + 1,
                 stockRight: stock.left >= title.right && stock.right <= root.right,
                 clipped: clipped.map((el) => el.className),
             };
         });
         assert.deepEqual(layout, { contained: true, stockRight: true, clipped: [] });
-        await page.screenshot({ path: 'qa-out/research-picker/' + width + '-' + height + '-mixed.png' });
+        await page.screenshot({
+            path: 'qa-out/research-picker/' + width + '-' + height + '-mixed.png',
+        });
         await setStock(24, 12, { shield: 3, archer: 3, spear: 3, charger: 3, thrower: 3 });
         assert.equal(await menu.locator('.up-max:visible').count(), 5);
         assert.equal(await stockValue('digits'), '24', 'all max still shows the shared stock');
@@ -175,7 +193,9 @@ try {
             loop.start();
         });
         await page.waitForFunction(
-            () => globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset.ready === 'true',
+            () =>
+                globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset
+                    .ready === 'true',
         );
         await checkCost('shield', 'digits', 10, true);
         await checkCost('shield', 'operators', 5, true);
