@@ -87,6 +87,9 @@
         let lastPortrait = '';
         let lastPayable = null;
         let lastExact = false;
+        let research = null;
+        let researchAnswer = '';
+        let researchPrompt = '';
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const haptic = (ms) => {
             if (!reducedMotion.matches && typeof navigator.vibrate === 'function')
@@ -101,14 +104,14 @@
       <div class="ne-score">
         <div class="ne-pair">
           <div class="ne-goal-cell"><span class="ne-goal-label">목표 숫자</span><strong class="ne-goal"></strong><button class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false">힌트</button></div>
-          <div class="ne-result-cell"><span>계산 결과</span><strong class="ne-result"></strong><span class="ne-combo" role="status"></span></div>
+          <div class="ne-result-cell"><span class="ne-result-label">계산 결과</span><strong class="ne-result"></strong><span class="ne-combo" role="status"></span></div>
           <div class="ne-dispatch-cell"><span class="ne-dispatch-label">출격 수</span><strong class="ne-dispatch-count ne-unit-count">0마리</strong></div>
         </div>
         <div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div>
         <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" hidden>연구</button></div></div>
         <div class="ne-sheet">
           <div class="ne-expression"></div>
         </div>
@@ -209,6 +212,10 @@
             return `${routeName(outcome.route)} · ${unitName(outcome)} ${decimalText(outcome.actual)}마리 출격${bonus}`;
         }
         async function action(name, directRoute = null) {
+            if (name === 'research' || research) {
+                researchAction(name);
+                return;
+            }
             if (
                 name === 'produce' ||
                 name === 'hold' ||
@@ -337,7 +344,235 @@
                 return `<span class="ne-frac"><span>${child(0, '분자')}</span><button type="button" data-path="${path}" class="ne-bar${selected ? ' is-selected' : ''}" aria-label="나눗셈 교체"></button><span>${child(1, '분모')}</span></span>`;
             return `${arg(0)}${sign(op.symbol)}${arg(1)}`;
         }
+        function researchAction(name, value) {
+            if (awaitingHost || options.active?.() === false || research?.busy) return;
+            if (name === 'research') {
+                options.onResearchAction?.('toggle');
+                return;
+            }
+            if (research?.mode === 'select') {
+                if (name === 'produce' && research.plan?.affordable)
+                    options.onResearchAction?.('start');
+                else if (name === 'select') options.onResearchAction?.('select', value);
+                return;
+            }
+            if (research?.mode !== 'challenge' || research.remainingMs <= 0) return;
+            if (name === 'number' && researchAnswer.length < 4) {
+                researchAnswer += value;
+                options.onResearchInput?.();
+                haptic(6);
+            } else if (name === 'undo') researchAnswer = researchAnswer.slice(0, -1);
+            else if (name === 'clear') researchAnswer = '';
+            else if (name === 'produce' && researchAnswer) {
+                options.onResearchAction?.('submit', {
+                    attempt: research.attempt,
+                    index: research.correct,
+                    answer: Number(researchAnswer),
+                });
+                return;
+            }
+            render();
+        }
+        function researchFeedback(message, success) {
+            notice = message;
+            render();
+            researchEffect(success);
+        }
+        function researchEffect(success) {
+            haptic(success ? 16 : 30);
+            if (reducedMotion.matches) return;
+            find('.ne-expression').animate(
+                success
+                    ? [
+                          { transform: 'scale(1)' },
+                          { transform: 'scale(1.035)' },
+                          { transform: 'scale(1)' },
+                      ]
+                    : [
+                          { transform: 'translateX(0)' },
+                          { transform: 'translateX(-4px)' },
+                          { transform: 'translateX(4px)' },
+                          { transform: 'translateX(0)' },
+                      ],
+                { duration: 180, easing: 'ease-out' },
+            );
+        }
+        function renderResearch(view) {
+            const solving = view.mode === 'challenge';
+            const blocked = awaitingHost || view.busy || options.active?.() === false;
+            const expired = solving && view.remainingMs <= 0;
+            const key = solving ? view.attempt + ':' + view.correct : '';
+            const advanced =
+                solving && researchPrompt.startsWith(view.attempt + ':') && key !== researchPrompt;
+            if (key !== researchPrompt) {
+                researchPrompt = key;
+                researchAnswer = '';
+            }
+            const score = find('.ne-score');
+            score.dataset.state = 'research';
+            score.classList.remove('is-qualified');
+            find('.ne-hint').hidden = true;
+            find('.ne-unit').hidden = true;
+            find('.ne-combo').hidden = true;
+            find('.ne-foot').hidden = true;
+            find('.ne-dispatch-cell').classList.remove('ready');
+            find('.ne-dispatch-cell').dataset.destination = '';
+            find('.ne-result').removeAttribute('aria-label');
+            find('[data-action="new"]').disabled = true;
+            find('[data-action="undo"]').disabled = !solving || blocked || expired || !researchAnswer;
+            find('[data-action="clear"]').disabled =
+                !solving || blocked || expired || !researchAnswer;
+            write('.ne-preview', '');
+            write('.ne-notice', escapeHtml(view.notice));
+            const launch = find('.ne-produce');
+            launch.dataset.destination = '';
+            launch.dataset.charging = 'false';
+            launch.title = solving ? '정답 제출 (Enter)' : '선택한 병종 연구 시작';
+            launch.removeAttribute('aria-describedby');
+            launch.removeAttribute('aria-label');
+            const meter = find('.ne-equals-charge');
+            meter.hidden = !solving;
+            if (solving) {
+                write('.ne-goal-label', '연구');
+                write('.ne-goal', escapeHtml(view.unitName));
+                write('.ne-result-label', '남은 시간');
+                write('.ne-result', (view.remainingMs / 1000).toFixed(1) + '초');
+                write('.ne-dispatch-label', '연속 정답');
+                write('.ne-dispatch-count', view.correct + '/' + view.streak);
+                write('.ne-rule', '등호 무료 · 연구 비용 지불 완료');
+                write(
+                    '.ne-delta',
+                    escapeHtml('Lv.' + view.level + ' · ' + (view.correct + 1) + '번째 문제'),
+                );
+                write(
+                    '.ne-expression',
+                    '<span class="ne-research-formula">' +
+                        escapeHtml(view.question) +
+                        ' = <b>' +
+                        escapeHtml(researchAnswer || '□') +
+                        '</b></span>',
+                );
+                write('.ne-produce-arrow', '=');
+                write('.ne-produce-label', '정답 제출');
+                write('.ne-produce-detail', view.busy ? '확인 중' : 'Enter');
+                write('.ne-equals-label', '남은 시간');
+                meter.querySelector('i').style.width =
+                    Math.min(100, (100 * view.remainingMs) / view.questionMs) + '%';
+                element.classList.toggle('research-urgent', view.remainingMs <= 1500);
+                launch.disabled = blocked || expired || !researchAnswer;
+                if (advanced) {
+                    options.onResearchCorrect?.();
+                    researchEffect(true);
+                }
+            } else {
+                const plan = view.plan;
+                researchPrompt = researchAnswer = '';
+                write('.ne-goal-label', '다음 단계');
+                write('.ne-goal', plan ? 'Lv.' + plan.next : '완료');
+                write('.ne-result-label', '숫자 비용');
+                write('.ne-result', plan ? String(plan.digits) : '—');
+                write('.ne-dispatch-label', '연산 비용');
+                write('.ne-dispatch-count', plan ? String(plan.operators) : '—');
+                write('.ne-rule', '실패·취소 시 비용 소멸 · 등호 무료');
+                write(
+                    '.ne-delta',
+                    escapeHtml(plan?.upgrade.detail ?? '최대 단계 연구 완료'),
+                );
+                write(
+                    '.ne-expression',
+                    '<select class="ne-research-select" aria-label="연구할 병종">' +
+                        view.choices
+                            .map(
+                                (choice) =>
+                                    '<option value="' +
+                                    escapeHtml(choice.type) +
+                                    '">' +
+                                    escapeHtml(choice.name + ' Lv.' + choice.level) +
+                                    '</option>',
+                            )
+                            .join('') +
+                        '</select>',
+                );
+                const select = find('.ne-research-select');
+                select.value = view.type;
+                select.disabled = blocked;
+                write('.ne-produce-arrow', '↑');
+                write('.ne-produce-label', plan?.affordable ? '연구 시작' : '연구 불가');
+                write(
+                    '.ne-produce-detail',
+                    view.busy
+                        ? '확인 중'
+                        : !plan
+                          ? '최대 단계'
+                          : !plan.affordable
+                            ? '여유 블록 부족'
+                            : view.questionMs / 1000 + '초 × ' + view.streak + '연속',
+                );
+                launch.disabled = blocked || !plan?.affordable;
+            }
+            // 1–9 keep their original 3×3 positions; 0 occupies the unused + slot.
+            const numberMarkup = (key) =>
+                `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b><small></small></button>`;
+            write('.ne-numbers', M.numbers.map(numberMarkup).join(''));
+            write(
+                '.ne-basic-operators',
+                numberMarkup('0') +
+                    '<button type="button" class="ne-key" data-action="undo" aria-label="마지막 숫자 지우기"><b>⌫</b><small></small></button>' +
+                    '<button type="button" class="ne-key" disabled aria-label="연산자 사용 안 함"><b>×</b><small></small></button>' +
+                    '<button type="button" class="ne-key" disabled aria-label="연산자 사용 안 함"><b>÷</b><small></small></button>',
+            );
+            for (const key of element.querySelectorAll('.ne-key[data-number]')) {
+                key.disabled = !solving || blocked || expired;
+                key.setAttribute('aria-label', '숫자 ' + key.dataset.number);
+            }
+            find('.ne-basic-operators [data-action="undo"]').disabled =
+                !solving || blocked || expired || !researchAnswer;
+        }
+        function researchKey(event) {
+            if (!research) return false;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                researchAction('research');
+            } else if (research.mode === 'challenge') {
+                if (/^[0-9]$/.test(event.key) && !event.ctrlKey) {
+                    event.preventDefault();
+                    researchAction('number', event.key);
+                } else if (event.key === 'Backspace' || (event.ctrlKey && event.key === 'z')) {
+                    event.preventDefault();
+                    researchAction('undo');
+                } else if (event.key === 'Enter' || event.key === '=') {
+                    event.preventDefault();
+                    researchAction('produce');
+                }
+            }
+            return true;
+        }
         function render() {
+            const view = options.researchView?.(reservations());
+            const toggle = find('#researchOpen');
+            toggle.hidden = !view;
+            toggle.disabled = awaitingHost || !!view?.busy || options.active?.() === false;
+            research = view && view.mode !== 'idle' ? view : null;
+            toggle.setAttribute('aria-expanded', String(Boolean(research)));
+            toggle.textContent = research?.mode === 'challenge' ? '연구 취소' : research ? '닫기' : '연구';
+            toggle.classList.toggle('research-ready', !!view?.ready);
+            element.classList.toggle('has-research', Boolean(view));
+            element.classList.toggle('is-research', Boolean(research));
+            element.classList.toggle('is-research-challenge', research?.mode === 'challenge');
+            if (research) {
+                renderResearch(research);
+                return;
+            }
+            researchPrompt = researchAnswer = '';
+            element.classList.remove('research-urgent');
+            find('.ne-hint').hidden = false;
+            find('.ne-combo').hidden = false;
+            write('.ne-goal-label', '목표 숫자');
+            write('.ne-result-label', '계산 결과');
+            const normalLaunch = find('.ne-produce');
+            normalLaunch.title = dispatchHelp;
+            normalLaunch.setAttribute('aria-describedby', 'numori-dispatch-help');
+            normalLaunch.dataset.charging = 'false';
             const inventory = options.inventory() || {};
             const used = reservations();
             const result = state.root && M.evaluate(state.root);
@@ -659,7 +894,7 @@
             options.onAim?.(visible ? route : null);
         }
         function pointerStarted(event) {
-            if (gesture || awaitingHost || options.active?.() === false) return;
+            if (research || gesture || awaitingHost || options.active?.() === false) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             const button = event.target.closest('button[data-action]');
             if (!button || button.disabled || !element.contains(button)) return;
@@ -723,7 +958,7 @@
             const route = routeFromFlick(dx);
             routeCue(route, false);
             suppressedPointerClick = current.button;
-            if (!cancelled && !accidentalVerticalDrag && !destroyed && !awaitingHost)
+            if (!research && !cancelled && !accidentalVerticalDrag && !destroyed && !awaitingHost)
                 void action(current.command, route);
             event.preventDefault();
         }
@@ -750,6 +985,11 @@
             )
                 return;
             const data = b.dataset;
+            if (research || data.action === 'research') {
+                if ('number' in data) researchAction('number', data.number);
+                else if ('action' in data) researchAction(data.action);
+                return;
+            }
             notice = '';
             const oldRoot = state.root,
                 oldStored = state.stored;
@@ -779,10 +1019,17 @@
                 options.onChange?.(state.root);
             }
         }
+        function changed(event) {
+            if (event.target.matches('.ne-research-select'))
+                researchAction('select', event.target.value);
+        }
+        element.addEventListener('change', changed);
         element.addEventListener('click', clicked);
         render();
         return {
             refresh: render,
+            researchKey,
+            researchFeedback,
             reset() {
                 state = fresh();
                 history = [];
@@ -796,13 +1043,20 @@
                 destroyed = true;
                 element.removeAttribute('aria-busy');
                 element.removeEventListener('click', clicked);
+                element.removeEventListener('change', changed);
                 element.removeEventListener('pointerdown', pointerStarted);
                 element.removeEventListener('pointermove', pointerMoved);
                 element.removeEventListener('pointerup', pointerFinished);
                 element.removeEventListener('pointercancel', pointerCancelled);
                 flickCue.remove();
                 element.replaceChildren();
-                element.classList.remove('numori-editor');
+                element.classList.remove(
+                    'numori-editor',
+                    'has-research',
+                    'is-research',
+                    'is-research-challenge',
+                    'research-urgent',
+                );
             },
         };
     }
