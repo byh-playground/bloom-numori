@@ -365,12 +365,21 @@
             openPanel(
                 '병종표',
                 '<p>수식과 관계없이 원하는 병종을 선택하세요. 출격 위로 밀기 또는 현재 병종을 탭하세요.</p><ul class="unit-key">' +
-                    globalThis.NumoriUnitPicker.types.map((id) =>
-                        '<li><b>' + Battle.types[id].name + '</b><span>' +
-                        Battle.roles[id].description + '</span><small>기본 ' +
-                        Economy.config.baseBatch[id] + '마리 · 연구 Lv.' +
-                        (battle?.researchLevels[localSide][id] ?? 0) + '</small></li>'
-                    ).join('') + '</ul>',
+                    globalThis.NumoriUnitPicker.types
+                        .map(
+                            (id) =>
+                                '<li><b>' +
+                                Battle.types[id].name +
+                                '</b><span>' +
+                                Battle.roles[id].description +
+                                '</span><small>기본 ' +
+                                Economy.config.baseBatch[id] +
+                                '마리 · 연구 Lv.' +
+                                (battle?.researchLevels[localSide][id] ?? 0) +
+                                '</small></li>',
+                        )
+                        .join('') +
+                    '</ul>',
                 'units',
             );
             return;
@@ -1059,7 +1068,12 @@
             level: battle.researchLevels[localSide][type],
             plan: economy.researchCost(localSide, type, reserved),
         }));
-        return { ...common, mode: 'idle', choices, ready: choices.some((choice) => choice.plan?.affordable) };
+        return {
+            ...common,
+            mode: 'idle',
+            choices,
+            ready: choices.some((choice) => choice.plan?.affordable),
+        };
     }
     function researchCommand(operation) {
         if (researchBusy || !active()) return;
