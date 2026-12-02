@@ -1129,9 +1129,11 @@
                 this.battle.winner >= 0 || Object.values(this.battle.researchLevels[side]).some(Boolean))
                 return false;
             const { availableDigits, availableOperators } = this.researchStock(side, reserved);
-            const protectedStock = MathCore.evaluate(s.summonWitness)?.cost ?? {};
+            const protectedStock = (s.summonWitness && MathCore.evaluate(s.summonWitness).cost) || {};
+            let supported = false;
             const topUp = (key, missing) => {
                 if (missing <= 0) return;
+                supported = true;
                 s.inventory[key] = Math.max(
                     s.inventory[key] || 0,
                     (reserved[key] || 0) + (protectedStock[key] || 0),
@@ -1139,7 +1141,7 @@
             };
             topUp('1', this.config.researchCost.digits - availableDigits);
             topUp('add', this.config.researchCost.operators - availableOperators);
-            return true;
+            return supported;
         }
         researchDuration(level, side = 0) {
             if (this.researchPractice && side === 0) return 20000;
