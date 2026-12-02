@@ -1460,6 +1460,77 @@
                 oval(g, 0, 0, giantRadius, giantRadius * K, '#fff7cd28', '#8f7083', 2.8);
             },
         );
+        // Immutable spell art is prewarmed with the other battlefield sprites.
+        const tacticTiming = { burstMs: 1500, markerMs: 3000, healMs: 1000 };
+        const tacticStyles = {
+            altar: ['#c6a6ff', 'M0 -16 11 0 0 16 -11 0Z'],
+            bombard: [
+                '#ff9a58',
+                'M0 -19 5 -6 17 -12 11 0 19 9 5 8 0 19 -6 8 -19 10 -11 0 -17 -12 -5 -6Z',
+            ],
+            shock: ['#f6d67e', 'M4 -19 -12 3 H-2 L-6 19 14 -5 H3Z'],
+            heal: ['#a4f584', 'M-5 -16 H5 V-5 H16 V5 H5 V16 H-5 V5 H-16 V-5 H-5Z'],
+            guard: ['#8adfff', 'M0 -18 15 -12 13 4 Q10 13 0 19 -10 13 -13 4 L-15 -12Z'],
+            reinforce: [
+                '#c2d7ff',
+                'M-15 8 0 -8 15 8 9 14 0 4 -9 14Z M-15 -5 0 -21 15 -5 9 1 0 -9 -9 1Z',
+            ],
+            frenzy: [
+                '#ff8070',
+                'M1 -20 Q18 -5 14 9 Q9 20 0 19 Q-17 17 -14 3 Q-13 -3 -7 -9 Q-8 4 -2 5 Q4 -1 1 -20Z',
+            ],
+        };
+        const tacticArt = Object.fromEntries(
+            Object.entries(tacticStyles).map(([kind, [color, symbol]]) => [
+                kind,
+                {
+                    ring: bake(212, 212 * K + 8, 106, 106 * K + 4, (g) => {
+                        oval(g, 0, 0, 100, 100 * K, color + '15', color + '50', 8);
+                        oval(g, 0, 0, 100, 100 * K, null, color, 3);
+                        oval(g, 0, 0, 81, 81 * K, null, color + 'a0', 1.8);
+                        for (let i = 0; i < 12; i++) {
+                            const angle = (i * Math.PI) / 6;
+                            const x = Math.cos(angle) * 90;
+                            const y = Math.sin(angle) * 90 * K;
+                            g.save();
+                            g.translate(x, y);
+                            g.rotate(angle);
+                            path(g, 'M0 -6 4 0 0 6 -4 0Z', color);
+                            g.restore();
+                        }
+                    }),
+                    glyph: bake(48, 48, 24, 24, (g) => {
+                        oval(g, 0, 0, 23, 23, '#342943b0', color + '90', 2);
+                        path(g, symbol, color, '#fff9df', 1.8);
+                    }),
+                    beam: bake(100, 170, 50, 154, (g) => {
+                        const glow = g.createLinearGradient(0, -150, 0, 10);
+                        glow.addColorStop(0, color + '00');
+                        glow.addColorStop(0.65, color + '52');
+                        glow.addColorStop(1, color + 'a0');
+                        path(g, 'M-38 0 -12 -150 12 -150 38 0Z', glow);
+                        path(g, 'M-5 0 -2 -120 2 -120 5 0Z', '#fff9df90');
+                    }),
+                },
+            ]),
+        );
+        const tacticPedestal = bake(104, 68, 52, 48, (g) => {
+            oval(g, 0, 7, 48, 19, '#3a334740');
+            path(g, 'M-42 -6 -33 14 H33 L42 -6 V-20 H-42Z', '#5c5074', '#403751', 2);
+            oval(g, 0, -20, 42, 20, '#9685b5', '#574665', 3);
+            oval(g, 0, -20, 32, 14, '#483b66', '#d5baf7', 2);
+            path(g, 'M0 -32 17 -20 0 -8 -17 -20Z', '#d6bbff', '#fff5d7', 1.5);
+        });
+        const tacticCrystal = bake(60, 80, 30, 58, (g) => {
+            path(g, 'M0 -54 23 -29 15 -5 0 8 -15 -5 -23 -29Z', '#9373cf', '#54416f', 2);
+            path(g, 'M0 -54 0 -15 -23 -29Z', '#efe0ff');
+            path(g, 'M0 -54 23 -29 0 -15Z', '#c6a6ff');
+            path(g, 'M0 -15 15 -5 0 8Z', '#6f53b5');
+            path(g, 'M0 -15 -15 -5 0 8Z', '#ba9eef');
+        });
+        const tacticSpark = bake(20, 20, 10, 10, (g) => {
+            path(g, 'M0 -10 2 -2 10 0 2 2 0 10 -2 2 -10 0 -2 -2Z', '#fff8dc');
+        });
         const launchCircles = [0, 1].map((side) =>
             [false, true].map((bonus) =>
                 bake(200, 110, 100, 55, (context) => {
@@ -1533,6 +1604,10 @@
                 towerFlash,
                 mortarFlash,
                 captureZone,
+                tacticPedestal,
+                tacticCrystal,
+                tacticSpark,
+                ...Object.values(tacticArt).flatMap((art) => Object.values(art)),
                 ...launchCircles.flat(),
                 ...projectileArt.flatMap((side) => Object.values(side)),
             ])
@@ -2183,6 +2258,25 @@
                 m.arc(f.x * mx, mapY(f.y), 4, 0, Math.PI * 2);
                 m.fill();
             }
+            const tactic = b?.tacticalStation;
+            if (tactic) {
+                const last = tactic.last;
+                const ageMs = tacticAgeMs(last, b.time);
+                const fresh = ageMs >= 0 && ageMs < tacticTiming.markerMs;
+                m.save();
+                m.translate(tactic.x * mx, mapY(tactic.y));
+                const color = tactic.nextSpawn == null ? '#c6a6ff' : '#9c90ad';
+                path(m, 'M0 -8 6 0 0 8 -6 0Z', color, '#483b66', 2);
+                if (fresh) oval(m, 0, 0, 10, 10, null, '#fff5d7', 2);
+                m.restore();
+                if (fresh && Number.isFinite(last.x) && Number.isFinite(last.y)) {
+                    const color = tacticStyles[last.kind][0];
+                    const x = last.x * mx;
+                    const y = mapY(last.y);
+                    oval(m, x, y, 8, 8, null, '#483b66', 4);
+                    oval(m, x, y, 8, 8, null, color, 2);
+                }
+            }
             const w = Math.min((viewW / zoom) * mx, mini.width - 2),
                 h = Math.min((viewH / (zoom * K)) * my, mini.height - 2);
             const left = clamp(cx * mx - w / 2, 1, mini.width - w - 1),
@@ -2438,6 +2532,123 @@
             c.strokeStyle = teamColors[n.claimant].flag;
             c.lineWidth = 5;
             c.stroke();
+        }
+        function stampTactic(sprite, x, y, scale, alpha = 1) {
+            if (alpha <= 0) return;
+            if (gpu) gpuSprite(sprite, x, y, scale, 1, 0, alpha);
+            else {
+                c.save();
+                c.globalAlpha *= alpha;
+                blit(c, sprite, x, y, scale);
+                c.restore();
+            }
+        }
+        function tacticAgeMs(last, time) {
+            return last?.kind ? (time - last.time) * 1000 : Infinity;
+        }
+        function drawTacticAltar(station) {
+            const active = station.nextSpawn == null;
+            const x = station.x;
+            const y = station.y * K;
+            const progress = active ? clamp(station.progress, 0, 1) : 0;
+            stampTactic(tacticArt.altar.ring, x, y, giantRadius / 100, active ? 0.7 : 0.25);
+            stampTactic(tacticPedestal, x, y, 1);
+            if (active) drawCaptureProgress(station);
+            if (progress > 0) {
+                stampTactic(tacticArt.altar.ring, x, y, 0.75 + progress * 0.2, progress * 0.9);
+            }
+        }
+        function drawTacticCore(station, time) {
+            const active = station.nextSpawn == null;
+            const progress = active ? clamp(station.progress, 0, 1) : 0;
+            const x = station.x;
+            const y = station.y * K;
+            const moving = !reducedMotion.matches;
+            const bob = moving && active ? Math.sin(time * (2 + progress * 4)) * 5 : 0;
+            const height = active ? 27 + progress * 23 + bob : 13;
+            stampTactic(tacticCrystal, x, y - height, 0.7 + progress * 0.35, active ? 1 : 0.48);
+            if (!active || station.claimant < 0 || progress <= 0) return;
+            const art = tacticArt.altar;
+            if (progress >= 0.8) {
+                const pulse = moving ? 0.75 + 0.25 * Math.sin(time * 10) : 0.85;
+                stampTactic(art.beam, x, y - 15, 0.9, pulse * progress);
+            }
+            if (!moving) return;
+            for (let i = 0; i < 8; i++) {
+                const phase = (time * (0.5 + progress) + i / 8) % 1;
+                const angle = i * 2.4 + time * 1.5;
+                const radius = (1 - phase) * 58 + 12;
+                const sx = x + Math.cos(angle) * radius;
+                const sy = y + Math.sin(angle) * radius * K - phase * height;
+                stampTactic(tacticSpark, sx, sy, 0.4 + progress * 0.3, progress * (1 - phase));
+            }
+        }
+        function drawTacticBurst(kind, x, y, ageMs, radius) {
+            const art = tacticArt[kind];
+            if (!art || ageMs < 0 || ageMs >= tacticTiming.burstMs) return;
+            const p = ageMs / tacticTiming.burstMs;
+            const fade = 1 - p;
+            const moving = !reducedMotion.matches;
+            const expand = moving ? Math.min(1, Math.sqrt(p) * 2) : 1;
+            const scale = radius / 100;
+            stampTactic(art.ring, x, y, scale * (0.35 + expand * 0.65), fade);
+            stampTactic(art.ring, x, y, scale, fade * 0.8);
+            if (kind !== 'shock') stampTactic(art.beam, x, y, scale, fade * 0.95);
+            else stampTactic(art.ring, x, y, scale * (0.5 + expand * 0.5), fade * 0.85);
+            // The symbol is distinct even at the overview zoom and without motion.
+            const iconScale = Math.max(1.2, 0.42 / zoom);
+            stampTactic(art.glyph, x, y - (moving ? 46 + p * 35 : 46), iconScale, fade);
+            if (!moving) return;
+            for (let i = 0; i < 12; i++) {
+                const angle = (i * Math.PI) / 6;
+                const r = radius * (0.2 + expand * 0.8);
+                const sx = x + Math.cos(angle) * r;
+                const lift = kind === 'shock' ? 5 : Math.sin(p * Math.PI) * 65;
+                const sy = y + Math.sin(angle) * r * K - lift;
+                stampTactic(tacticSpark, sx, sy, 0.65 + fade * 0.4, fade);
+            }
+        }
+        function drawTacticCast(station, time, visible) {
+            if (!station) return;
+            const last = station.last;
+            const ageMs = tacticAgeMs(last, time);
+            if (visible(station.x, station.y)) {
+                drawTacticCore(station, time);
+                drawTacticBurst('altar', station.x, station.y * K, ageMs, giantRadius);
+            }
+            if (!last?.kind || !Number.isFinite(last.x) || !Number.isFinite(last.y)) return;
+            if (visible(last.x, last.y)) {
+                const offensive = last.kind === 'bombard' || last.kind === 'shock';
+                drawTacticBurst(
+                    last.kind,
+                    last.x,
+                    last.y * K,
+                    ageMs,
+                    offensive ? Battle.settings.tacticBlastRadius : 65,
+                );
+            }
+        }
+        function drawTacticUnit(unit, time, scale) {
+            if (zoom < 0.42) return;
+            const x = unit.x;
+            const y = unit.y * K - (unit.z ?? 0);
+            const height = unit.giantKind ? 136 : 42 * scale;
+            const shielded = unit.guardUntil > time;
+            const frenzied = unit.frenzyUntil > time;
+            const healAgeMs = unit.healedAt == null ? Infinity : (time - unit.healedAt) * 1000;
+            const healing = healAgeMs >= 0 && healAgeMs < tacticTiming.healMs;
+            if (shielded) {
+                stampTactic(tacticArt.guard.ring, x, y, unit.giantKind ? 0.6 : 0.2, 0.85);
+                stampTactic(tacticArt.guard.glyph, x - (frenzied ? 8 : 0), y - height, 0.42);
+            }
+            if (frenzied) {
+                stampTactic(tacticArt.frenzy.glyph, x + (shielded ? 8 : 0), y - height, 0.42);
+            }
+            if (healing) {
+                const p = healAgeMs / tacticTiming.healMs;
+                const rise = reducedMotion.matches ? 0 : p * 26;
+                stampTactic(tacticArt.heal.glyph, x, y - height - rise - 18, 0.55, 1 - p);
+            }
         }
         function siegeDamage(base, side, time) {
             const state = siegeState[side];
@@ -3044,19 +3255,7 @@
             for (const obj of s.mines)
                 if (visible(obj.x, obj.y)) drawables.push({ kind: 'mine', obj });
             const tactic = b?.tacticalStation;
-            if (tactic && visible(tactic.x, tactic.y)) {
-                const y = tactic.y * K;
-                if (gpu) {
-                    gpuSprite(captureZone, tactic.x, y);
-                    gpuDot(tactic.x, y - 10, 18, 12, [0.62, 0.45, 0.82, 1], 0.9);
-                    gpuDot(tactic.x, y - 10, 6, 6, [1, 0.88, 0.55, 1], 1);
-                } else {
-                    blit(c, captureZone, tactic.x, y);
-                    oval(c, tactic.x, y - 10, 18, 12, '#9e76cb');
-                    oval(c, tactic.x, y - 10, 6, 6, '#ffe39a');
-                }
-                if (tactic.nextSpawn == null) drawCaptureProgress(tactic);
-            }
+            if (tactic && visible(tactic.x, tactic.y)) drawTacticAltar(tactic);
             const station = s.station;
             if (station?.giantKind && visible(station.x, station.y)) {
                 if (gpu) gpuSprite(captureZone, station.x, station.y * K);
@@ -3114,6 +3313,7 @@
                 }
                 if (u.giantKind) {
                     drawGiant(u, t);
+                    if (d.kind === 'unit') drawTacticUnit(u, t, 1);
                     continue;
                 }
                 if (d.kind === 'worker') {
@@ -3182,16 +3382,11 @@
                     t,
                     zoom >= 0.5 && (articulateAll || focusActor),
                 );
-                if (u.researchLevel > 0 || u.guardUntil > t || u.frenzyUntil > t) {
-                    const level = u.researchLevel || 0;
+                drawTacticUnit(u, t, scale);
+                if (u.researchLevel > 0) {
+                    const level = u.researchLevel;
                     const glow = u.researchAt != null && t - u.researchAt < 0.5;
-                    const shielded = u.guardUntil > t;
-                    const frenzy = u.frenzyUntil > t;
-                    const tint = shielded
-                        ? [0.45, 0.83, 1, 1]
-                        : frenzy
-                          ? [1, 0.48, 0.25, 1]
-                          : [1, 0.82, 0.35, 1];
+                    const tint = [1, 0.82, 0.35, 1];
                     const radius = (glow ? 17 : 12) * scale;
                     if (gpu) {
                         gpuDot(x, y + 1, radius, 3.5, tint, glow ? 0.9 : 0.6);
@@ -3211,7 +3406,7 @@
                             y + 1,
                             radius,
                             3.5,
-                            shielded ? '#79d2ff8a' : frenzy ? '#ff8c4c8a' : '#ffdb658a',
+                            '#ffdb658a',
                         );
                         if (zoom >= 0.45)
                             for (let i = 0; i < level; i++)
@@ -3306,6 +3501,7 @@
                         c.restore();
                     }
                 }
+            drawTacticCast(tactic, t, visible);
             let smallFx = 0,
                 roleFx = 0;
             for (const f of b?.effects ?? [])
@@ -3410,7 +3606,8 @@
                 ) {
                     const tactic = b?.tacticalStation;
                     const cooldown = tactic?.nextSpawn != null;
-                    const fresh = tactic?.last?.kind && t - tactic.last.time < 3;
+                    const ageMs = tacticAgeMs(tactic?.last, t);
+                    const fresh = ageMs >= 0 && ageMs < tacticTiming.markerMs;
                     const text = fresh
                         ? Battle.tactics[tactic.last.kind].name + ' 발동'
                         : cooldown
