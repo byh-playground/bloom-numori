@@ -357,7 +357,7 @@
                 return;
             }
             if (research?.mode !== 'challenge' || research.remainingMs <= 0) return;
-            if (name === 'number' && researchAnswer.length < 4) {
+            if (name === 'number' && M.numbers.includes(value) && researchAnswer.length < 4) {
                 researchAnswer += value;
                 options.onResearchInput?.();
                 haptic(6);
@@ -419,7 +419,8 @@
             find('.ne-dispatch-cell').dataset.destination = '';
             find('.ne-result').removeAttribute('aria-label');
             find('[data-action="new"]').disabled = true;
-            find('[data-action="undo"]').disabled = !solving || blocked || expired || !researchAnswer;
+            find('[data-action="undo"]').disabled =
+                !solving || blocked || expired || !researchAnswer;
             find('[data-action="clear"]').disabled =
                 !solving || blocked || expired || !researchAnswer;
             write('.ne-preview', '');
@@ -476,7 +477,11 @@
                 write('.ne-rule', '실패·취소 시 비용 소멸 · 등호 무료');
                 write(
                     '.ne-delta',
-                    escapeHtml(plan?.upgrade.detail ?? '최대 단계 연구 완료'),
+                    escapeHtml(
+                        plan
+                            ? plan.upgrade.detail + ' · 실패·취소 시 비용 소멸'
+                            : '최대 단계 연구 완료',
+                    ),
                 );
                 write(
                     '.ne-expression',
@@ -510,23 +515,33 @@
                 );
                 launch.disabled = blocked || !plan?.affordable;
             }
-            // 1–9 keep their original 3×3 positions; 0 occupies the unused + slot.
-            const numberMarkup = (key) =>
-                `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b><small></small></button>`;
-            write('.ne-numbers', M.numbers.map(numberMarkup).join(''));
+            // The same 1–9 buttons are used in both modes; research has no
+            // additional inventory cost and cannot contain a zero in its answer.
+            write(
+                '.ne-numbers',
+                M.numbers
+                    .map(
+                        (key) =>
+                            `<button type="button" class="ne-key" data-number="${key}"><b>${escapeHtml(key)}</b><small></small></button>`,
+                    )
+                    .join(''),
+            );
             write(
                 '.ne-basic-operators',
-                numberMarkup('0') +
-                    '<button type="button" class="ne-key" data-action="undo" aria-label="마지막 숫자 지우기"><b>⌫</b><small></small></button>' +
-                    '<button type="button" class="ne-key" disabled aria-label="연산자 사용 안 함"><b>×</b><small></small></button>' +
-                    '<button type="button" class="ne-key" disabled aria-label="연산자 사용 안 함"><b>÷</b><small></small></button>',
+                Object.keys(M.ops)
+                    .map(
+                        (key) =>
+                            `<button type="button" class="ne-key" data-op="${key}" disabled><b>${escapeHtml(M.ops[key].symbol)}</b><small></small></button>`,
+                    )
+                    .join(''),
             );
             for (const key of element.querySelectorAll('.ne-key[data-number]')) {
                 key.disabled = !solving || blocked || expired;
+                key.title = '연구 답안 숫자 ' + key.dataset.number;
+                key.lastElementChild.textContent = '';
+                key.setAttribute('aria-keyshortcuts', key.dataset.number);
                 key.setAttribute('aria-label', '숫자 ' + key.dataset.number);
             }
-            find('.ne-basic-operators [data-action="undo"]').disabled =
-                !solving || blocked || expired || !researchAnswer;
         }
         function researchKey(event) {
             if (!research) return false;
@@ -534,7 +549,7 @@
                 event.preventDefault();
                 researchAction('research');
             } else if (research.mode === 'challenge') {
-                if (/^[0-9]$/.test(event.key) && !event.ctrlKey) {
+                if (/^[1-9]$/.test(event.key) && !event.ctrlKey) {
                     event.preventDefault();
                     researchAction('number', event.key);
                 } else if (event.key === 'Backspace' || (event.ctrlKey && event.key === 'z')) {
@@ -554,11 +569,11 @@
             toggle.disabled = awaitingHost || !!view?.busy || options.active?.() === false;
             research = view && view.mode !== 'idle' ? view : null;
             toggle.setAttribute('aria-expanded', String(Boolean(research)));
-            toggle.textContent = research?.mode === 'challenge' ? '연구 취소' : research ? '닫기' : '연구';
+            toggle.textContent =
+                research?.mode === 'challenge' ? '연구 취소' : research ? '닫기' : '연구';
             toggle.classList.toggle('research-ready', !!view?.ready);
             element.classList.toggle('has-research', Boolean(view));
             element.classList.toggle('is-research', Boolean(research));
-            element.classList.toggle('is-research-challenge', research?.mode === 'challenge');
             if (research) {
                 renderResearch(research);
                 return;
@@ -1054,7 +1069,6 @@
                     'numori-editor',
                     'has-research',
                     'is-research',
-                    'is-research-challenge',
                     'research-urgent',
                 );
             },
