@@ -430,7 +430,10 @@
             const complete = !!result?.ok;
             const bankCandidate = completedForBank(state.root);
             find('[data-action="new"]').disabled =
-                blocked || !bankCandidate || bankCandidate.type !== 'op' || !M.evaluate(bankCandidate).ok;
+                blocked ||
+                !bankCandidate ||
+                bankCandidate.type !== 'op' ||
+                !M.evaluate(bankCandidate).ok;
             find('[data-action="undo"]').disabled = blocked || !history.length;
             find('[data-action="clear"]').disabled = blocked || (!state.root && !state.stored.length);
             write(
@@ -473,6 +476,11 @@
                 valid ||
                 find('.ne-actions').childElementCount
             );
+            for (const button of element.querySelectorAll(
+                '.ne-expression button, .ne-shelf button, .ne-actions button',
+            )) {
+                button.disabled = blocked;
+            }
         }
         function updateKeys(selector, keys, isOp, inventory, used, free = false, blocked = false) {
             const attr = isOp ? 'op' : 'number';
@@ -524,7 +532,7 @@
             find('.ne-dispatch-cell').dataset.destination = '';
             find('.ne-hold-actions').hidden = true;
             write('.ne-preview', '');
-            write('.ne-notice', escapeHtml(view.notice || notice));
+            write('.ne-notice', escapeHtml(view.notice || (solving ? notice : '')));
             const launch = find('.ne-produce');
             launch.dataset.destination = '';
             launch.dataset.charging = 'false';
@@ -547,8 +555,12 @@
                 write(
                     '.ne-delta',
                     escapeHtml(
-                        view.unitName + ' Lv.' + view.level + ' · 연산 ' +
-                            view.question.minOps + '회 이상',
+                        view.unitName +
+                            ' Lv.' +
+                            view.level +
+                            ' · 연산 ' +
+                            view.question.minOps +
+                            '회 이상',
                     ),
                 );
                 renderDraft(result, 0, false, blocked);
@@ -892,7 +904,7 @@
                 notice ||
                 (complete && !valid
                     ? preview?.reason || preview?.error
-                    : state.root && incompleteAt === null && !complete
+                    : state.root && nextHole(state.root) === null && !complete
                       ? result.error
                       : '');
             write('.ne-notice', escapeHtml(message));
@@ -1065,6 +1077,7 @@
                 state = fresh();
                 history = [];
                 notice = '';
+                if (dispatchDraft) dispatchDraft = { state: fresh(), history: [], notice: '' };
                 render();
             },
             ast: () => dispatchState().root,
