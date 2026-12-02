@@ -41,14 +41,16 @@ async function check(view) {
     // Title help should answer "what do I do?" without an encyclopedia.
     await page.locator('#titleScreen [data-act="help"]').click();
     assert.equal((await page.locator('#modalTitle').textContent()).trim(), '플레이 방법');
-    assert.equal(await page.locator('.help-simple > p').count(), 4);
+    assert.equal(await page.locator('.help-simple > p').count(), 5);
     const core = (await page.locator('.help-simple').innerText()).replace(/\s+/g, ' ').trim();
     assert.match(core, /적 본진/);
     assert.match(core, /5 \+ 5 = 10/);
     assert.match(core, /출격/);
-    assert.match(core, /왼쪽/);
+    assert.match(core, /좌우/);
+    assert.match(core, /병종/);
+    assert.match(core, /연구/);
     assert.ok(
-        core.length < 175,
+        core.length < 210,
         view.name + ': main help requires too much reading: ' + core.length,
     );
     assert.doesNotMatch(core, /0\.2초|초마다|30초|블록을 임시 예약|입력 2개|오버클럭/);
@@ -92,7 +94,7 @@ async function check(view) {
     await page.locator('#gameScreen [data-act="menu"]').click();
     await page.locator('#modal [data-act="help"]').click();
     assert.equal((await page.locator('#modalTitle').textContent()).trim(), '플레이 방법');
-    assert.equal(await page.locator('.help-simple > p').count(), 4);
+    assert.equal(await page.locator('.help-simple > p').count(), 5);
     await page.locator('#modal [data-act="close"]').click();
     await page.locator('#gameScreen [data-act="units"]').click();
     assert.equal(await page.locator('.unit-key > li').count(), 5);
