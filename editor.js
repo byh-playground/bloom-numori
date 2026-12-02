@@ -208,7 +208,7 @@
             return globalThis.Battle?.allTypes?.[preview?.unitType]?.name || '병력';
         }
         function summonReceipt(outcome) {
-            if(outcome.combination) return '특수 병력 조합 중 · '+routeName(outcome.route);
+            if (outcome.combination) return '특수 병력 조합 중 · ' + routeName(outcome.route);
             const multiplier =
                 options.troopMultiplier?.() ?? globalThis.Economy?.config?.troopMultiplier ?? 3;
             const bonus = outcome.matched
@@ -744,11 +744,13 @@
                 difference = nextHole(state.root) === null ? result.error : '□ 빈칸에 숫자 입력';
             else if (complete && hasTarget) {
                 if (valid) {
-                    difference = preview.combination ? '✓ 두 병력을 조합할 수 있어요' : preview.waste
-                        ? `✓ 상한으로 ${decimalText(actual)}마리만 출격`
-                        : qualified
-                          ? `✓ 정답! ${multiplier}배 출격 가능`
-                          : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
+                    difference = preview.combination
+                        ? '✓ 두 병력을 조합할 수 있어요'
+                        : preview.waste
+                          ? `✓ 상한으로 ${decimalText(actual)}마리만 출격`
+                          : qualified
+                            ? `✓ 정답! ${multiplier}배 출격 가능`
+                            : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
                 } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
                 else if (result.value < range.min || result.value > range.max) {
                     const lower = result.value < range.min;
@@ -839,7 +841,9 @@
                       : charge?.count === 0
                         ? '식 준비 가능'
                         : valid
-                          ? preview.combination ? '특수 병력 1~3마리<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>' : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                          ? preview.combination
+                              ? '특수 병력 1~3마리<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>'
+                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
                           : !state.root
                             ? '숫자로 시작'
                             : !complete
@@ -863,7 +867,12 @@
             }
             const heldButtons = held.map((order, i) => {
                 const count = options.heldCount?.(i) ?? order.raw;
-                const label = (options.freeUnits?'단독 출격 · ':i+1+'번 ')+unitName(order)+' '+count+'마리';
+                const label =
+                    (options.freeUnits ? '단독 출격 · ' : i + 1 + '번 ') +
+                    unitName(order) +
+                    ' ' +
+                    count +
+                    '마리';
                 return (
                     '<button type="button" data-action="release-' +
                     i +
@@ -882,11 +891,20 @@
             const batchReady = !options.freeUnits && held.length === Economy.holdSlots;
             holdButton.dataset.action = batchReady ? 'release-all' : 'hold';
             holdButton.disabled =
-                awaitingHost || options.active?.() === false || comboWaiting || (!batchReady && !valid);
-            holdButton.textContent = comboWaiting ? '조합 대기' : batchReady ? '함께 출격' : '병력 준비';
-            holdButton.title = comboWaiting ? '다음 수식으로 조합하거나 준비 병력을 단독 출격하세요.' : batchReady
-                ? '준비한 두 부대를 선택한 전선으로 함께 출격시켜요.'
-                : '현재 병종을 블록과 등호로 미리 준비해요.';
+                awaitingHost ||
+                options.active?.() === false ||
+                comboWaiting ||
+                (!batchReady && !valid);
+            holdButton.textContent = comboWaiting
+                ? '조합 대기'
+                : batchReady
+                  ? '함께 출격'
+                  : '병력 준비';
+            holdButton.title = comboWaiting
+                ? '다음 수식으로 조합하거나 준비 병력을 단독 출격하세요.'
+                : batchReady
+                  ? '준비한 두 부대를 선택한 전선으로 함께 출격시켜요.'
+                  : '현재 병종을 블록과 등호로 미리 준비해요.';
             holdButton.setAttribute('aria-label', holdButton.title);
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false;

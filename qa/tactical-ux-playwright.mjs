@@ -116,7 +116,7 @@ async function prepareTwo(page) {
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
     await pickGesture(page, '.ne-produce', 'charger');
     await equation(page, '2', 'mul', '8');
-    assert.equal(await hold.isDisabled(),true);
+    assert.equal(await hold.isDisabled(), true);
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '조합 대기');
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 1);
@@ -181,9 +181,25 @@ async function view(page, label, type) {
     assert.equal(await page.locator('#frontRoutes [data-front]').count(), 0);
     await flick(page, '[data-action="produce"]', 'supply', type, label + '-flick');
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    await page.waitForFunction(()=>globalThis.Numori.economy.sides[0].stats.combinations===1 && globalThis.Numori.battle.units.some(u=>u.side===0));
-    const combo = await page.evaluate(()=>globalThis.Numori.battle.units.filter(u=>u.side===0).map(u=>({type:u.type,route:u.route,count:globalThis.Battle.specialTypes[u.type]?.count})));
-    assert.ok(combo.every(u=>u.route==='supply'&&u.type===combo[0].type&&u.count===combo.length));
+    await page.waitForFunction(
+        () =>
+            globalThis.Numori.economy.sides[0].stats.combinations === 1 &&
+            globalThis.Numori.battle.units.some((u) => u.side === 0),
+    );
+    const combo = await page.evaluate(() =>
+        globalThis.Numori.battle.units
+            .filter((u) => u.side === 0)
+            .map((u) => ({
+                type: u.type,
+                route: u.route,
+                count: globalThis.Battle.specialTypes[u.type]?.count,
+            })),
+    );
+    assert.ok(
+        combo.every(
+            (u) => u.route === 'supply' && u.type === combo[0].type && u.count === combo.length,
+        ),
+    );
     await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
 
     // A prepared wave shares the same flick selection; no separate route card.

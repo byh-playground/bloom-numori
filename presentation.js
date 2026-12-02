@@ -360,7 +360,8 @@ globalThis.NumoriPresentation = (() => {
                 target.startZ = shot.spec.muzzle ?? 4;
                 if (isNew) records.get(shot).initialTimeMs = timeMs - shot.age * 1000;
             }
-            for (const ball of b.specialBalls ?? []) Object.assign(record(ball, SpecialBallView, 'specialBall'), ball);
+            for (const ball of b.specialBalls ?? [])
+                Object.assign(record(ball, SpecialBallView, 'specialBall'), ball);
             for (const shot of b.projectiles) captureShot(shot, true);
             // STEP retains inFlight=true while the last pose reaches its impact point, then
             // switches it off at that exact display tick. No extra visible lifetime is added.

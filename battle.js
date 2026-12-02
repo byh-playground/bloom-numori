@@ -170,22 +170,218 @@ globalThis.Battle = (() => {
         },
     };
     const specialTypes = Object.freeze({
-        blast: { name: '폭발병', description: '폭발 후 반동 이탈', count: 2, affinity: ['charger','thrower'], ...combatStats(3,4.5), radius: 12, impactMass: 250, range: 70, speed: 70, periodMs: 1000, push: 0, visualScale: 0.35, ability: { kind: 'blast', radius: 100, windupMs: 500, recoverMs: 1400, recoilSpeed: 220, lift: 260, push: 35 } },
-        flame: { name: '화염병', description: '부채꼴 지속 화염', count: 2, affinity: ['archer','thrower'], ...combatStats(2,1), radius: 10, impactMass: 150, range: 175, speed: 45, periodMs: 1000, push: 0, visualScale: 0.32, ability: { kind: 'flame', length: 175, arcDegrees: 30, turnDegreesPerSecond: 90, sustain: { durationMs: 1000, tickMs: 200, cooldownMs: 1000 } } },
-        electric: { name: '전격병', description: '최대 4명 지속 연쇄 전기', count: 2, affinity: ['archer','spear'], ...combatStats(1.8,0.8), radius: 10, impactMass: 150, range: 200, speed: 45, periodMs: 1000, push: 0, visualScale: 0.32, ability: { kind: 'electric', links: 4, bounceRange: 100, sustain: { durationMs: 1000, tickMs: 200, cooldownMs: 1000 } } },
-        gunner: { name: '기관총병', description: '7연사 후 재장전', count: 3, affinity: ['archer','charger'], ...combatStats(1.5,1.6), radius: 10, impactMass: 150, range: 220, speed: 40, periodMs: 1000, push: 0, visualScale: 0.32, ability: { kind: 'gunner', sustain: { windupMs: 100, durationMs: 1400, tickMs: 200, cooldownMs: 600 } } },
-        roller: { name: '철구병', description: '가속 구르기와 실제 충돌 피해', count: 1, affinity: ['shield','charger'], ...combatStats(5.5,0), radius: 21, impactMass: 650, range: 0, speed: 220, periodMs: 1000, push: 0, visualScale: 42/138, ability: { kind: 'roller', topSpeed: 220, launchSpeedRatio: 0.5, drag: 0.6, turnRateSlow: 180, turnRateTop: 45, wallRestitution: 0.6, damagePerImpulse: 0.002, rehitMs: 500, liftRatio: 0.5 } },
-        leaper: { name: '도약병', description: '물리 도약 후 착지 광역 타격', count: 2, affinity: ['spear','charger'], ...combatStats(3,4), radius: 12, impactMass: 240, range: 27, speed: 58, periodMs: 1000, push: 10, visualScale: 0.35, ability: { kind: 'leap', range: 160, windupMs: 400, lift: 300, radius: 80, damage: 40, push: 30, recoverMs: 500, cooldownMs: 1500 } },
-        sweeper: { name: '휩쓸기병', description: '평타 4회 후 양주먹 휩쓸기', count: 1, affinity: ['shield','spear'], ...combatStats(6.5,4.5), radius: 23, impactMass: 550, range: 40, speed: 48, periodMs: 650, push: 12, visualScale: 0.45, ability: { kind: 'sweep', every: 5, splashRadius: 25, splashRatio: 0.5, radius: 115, windupMs: 500, activeMs: 500, recoverMs: 300, push: 32 } },
-        bowler: { name: '볼링병', description: '평타 4회 후 볼링공 투구', count: 1, affinity: ['shield','thrower'], ...combatStats(5,4), radius: 21, impactMass: 500, range: 40, speed: 48, periodMs: 650, push: 12, visualScale: 0.42, ability: { kind: 'bowl', every: 5, splashRadius: 25, splashRatio: 0.5, windupMs: 300, swingMs: 200, followMs: 300, ball: { radius: 37*0.42, mass: 900, speed: 420, drag: 0.8, curve: 0.7, hookMs: 1100, wallRestitution: 0.72, damagePerImpulse: 0.002, damageCap: 60, rehitMs: 600, minHitSpeed: 50, lifeMs: 4800, liftRatio: 0.5 } } },
+        blast: {
+            name: '폭발병',
+            description: '폭발 후 반동 이탈',
+            count: 2,
+            affinity: ['charger', 'thrower'],
+            ...combatStats(3, 4.5),
+            radius: 12,
+            impactMass: 250,
+            range: 70,
+            speed: 70,
+            periodMs: 1000,
+            push: 0,
+            visualScale: 0.35,
+            ability: {
+                kind: 'blast',
+                radius: 100,
+                windupMs: 500,
+                recoverMs: 1400,
+                recoilSpeed: 220,
+                lift: 260,
+                push: 35,
+            },
+        },
+        flame: {
+            name: '화염병',
+            description: '부채꼴 지속 화염',
+            count: 2,
+            affinity: ['archer', 'thrower'],
+            ...combatStats(2, 1),
+            radius: 10,
+            impactMass: 150,
+            range: 175,
+            speed: 45,
+            periodMs: 1000,
+            push: 0,
+            visualScale: 0.32,
+            ability: {
+                kind: 'flame',
+                length: 175,
+                arcDegrees: 30,
+                turnDegreesPerSecond: 90,
+                sustain: { durationMs: 1000, tickMs: 200, cooldownMs: 1000 },
+            },
+        },
+        electric: {
+            name: '전격병',
+            description: '최대 4명 지속 연쇄 전기',
+            count: 2,
+            affinity: ['archer', 'spear'],
+            ...combatStats(1.8, 0.8),
+            radius: 10,
+            impactMass: 150,
+            range: 200,
+            speed: 45,
+            periodMs: 1000,
+            push: 0,
+            visualScale: 0.32,
+            ability: {
+                kind: 'electric',
+                links: 4,
+                bounceRange: 100,
+                sustain: { durationMs: 1000, tickMs: 200, cooldownMs: 1000 },
+            },
+        },
+        gunner: {
+            name: '기관총병',
+            description: '7연사 후 재장전',
+            count: 3,
+            affinity: ['archer', 'charger'],
+            ...combatStats(1.5, 1.6),
+            radius: 10,
+            impactMass: 150,
+            range: 220,
+            speed: 40,
+            periodMs: 1000,
+            push: 0,
+            visualScale: 0.32,
+            ability: {
+                kind: 'gunner',
+                sustain: { windupMs: 100, durationMs: 1400, tickMs: 200, cooldownMs: 600 },
+            },
+        },
+        roller: {
+            name: '철구병',
+            description: '가속 구르기와 실제 충돌 피해',
+            count: 1,
+            affinity: ['shield', 'charger'],
+            ...combatStats(5.5, 0),
+            radius: 21,
+            impactMass: 650,
+            range: 0,
+            speed: 220,
+            periodMs: 1000,
+            push: 0,
+            visualScale: 42 / 138,
+            ability: {
+                kind: 'roller',
+                topSpeed: 220,
+                launchSpeedRatio: 0.5,
+                drag: 0.6,
+                turnRateSlow: 180,
+                turnRateTop: 45,
+                wallRestitution: 0.6,
+                damagePerImpulse: 0.002,
+                rehitMs: 500,
+                liftRatio: 0.5,
+            },
+        },
+        leaper: {
+            name: '도약병',
+            description: '물리 도약 후 착지 광역 타격',
+            count: 2,
+            affinity: ['spear', 'charger'],
+            ...combatStats(3, 4),
+            radius: 12,
+            impactMass: 240,
+            range: 27,
+            speed: 58,
+            periodMs: 1000,
+            push: 10,
+            visualScale: 0.35,
+            ability: {
+                kind: 'leap',
+                range: 160,
+                windupMs: 400,
+                lift: 300,
+                radius: 80,
+                damage: 40,
+                push: 30,
+                recoverMs: 500,
+                cooldownMs: 1500,
+            },
+        },
+        sweeper: {
+            name: '휩쓸기병',
+            description: '평타 4회 후 양주먹 휩쓸기',
+            count: 1,
+            affinity: ['shield', 'spear'],
+            ...combatStats(6.5, 4.5),
+            radius: 23,
+            impactMass: 550,
+            range: 40,
+            speed: 48,
+            periodMs: 650,
+            push: 12,
+            visualScale: 0.45,
+            ability: {
+                kind: 'sweep',
+                every: 5,
+                splashRadius: 25,
+                splashRatio: 0.5,
+                radius: 115,
+                windupMs: 500,
+                activeMs: 500,
+                recoverMs: 300,
+                push: 32,
+            },
+        },
+        bowler: {
+            name: '볼링병',
+            description: '평타 4회 후 볼링공 투구',
+            count: 1,
+            affinity: ['shield', 'thrower'],
+            ...combatStats(5, 4),
+            radius: 21,
+            impactMass: 500,
+            range: 40,
+            speed: 48,
+            periodMs: 650,
+            push: 12,
+            visualScale: 0.42,
+            ability: {
+                kind: 'bowl',
+                every: 5,
+                splashRadius: 25,
+                splashRatio: 0.5,
+                windupMs: 300,
+                swingMs: 200,
+                followMs: 300,
+                ball: {
+                    radius: 37 * 0.42,
+                    mass: 900,
+                    speed: 420,
+                    drag: 0.8,
+                    curve: 0.7,
+                    hookMs: 1100,
+                    wallRestitution: 0.72,
+                    damagePerImpulse: 0.002,
+                    damageCap: 60,
+                    rehitMs: 600,
+                    minHitSpeed: 50,
+                    lifeMs: 4800,
+                    liftRatio: 0.5,
+                },
+            },
+        },
     });
     const allTypes = Object.freeze({ ...types, ...specialTypes });
     const specialKeys = Object.keys(specialTypes);
-    const combinationWeights = (a,b) => specialKeys.map(type=>({type,weight:1+2*Number(specialTypes[type].affinity.includes(a))+2*Number(specialTypes[type].affinity.includes(b)),count:specialTypes[type].count}));
-    function drawCombination(a,b,value){
-        const pool=combinationWeights(a,b);
-        let ticket=Math.floor(value*pool.reduce((n,e)=>n+e.weight,0));
-        return pool.find(e=>(ticket-=e.weight)<0).type;
+    const combinationWeights = (a, b) =>
+        specialKeys.map((type) => ({
+            type,
+            weight:
+                1 +
+                2 * Number(specialTypes[type].affinity.includes(a)) +
+                2 * Number(specialTypes[type].affinity.includes(b)),
+            count: specialTypes[type].count,
+        }));
+    function drawCombination(a, b, value) {
+        const pool = combinationWeights(a, b);
+        let ticket = Math.floor(value * pool.reduce((n, e) => n + e.weight, 0));
+        return pool.find((e) => (ticket -= e.weight) < 0).type;
     }
     const giants = {
         bulwark: {
@@ -410,7 +606,8 @@ globalThis.Battle = (() => {
         }
         // The Definition block's checks (define-unit.js): every time positive and the damage step within the attack.
         static validate(id, spec) {
-            if (!spec || typeof spec !== 'object') throw new Error(`병종 ${id}에 sustain이 없습니다.`);
+            if (!spec || typeof spec !== 'object')
+                throw new Error(`병종 ${id}에 sustain이 없습니다.`);
             for (const key of ['durationMs', 'tickMs', 'cooldownMs'])
                 if (!(Number(spec[key]) > 0))
                     throw new Error(`병종 ${id}의 sustain.${key}는 양수여야 합니다.`);
@@ -494,7 +691,9 @@ globalThis.Battle = (() => {
         // Presentation of the latest attack (as its damage step's whole ticks): the tick of its last damage tick so far and
         // how many it has taken. Exact when tickMs is a whole number of ticks; otherwise within a tick.
         static lastTick(state, spec, tps) {
-            return state.nextTick - NumoriGameKit.tickTime({ tickRate: tps }).ceilTicks(spec.tickMs);
+            return (
+                state.nextTick - NumoriGameKit.tickTime({ tickRate: tps }).ceilTicks(spec.tickMs)
+            );
         }
         static tickCount(state, spec, tps) {
             const first = state.startTick + this.windupTicks(tps, spec),
@@ -502,10 +701,14 @@ globalThis.Battle = (() => {
             return Math.max(0, Math.round((this.lastTick(state, spec, tps) - first) / step) + 1);
         }
         static windupTicks(tps, spec) {
-            return spec.windupMs ? NumoriGameKit.tickTime({ tickRate: tps }).ceilTicks(spec.windupMs) : 0;
+            return spec.windupMs
+                ? NumoriGameKit.tickTime({ tickRate: tps }).ceilTicks(spec.windupMs)
+                : 0;
         }
         static recoverTicks(tps, spec) {
-            return spec.recoverMs ? NumoriGameKit.tickTime({ tickRate: tps }).ceilTicks(spec.recoverMs) : 0;
+            return spec.recoverMs
+                ? NumoriGameKit.tickTime({ tickRate: tps }).ceilTicks(spec.recoverMs)
+                : 0;
         }
         // Ticks for one span of ms, carrying the remainder in state[key] (as the basic attack's cooldown phase does).
         static span(sim, state, key, ms) {
@@ -514,8 +717,7 @@ globalThis.Battle = (() => {
             return Math.max(1, (total - state[key]) / 1000);
         }
     }
-    
-    
+
     class SectorGeometry {
         static sectorTouches(ux, uy, c, s, length, px, py, r) {
             if (r < 0) return false;
@@ -540,7 +742,6 @@ globalThis.Battle = (() => {
                 qy = py - ey * t;
             return qx * qx + qy * qy;
         }
-    
     }
     function decay(x) {
         return 1 - x * (1 - (x / 2) * (1 - (x / 3) * (1 - (x / 4) * (1 - (x / 5) * (1 - x / 6)))));
@@ -554,216 +755,596 @@ globalThis.Battle = (() => {
         ball.vy = ball.vx * s + ball.vy * c;
         ball.vx = vx;
     }
-    
+
     const durationTicks = (f, ms) => f.tickTime.ceilTicks(ms);
-    const grounded = u => !(u.z > 0.3 || u.vz > 0);
+    const grounded = (u) => !(u.z > 0.3 || u.vz > 0);
     // Rare special actions read actual positions; the common target grid is built before movement.
-    const nearby = (f,u,x,y,r) => f.units.filter(v=>v.side!==u.side&&v.hp>0&&distance2(v,{x,y})<=(r+(v.radius??6.5))**2).sort((a,b)=>a.id-b.id);
-    const lookup = (f,id) => id<0 ? f.defenders.find(v=>v.id===id&&v.hp>0) : f.units.find(v=>v.id===id&&v.hp>0);
-    const direction = (u,x,y) => {const dx=x-u.x,dy=y-u.y,d=Math.hypot(dx,dy);return d>1e-8?[dx/d,dy/d]:[u.facing,0];};
-    const phase = (f,u,name,ms) => {const a=u.special;a.phase=name;a.startTick=f.tick;a.endTick=f.tick+durationTicks(f,ms);};
-    const aim = (f,u,x,y,turnDegrees) => {
-        const a=u.special, [dx,dy]=direction(u,x,y), angle=Math.atan2(dy,dx);
-        if (!a.aimX&&!a.aimY) {a.aimX=dx;a.aimY=dy;return;}
-        const old=Math.atan2(a.aimY,a.aimX), delta=Math.atan2(Math.sin(angle-old),Math.cos(angle-old)),step=turnDegrees*Math.PI/180/settings.tickRate;
-        const next=old+clamp(delta,-step,step);
-        a.aimX=Math.round(Math.cos(next)*10000)/10000;a.aimY=Math.round(Math.sin(next)*10000)/10000;
+    const nearby = (f, u, x, y, r) =>
+        f.units
+            .filter(
+                (v) =>
+                    v.side !== u.side &&
+                    v.hp > 0 &&
+                    distance2(v, { x, y }) <= (r + (v.radius ?? 6.5)) ** 2,
+            )
+            .sort((a, b) => a.id - b.id);
+    const lookup = (f, id) =>
+        id < 0
+            ? f.defenders.find((v) => v.id === id && v.hp > 0)
+            : f.units.find((v) => v.id === id && v.hp > 0);
+    const direction = (u, x, y) => {
+        const dx = x - u.x,
+            dy = y - u.y,
+            d = Math.hypot(dx, dy);
+        return d > 1e-8 ? [dx / d, dy / d] : [u.facing, 0];
     };
-    function areaSpecial(f,u,x,y,r,damage,push,kind) {
-        const center={x,y};
-        for(const v of nearby(f,u,x,y,r)) if(grounded(v)) f.damage(v,u,damage,push,'giantBlast',center);
-        for(const v of f.defenders)if(v.side!==u.side&&v.hp>0&&distance2(v,center)<=(r+v.radius)**2)f.damage(v,u,damage*0.5,0,'giantBlast',center);
-        f.effect(kind,x,y,u.side,0.65,{radius:r,seed:u.id});
-    }
-    function sweepBasic(f,u,target,s) {
-        const a=u.special,spec=u.spec,before=target.hp,onGround=grounded(target);
-        f.damage(target,u,spec.damage,spec.push,'melee');
-        if(target.hp>=before)return;
-        a.gauge=Math.min(s.every-1,a.gauge+1);
-        if(target.isStructure||!onGround)return;
-        for(const v of nearby(f,u,target.x,target.y,s.splashRadius))if(v!==target&&grounded(v))
-            f.damage(v,u,spec.damage*s.splashRatio,spec.push*0.25,'melee',target);
-        f.effect('specialPunch',target.x,target.y,u.side,0.25,{radius:s.splashRadius});
-    }
-    function channelPulse(f,u,s,target) {
-        const a=u.special;
-        if(s.kind==='flame') {
-            const ux=a.aimX,uy=a.aimY,half=s.arcDegrees*Math.PI/360,c=Math.cos(half),si=Math.sin(half);
-            const hit=v=>SectorGeometry.sectorTouches(ux,uy,c,si,s.length,v.x-u.x,v.y-u.y,v.radius??6.5);
-            for(const v of nearby(f,u,u.x,u.y,s.length))if(grounded(v)&&hit(v))f.damage(v,u,u.spec.damage,0,'bolt');
-            for(const v of f.defenders)if(v.side!==u.side&&v.hp>0&&hit(v))f.damage(v,u,u.spec.damage*0.5,0,'bolt');
-            f.effect('specialFlame',u.x,u.y,u.side,0.24,{dx:ux,dy:uy,radius:s.length});
-        } else if(s.kind==='electric') {
-            let from=u;
-            for(const id of a.hits){const v=lookup(f,id);if(!v)continue;f.effect('specialArc',v.x,v.y,u.side,0.24,{dx:from.x-v.x,dy:from.y-v.y,seed:v.id,count:1});f.damage(v,u,u.spec.damage*(v.isStructure?0.5:1),0,'bolt');from=v;}
-        } else if(target&&target.hp>0) {
-            f.effect('specialGun',target.x,target.y,u.side,0.17,{dx:u.x-target.x,dy:u.y-target.y,seed:u.id});
-            f.damage(target,u,u.spec.damage,0,'bolt');f.stats.shots++;
-            if(target.hp<=0)SustainedAttack.cut(f,a.sustain,s.sustain);
+    const phase = (f, u, name, ms) => {
+        const a = u.special;
+        a.phase = name;
+        a.startTick = f.tick;
+        a.endTick = f.tick + durationTicks(f, ms);
+    };
+    const aim = (f, u, x, y, turnDegrees) => {
+        const a = u.special,
+            [dx, dy] = direction(u, x, y),
+            angle = Math.atan2(dy, dx);
+        if (!a.aimX && !a.aimY) {
+            a.aimX = dx;
+            a.aimY = dy;
+            return;
         }
-        u.attack=1;
+        const old = Math.atan2(a.aimY, a.aimX),
+            delta = Math.atan2(Math.sin(angle - old), Math.cos(angle - old)),
+            step = (turnDegrees * Math.PI) / 180 / settings.tickRate;
+        const next = old + clamp(delta, -step, step);
+        a.aimX = Math.round(Math.cos(next) * 10000) / 10000;
+        a.aimY = Math.round(Math.sin(next) * 10000) / 10000;
+    };
+    function areaSpecial(f, u, x, y, r, damage, push, kind) {
+        const center = { x, y };
+        for (const v of nearby(f, u, x, y, r))
+            if (grounded(v)) f.damage(v, u, damage, push, 'giantBlast', center);
+        for (const v of f.defenders)
+            if (v.side !== u.side && v.hp > 0 && distance2(v, center) <= (r + v.radius) ** 2)
+                f.damage(v, u, damage * 0.5, 0, 'giantBlast', center);
+        f.effect(kind, x, y, u.side, 0.65, { radius: r, seed: u.id });
     }
-    function relink(f,u,s,target) {
-        const ids=u.special.hits;let from=u,k=0;
-        for(;k<ids.length;k++){const v=lookup(f,ids[k]),r=k===0?u.spec.range+(v?.radius??0):s.bounceRange;if(!v||distance2(v,from)>r*r)break;from=v;}
-        ids.length=k;
-        while(ids.length<s.links){
-            const r=ids.length?s.bounceRange:u.spec.range;
-            const list=nearby(f,u,from.x,from.y,r).filter(v=>!ids.includes(v.id)&&distance2(v,from)<=r*r).sort((a,b)=>distance2(a,from)-distance2(b,from)||a.id-b.id);
-            const v=!ids.length&&target&&target.hp>0&&distance2(target,u)<=(u.spec.range+(target.radius??0))**2?target:list[0];
-            if(!v)break;ids.push(v.id);from=v;
+    function sweepBasic(f, u, target, s) {
+        const a = u.special,
+            spec = u.spec,
+            before = target.hp,
+            onGround = grounded(target);
+        f.damage(target, u, spec.damage, spec.push, 'melee');
+        if (target.hp >= before) return;
+        a.gauge = Math.min(s.every - 1, a.gauge + 1);
+        if (target.isStructure || !onGround) return;
+        for (const v of nearby(f, u, target.x, target.y, s.splashRadius))
+            if (v !== target && grounded(v))
+                f.damage(v, u, spec.damage * s.splashRatio, spec.push * 0.25, 'melee', target);
+        f.effect('specialPunch', target.x, target.y, u.side, 0.25, { radius: s.splashRadius });
+    }
+    function channelPulse(f, u, s, target) {
+        const a = u.special;
+        if (s.kind === 'flame') {
+            const ux = a.aimX,
+                uy = a.aimY,
+                half = (s.arcDegrees * Math.PI) / 360,
+                c = Math.cos(half),
+                si = Math.sin(half);
+            const hit = (v) =>
+                SectorGeometry.sectorTouches(
+                    ux,
+                    uy,
+                    c,
+                    si,
+                    s.length,
+                    v.x - u.x,
+                    v.y - u.y,
+                    v.radius ?? 6.5,
+                );
+            for (const v of nearby(f, u, u.x, u.y, s.length))
+                if (grounded(v) && hit(v)) f.damage(v, u, u.spec.damage, 0, 'bolt');
+            for (const v of f.defenders)
+                if (v.side !== u.side && v.hp > 0 && hit(v))
+                    f.damage(v, u, u.spec.damage * 0.5, 0, 'bolt');
+            f.effect('specialFlame', u.x, u.y, u.side, 0.24, { dx: ux, dy: uy, radius: s.length });
+        } else if (s.kind === 'electric') {
+            let from = u;
+            for (const id of a.hits) {
+                const v = lookup(f, id);
+                if (!v) continue;
+                f.effect('specialArc', v.x, v.y, u.side, 0.24, {
+                    dx: from.x - v.x,
+                    dy: from.y - v.y,
+                    seed: v.id,
+                    count: 1,
+                });
+                f.damage(v, u, u.spec.damage * (v.isStructure ? 0.5 : 1), 0, 'bolt');
+                from = v;
+            }
+        } else if (target && target.hp > 0) {
+            f.effect('specialGun', target.x, target.y, u.side, 0.17, {
+                dx: u.x - target.x,
+                dy: u.y - target.y,
+                seed: u.id,
+            });
+            f.damage(target, u, u.spec.damage, 0, 'bolt');
+            f.stats.shots++;
+            if (target.hp <= 0) SustainedAttack.cut(f, a.sustain, s.sustain);
+        }
+        u.attack = 1;
+    }
+    function relink(f, u, s, target) {
+        const ids = u.special.hits;
+        let from = u,
+            k = 0;
+        for (; k < ids.length; k++) {
+            const v = lookup(f, ids[k]),
+                r = k === 0 ? u.spec.range + (v?.radius ?? 0) : s.bounceRange;
+            if (!v || distance2(v, from) > r * r) break;
+            from = v;
+        }
+        ids.length = k;
+        while (ids.length < s.links) {
+            const r = ids.length ? s.bounceRange : u.spec.range;
+            const list = nearby(f, u, from.x, from.y, r)
+                .filter((v) => !ids.includes(v.id) && distance2(v, from) <= r * r)
+                .sort((a, b) => distance2(a, from) - distance2(b, from) || a.id - b.id);
+            const v =
+                !ids.length &&
+                target &&
+                target.hp > 0 &&
+                distance2(target, u) <= (u.spec.range + (target.radius ?? 0)) ** 2
+                    ? target
+                    : list[0];
+            if (!v) break;
+            ids.push(v.id);
+            from = v;
         }
     }
     const behaviors = {
-        blast(f,u,s,target,ctx) {
-            const a=u.special;
-            if(a.phase==='warn'){
-                if(f.tick>=a.endTick){areaSpecial(f,u,a.centerX,a.centerY,s.radius,u.spec.damage,s.push,'specialBlast');u.vx-=a.aimX*s.recoilSpeed;u.vy-=a.aimY*s.recoilSpeed;u.vz=s.lift;u.z=Math.max(.01,u.z);phase(f,u,'recover',s.recoverMs);a.readyTick=a.endTick;}
+        blast(f, u, s, target, ctx) {
+            const a = u.special;
+            if (a.phase === 'warn') {
+                if (f.tick >= a.endTick) {
+                    areaSpecial(
+                        f,
+                        u,
+                        a.centerX,
+                        a.centerY,
+                        s.radius,
+                        u.spec.damage,
+                        s.push,
+                        'specialBlast',
+                    );
+                    u.vx -= a.aimX * s.recoilSpeed;
+                    u.vy -= a.aimY * s.recoilSpeed;
+                    u.vz = s.lift;
+                    u.z = Math.max(0.01, u.z);
+                    phase(f, u, 'recover', s.recoverMs);
+                    a.readyTick = a.endTick;
+                }
                 return true;
             }
-            if(a.phase==='recover'){if(f.tick<a.endTick||!grounded(u))return true;phase(f,u,'idle',0);}
-            if(!ctx.inRange)return false;
-            if(f.tick>=a.readyTick){[a.aimX,a.aimY]=direction(u,target.x,target.y);a.centerX=u.x;a.centerY=u.y;phase(f,u,'warn',s.windupMs);}
+            if (a.phase === 'recover') {
+                if (f.tick < a.endTick || !grounded(u)) return true;
+                phase(f, u, 'idle', 0);
+            }
+            if (!ctx.inRange) return false;
+            if (f.tick >= a.readyTick) {
+                [a.aimX, a.aimY] = direction(u, target.x, target.y);
+                a.centerX = u.x;
+                a.centerY = u.y;
+                phase(f, u, 'warn', s.windupMs);
+            }
             return true;
         },
-        channel(f,u,s,target,ctx) {
-            const a=u.special,active=SustainedAttack.advance(f,a.sustain);
-            if(s.kind==='flame'&&target)aim(f,u,target.x,target.y,s.turnDegreesPerSecond);
-            if(!active){
-                if(a.phase==='channel'){phase(f,u,'idle',0);a.hits.length=0;}
-                if(!ctx.inRange)return false;
-                if(!SustainedAttack.ready(f,a.sustain))return true;
-                if(s.kind==='flame'&&!SectorGeometry.sectorTouches(a.aimX,a.aimY,Math.cos(s.arcDegrees*Math.PI/360),Math.sin(s.arcDegrees*Math.PI/360),s.length,target.x-u.x,target.y-u.y,target.radius??6.5))return true;
-                SustainedAttack.start(f,a.sustain,s.sustain);a.phase='channel';a.startTick=f.tick;a.endTick=a.sustain.endTick;a.targetId=target.id;a.hits.length=0;
+        channel(f, u, s, target, ctx) {
+            const a = u.special,
+                active = SustainedAttack.advance(f, a.sustain);
+            if (s.kind === 'flame' && target) aim(f, u, target.x, target.y, s.turnDegreesPerSecond);
+            if (!active) {
+                if (a.phase === 'channel') {
+                    phase(f, u, 'idle', 0);
+                    a.hits.length = 0;
+                }
+                if (!ctx.inRange) return false;
+                if (!SustainedAttack.ready(f, a.sustain)) return true;
+                if (
+                    s.kind === 'flame' &&
+                    !SectorGeometry.sectorTouches(
+                        a.aimX,
+                        a.aimY,
+                        Math.cos((s.arcDegrees * Math.PI) / 360),
+                        Math.sin((s.arcDegrees * Math.PI) / 360),
+                        s.length,
+                        target.x - u.x,
+                        target.y - u.y,
+                        target.radius ?? 6.5,
+                    )
+                )
+                    return true;
+                SustainedAttack.start(f, a.sustain, s.sustain);
+                a.phase = 'channel';
+                a.startTick = f.tick;
+                a.endTick = a.sustain.endTick;
+                a.targetId = target.id;
+                a.hits.length = 0;
             }
-            if(s.kind==='gunner'){
-                target=lookup(f,a.targetId);
-                if(!target||distance2(u,target)>(u.spec.range+(target.radius??0))**2){SustainedAttack.cut(f,a.sustain,s.sustain);phase(f,u,'idle',0);return true;}
-                [a.aimX,a.aimY]=direction(u,target.x,target.y);
+            if (s.kind === 'gunner') {
+                target = lookup(f, a.targetId);
+                if (!target || distance2(u, target) > (u.spec.range + (target.radius ?? 0)) ** 2) {
+                    SustainedAttack.cut(f, a.sustain, s.sustain);
+                    phase(f, u, 'idle', 0);
+                    return true;
+                }
+                [a.aimX, a.aimY] = direction(u, target.x, target.y);
             }
-            if(s.kind==='electric')relink(f,u,s,target);
-            if(SustainedAttack.takeTick(f,a.sustain,s.sustain))channelPulse(f,u,s,target);
+            if (s.kind === 'electric') relink(f, u, s, target);
+            if (SustainedAttack.takeTick(f, a.sustain, s.sustain)) channelPulse(f, u, s, target);
             return true;
         },
-        roller(f,u,s,_target,ctx,dt) {
-            const roll=u.special.roll;
-            let speed=Math.hypot(u.vx,u.vy),[gx,gy]=direction(u,ctx.gx,ctx.gy),hx=roll.dx,hy=roll.dy;
-            if(speed>1e-9){hx=u.vx/speed;hy=u.vy/speed;}else if(!Math.hypot(hx,hy)){hx=gx;hy=gy;}
-            if(!roll.kicked){roll.kicked=true;speed=s.topSpeed*s.launchSpeedRatio;}
-            else {
+        roller(f, u, s, _target, ctx, dt) {
+            const roll = u.special.roll;
+            let speed = Math.hypot(u.vx, u.vy),
+                [gx, gy] = direction(u, ctx.gx, ctx.gy),
+                hx = roll.dx,
+                hy = roll.dy;
+            if (speed > 1e-9) {
+                hx = u.vx / speed;
+                hy = u.vy / speed;
+            } else if (!Math.hypot(hx, hy)) {
+                hx = gx;
+                hy = gy;
+            }
+            if (!roll.kicked) {
+                roll.kicked = true;
+                speed = s.topSpeed * s.launchSpeedRatio;
+            } else {
                 // RollingBody.step: rational half-angle steering and drive/drag equilibrium.
-                const ratio=Math.min(1,speed/s.topSpeed),limit=(s.turnRateSlow+(s.turnRateTop-s.turnRateSlow)*ratio)*Math.PI/180*dt,t=limit/2,c=(1-t*t)/(1+t*t),si=2*t/(1+t*t),cross=hx*gy-hy*gx,dot=hx*gx+hy*gy;
-                if(dot>0&&Math.abs(cross)*c<=dot*si){hx=gx;hy=gy;}else{const turn=cross>=0?si:-si,nx=hx*c-hy*turn,ny=hx*turn+hy*c,len=Math.hypot(nx,ny);hx=nx/len;hy=ny/len;}
-                speed=Math.max(0,speed+(s.topSpeed*s.drag*Math.max(0,hx*gx+hy*gy)-s.drag*speed)*dt);
+                const ratio = Math.min(1, speed / s.topSpeed),
+                    limit =
+                        (((s.turnRateSlow + (s.turnRateTop - s.turnRateSlow) * ratio) * Math.PI) /
+                            180) *
+                        dt,
+                    t = limit / 2,
+                    c = (1 - t * t) / (1 + t * t),
+                    si = (2 * t) / (1 + t * t),
+                    cross = hx * gy - hy * gx,
+                    dot = hx * gx + hy * gy;
+                if (dot > 0 && Math.abs(cross) * c <= dot * si) {
+                    hx = gx;
+                    hy = gy;
+                } else {
+                    const turn = cross >= 0 ? si : -si,
+                        nx = hx * c - hy * turn,
+                        ny = hx * turn + hy * c,
+                        len = Math.hypot(nx, ny);
+                    hx = nx / len;
+                    hy = ny / len;
+                }
+                speed = Math.max(
+                    0,
+                    speed +
+                        (s.topSpeed * s.drag * Math.max(0, hx * gx + hy * gy) - s.drag * speed) *
+                            dt,
+                );
             }
-            roll.dx=hx;roll.dy=hy;u.vx=hx*speed;u.vy=hy*speed;u.special.phase='roll';u.moving=true;return true;
+            roll.dx = hx;
+            roll.dy = hy;
+            u.vx = hx * speed;
+            u.vy = hy * speed;
+            u.special.phase = 'roll';
+            u.moving = true;
+            return true;
         },
-        leap(f,u,s,target,ctx) {
-            const a=u.special;
-            if(a.phase==='airborne')return true;
-            if(a.phase==='land'){if(f.tick<a.endTick)return true;phase(f,u,'idle',0);}
-            if(a.phase==='leapPrep'){
-                if(f.tick>=a.endTick){const d=Math.hypot(a.centerX-u.x,a.centerY-u.y),travel=Math.max(0,d-u.radius-7),flight=2*s.lift/900,[dx,dy]=direction(u,a.centerX,a.centerY);u.vx=dx*travel/flight;u.vy=dy*travel/flight;u.vz=s.lift;u.z=.01;phase(f,u,'airborne',Math.ceil(flight*1000));}
+        leap(f, u, s, target, ctx) {
+            const a = u.special;
+            if (a.phase === 'airborne') return true;
+            if (a.phase === 'land') {
+                if (f.tick < a.endTick) return true;
+                phase(f, u, 'idle', 0);
+            }
+            if (a.phase === 'leapPrep') {
+                if (f.tick >= a.endTick) {
+                    const d = Math.hypot(a.centerX - u.x, a.centerY - u.y),
+                        travel = Math.max(0, d - u.radius - 7),
+                        flight = (2 * s.lift) / 900,
+                        [dx, dy] = direction(u, a.centerX, a.centerY);
+                    u.vx = (dx * travel) / flight;
+                    u.vy = (dy * travel) / flight;
+                    u.vz = s.lift;
+                    u.z = 0.01;
+                    phase(f, u, 'airborne', Math.ceil(flight * 1000));
+                }
                 return true;
             }
-            if(target&&!target.isStructure&&!ctx.inRange&&ctx.d<=u.spec.range+s.range&&f.tick>=a.readyTick){a.centerX=target.x;a.centerY=target.y;phase(f,u,'leapPrep',s.windupMs);return true;}
+            if (
+                target &&
+                !target.isStructure &&
+                !ctx.inRange &&
+                ctx.d <= u.spec.range + s.range &&
+                f.tick >= a.readyTick
+            ) {
+                a.centerX = target.x;
+                a.centerY = target.y;
+                phase(f, u, 'leapPrep', s.windupMs);
+                return true;
+            }
             return false;
         },
-        sweep(f,u,s) {
-            const a=u.special;if(a.phase!=='sweep')return false;
-            const wind=durationTicks(f,s.windupMs),span=durationTicks(f,s.activeMs),elapsed=f.tick-a.startTick-wind;
-            if(elapsed>=0&&elapsed<span){
-                const from=Math.PI*elapsed/span,to=Math.PI*(elapsed+1)/span,mid=(from+to)/2,half=(to-from)/2;
-                for(const v of nearby(f,u,u.x,u.y,s.radius)){
-                    if(!grounded(v)||a.hits.includes(v.id))continue;
-                    const dx=v.x-u.x,dy=v.y-u.y,d=Math.hypot(dx,dy),padding=d<=(v.radius??6.5)?Math.PI:Math.asin((v.radius??6.5)/d),angle=Math.atan2(dy,dx)-mid,offset=Math.abs(Math.atan2(Math.sin(2*angle),Math.cos(2*angle)))/2;
-                    if(offset>half+padding)continue;
-                    a.hits.push(v.id);f.damage(v,u,u.spec.damage,s.push,'giantBlast');
+        sweep(f, u, s) {
+            const a = u.special;
+            if (a.phase !== 'sweep') return false;
+            const wind = durationTicks(f, s.windupMs),
+                span = durationTicks(f, s.activeMs),
+                elapsed = f.tick - a.startTick - wind;
+            if (elapsed >= 0 && elapsed < span) {
+                const from = (Math.PI * elapsed) / span,
+                    to = (Math.PI * (elapsed + 1)) / span,
+                    mid = (from + to) / 2,
+                    half = (to - from) / 2;
+                for (const v of nearby(f, u, u.x, u.y, s.radius)) {
+                    if (!grounded(v) || a.hits.includes(v.id)) continue;
+                    const dx = v.x - u.x,
+                        dy = v.y - u.y,
+                        d = Math.hypot(dx, dy),
+                        padding =
+                            d <= (v.radius ?? 6.5) ? Math.PI : Math.asin((v.radius ?? 6.5) / d),
+                        angle = Math.atan2(dy, dx) - mid,
+                        offset = Math.abs(Math.atan2(Math.sin(2 * angle), Math.cos(2 * angle))) / 2;
+                    if (offset > half + padding) continue;
+                    a.hits.push(v.id);
+                    f.damage(v, u, u.spec.damage, s.push, 'giantBlast');
                 }
-                f.effect('specialSweep',u.x,u.y,u.side,0.2,{radius:s.radius,dx:mid,seed:u.id});
+                f.effect('specialSweep', u.x, u.y, u.side, 0.2, {
+                    radius: s.radius,
+                    dx: mid,
+                    seed: u.id,
+                });
             }
-            if(f.tick>=a.endTick){a.hits.length=0;phase(f,u,'idle',0);return false;}return true;
-        },
-        bowl(f,u,s) {
-            const a=u.special;if(a.phase!=='bowl')return false;
-            const release=durationTicks(f,s.windupMs)+durationTicks(f,s.swingMs);
-            if(!a.released&&f.tick-a.startTick>=release){
-                a.released=true;
-                const cfg=s.ball,x=u.x+u.facing*85*u.spec.visualScale;
-                const ball={id:f.nextId++,side:u.side,route:u.route,x,y:u.y,z:0,vz:0,vx:a.aimX*cfg.speed,vy:a.aimY*cfg.speed,radius:cfg.radius,hp:1,spec:{impactMass:cfg.mass,criticalChance:0},ball:true,rollSpec:cfg,rollState:{hits:[]},bornTick:f.tick,spin:((u.id&1)?1:-1)*0.5,charge:1,angle:0,impactRx:0,impactRy:0,sourceId:u.id,impactStartX:x,impactStartY:u.y};
-                f.specialBalls.push(ball);f.effect('specialBowl',x,u.y,u.side,.3,{dx:a.aimX,dy:a.aimY,radius:cfg.radius});
+            if (f.tick >= a.endTick) {
+                a.hits.length = 0;
+                phase(f, u, 'idle', 0);
+                return false;
             }
-            if(f.tick>=a.endTick){phase(f,u,'idle',0);return false;}return true;
-        },
-    };
-    behaviors.flame=behaviors.electric=behaviors.gunner=behaviors.channel;
-    const SpecialCombat = {
-        state(spec){return spec.ability?{phase:'idle',startTick:0,endTick:0,readyTick:0,targetId:0,aimX:0,aimY:0,centerX:0,centerY:0,gauge:0,hits:[],released:false,sustain:SustainedAttack.initialState(),roll:{kicked:false,dx:0,dy:0,hits:[],angle:0}}:null;},
-        interrupt(f,u){
-            const a=u.special,s=u.spec.ability;if(!a)return;
-            if(['airborne','recover','roll','land'].includes(a.phase))return;
-            if(a.sustain.active)SustainedAttack.cut(f,a.sustain,s.sustain);
-            if(a.phase==='bowl'&&!a.released)a.gauge=s.every-1;
-            if(a.phase==='sweep'&&f.tick-a.startTick<durationTicks(f,s.windupMs))a.gauge=s.every-1;
-            if(a.phase!=='idle'){phase(f,u,'idle',0);a.hits.length=0;}
-        },
-        step(f,u,target,ctx,dt){return behaviors[u.spec.ability.kind](f,u,u.spec.ability,target,ctx,dt);},
-        strike(f,u,target){
-            const s=u.spec.ability,a=u.special;if(!s||!s.every)return false;
-            if(a.gauge>=s.every-1){
-                if(s.kind==='sweep'&&!target.isStructure){a.gauge=0;a.hits.length=0;phase(f,u,'sweep',s.windupMs+s.activeMs+s.recoverMs);return true;}
-                if(s.kind==='bowl'){a.gauge=0;a.released=false;[a.aimX,a.aimY]=direction(u,target.x,target.y);phase(f,u,'bowl',s.windupMs+s.swingMs+s.followMs);return true;}
-            }
-            sweepBasic(f,u,target,s);return true;
-        },
-        rolling(u){return u?.hp>0&&grounded(u)&&(u.ball||u.spec?.ability?.kind==='roller');},
-        rollSpec(u){return u.ball?u.rollSpec:u.spec.ability;},
-        hitReady(f,u,id){
-            const hits=u.ball?u.rollState.hits:u.special.roll.hits,since=f.tick-durationTicks(f,this.rollSpec(u).rehitMs);
-            for(let k=hits.length-2;k>=0;k-=2){if(hits[k+1]<=since)hits.splice(k,2);else if(hits[k]===id)return false;}
-            hits.push(id,f.tick);return true;
-        },
-        prepareBalls(f,dt){
-            for(const ball of f.specialBalls){
-                ball.impactStartX=ball.x;ball.impactStartY=ball.y;
-                const s=ball.rollSpec,tau=s.hookMs/1000,left=decay(dt/tau),turn=ball.spin*s.curve*tau*ball.charge*(1-left);
-                ball.charge*=left;turnVelocity(ball,turn);
-            }
-        },
-        contact(f,motion,ev,B,hits){
-            const a=motion.bodies[ev.i],b=ev.j>=0?motion.bodies[ev.j]:null,ra=this.rolling(a),rb=this.rolling(b);
-            if(!ra&&!rb)return false;
-            const solver=motion.solver,closing=solver.closing(ev);
-            if(ev.stuck){if(b&&ev.repeats===solver.maxZeroTimeRepeats){solver.bounce(ev,ra,rb,ra?this.rollSpec(a).wallRestitution:0,rb?this.rollSpec(b).wallRestitution:0);return true;}return false;}
-            if(!(closing>0))return false;
-            if(!b){
-                if(!ra)return false;
-                const spec=this.rollSpec(a);solver.reflect(ev,spec.wallRestitution);
-                const obstacle=ev.obstacle?.id;
-                const target=f.defenders.find(v=>Math.abs(v.id)===obstacle&&v.side!==a.side&&v.hp>0);
-                if(target&&this.hitReady(f,a,target.id))hits.push({a,b:target,amount:Math.min(spec.damageCap??60,closing*0.25),lift:0,x:B.x[ev.i]/motion.fp,y:B.y[ev.i]/motion.fp+motion.minY});
-                return true;
-            }
-            if(a.side===b.side)return false;
-            const hitB=ra&&!b.ball&&closing>=(this.rollSpec(a).minHitSpeed??15)&&this.hitReady(f,a,b.id);
-            const hitA=rb&&!a.ball&&closing>=(this.rollSpec(b).minHitSpeed??15)&&this.hitReady(f,b,a.id);
-            solver.exchange(ev,0.25,a.ball&&B.mass[ev.j]<400?0.1:1,b.ball&&B.mass[ev.i]<400?0.1:1);
-            const impulse=ev.impulse;if(!(impulse>0))return true;
-            const queue=(source,target,idx)=>{const spec=this.rollSpec(source);hits.push({a:source,b:target,amount:Math.min(spec.damageCap??70,impulse*spec.damagePerImpulse),lift:Math.min(260,impulse/motion.mass(target)*spec.liftRatio),x:B.x[idx]/motion.fp,y:B.y[idx]/motion.fp+motion.minY});};
-            if(hitB)queue(a,b,ev.j);if(hitA)queue(b,a,ev.i);
             return true;
         },
-        afterSolve(f,hits){
-            for(const h of hits){if(h.b.hp<=0)continue;
-                if(!h.b.isStructure&&h.lift>65&&grounded(h.b)){h.b.vz=h.lift;h.b.z=.01;f.impactPhysics.stats.launches++;}
-                f.damage(h.b,h.a,h.amount,0,'giantBlast',{x:h.x,y:h.y},true);
-                f.effect('specialRollHit',h.x,h.y,h.a.side,.25,{radius:24,seed:h.a.id});
+        bowl(f, u, s) {
+            const a = u.special;
+            if (a.phase !== 'bowl') return false;
+            const release = durationTicks(f, s.windupMs) + durationTicks(f, s.swingMs);
+            if (!a.released && f.tick - a.startTick >= release) {
+                a.released = true;
+                const cfg = s.ball,
+                    x = u.x + u.facing * 85 * u.spec.visualScale;
+                const ball = {
+                    id: f.nextId++,
+                    side: u.side,
+                    route: u.route,
+                    x,
+                    y: u.y,
+                    z: 0,
+                    vz: 0,
+                    vx: a.aimX * cfg.speed,
+                    vy: a.aimY * cfg.speed,
+                    radius: cfg.radius,
+                    hp: 1,
+                    spec: { impactMass: cfg.mass, criticalChance: 0 },
+                    ball: true,
+                    rollSpec: cfg,
+                    rollState: { hits: [] },
+                    bornTick: f.tick,
+                    spin: (u.id & 1 ? 1 : -1) * 0.5,
+                    charge: 1,
+                    angle: 0,
+                    impactRx: 0,
+                    impactRy: 0,
+                    sourceId: u.id,
+                    impactStartX: x,
+                    impactStartY: u.y,
+                };
+                f.specialBalls.push(ball);
+                f.effect('specialBowl', x, u.y, u.side, 0.3, {
+                    dx: a.aimX,
+                    dy: a.aimY,
+                    radius: cfg.radius,
+                });
             }
-            for(const u of f.units)if(u.hp>0&&u.special?.phase==='airborne'&&grounded(u)){
-                const s=u.spec.ability;areaSpecial(f,u,u.x,u.y,s.radius,s.damage,s.push,'specialLeap');
-                phase(f,u,'land',s.recoverMs);u.special.readyTick=f.tick+durationTicks(f,s.cooldownMs);
+            if (f.tick >= a.endTick) {
+                phase(f, u, 'idle', 0);
+                return false;
             }
-            f.specialBalls=f.specialBalls.filter(b=>f.tick-b.bornTick<durationTicks(f,b.rollSpec.lifeMs)&&Math.hypot(b.vx,b.vy)>8);
+            return true;
+        },
+    };
+    behaviors.flame = behaviors.electric = behaviors.gunner = behaviors.channel;
+    const SpecialCombat = {
+        state(spec) {
+            return spec.ability
+                ? {
+                      phase: 'idle',
+                      startTick: 0,
+                      endTick: 0,
+                      readyTick: 0,
+                      targetId: 0,
+                      aimX: 0,
+                      aimY: 0,
+                      centerX: 0,
+                      centerY: 0,
+                      gauge: 0,
+                      hits: [],
+                      released: false,
+                      sustain: SustainedAttack.initialState(),
+                      roll: { kicked: false, dx: 0, dy: 0, hits: [], angle: 0 },
+                  }
+                : null;
+        },
+        interrupt(f, u) {
+            const a = u.special,
+                s = u.spec.ability;
+            if (!a) return;
+            if (['airborne', 'recover', 'roll', 'land'].includes(a.phase)) return;
+            if (a.sustain.active) SustainedAttack.cut(f, a.sustain, s.sustain);
+            if (a.phase === 'bowl' && !a.released) a.gauge = s.every - 1;
+            if (a.phase === 'sweep' && f.tick - a.startTick < durationTicks(f, s.windupMs))
+                a.gauge = s.every - 1;
+            if (a.phase !== 'idle') {
+                phase(f, u, 'idle', 0);
+                a.hits.length = 0;
+            }
+        },
+        step(f, u, target, ctx, dt) {
+            return behaviors[u.spec.ability.kind](f, u, u.spec.ability, target, ctx, dt);
+        },
+        strike(f, u, target) {
+            const s = u.spec.ability,
+                a = u.special;
+            if (!s || !s.every) return false;
+            if (a.gauge >= s.every - 1) {
+                if (s.kind === 'sweep' && !target.isStructure) {
+                    a.gauge = 0;
+                    a.hits.length = 0;
+                    phase(f, u, 'sweep', s.windupMs + s.activeMs + s.recoverMs);
+                    return true;
+                }
+                if (s.kind === 'bowl') {
+                    a.gauge = 0;
+                    a.released = false;
+                    [a.aimX, a.aimY] = direction(u, target.x, target.y);
+                    phase(f, u, 'bowl', s.windupMs + s.swingMs + s.followMs);
+                    return true;
+                }
+            }
+            sweepBasic(f, u, target, s);
+            return true;
+        },
+        rolling(u) {
+            return u?.hp > 0 && grounded(u) && (u.ball || u.spec?.ability?.kind === 'roller');
+        },
+        rollSpec(u) {
+            return u.ball ? u.rollSpec : u.spec.ability;
+        },
+        hitReady(f, u, id) {
+            const hits = u.ball ? u.rollState.hits : u.special.roll.hits,
+                since = f.tick - durationTicks(f, this.rollSpec(u).rehitMs);
+            for (let k = hits.length - 2; k >= 0; k -= 2) {
+                if (hits[k + 1] <= since) hits.splice(k, 2);
+                else if (hits[k] === id) return false;
+            }
+            hits.push(id, f.tick);
+            return true;
+        },
+        prepareBalls(f, dt) {
+            for (const ball of f.specialBalls) {
+                ball.impactStartX = ball.x;
+                ball.impactStartY = ball.y;
+                const s = ball.rollSpec,
+                    tau = s.hookMs / 1000,
+                    left = decay(dt / tau),
+                    turn = ball.spin * s.curve * tau * ball.charge * (1 - left);
+                ball.charge *= left;
+                turnVelocity(ball, turn);
+            }
+        },
+        contact(f, motion, ev, B, hits) {
+            const a = motion.bodies[ev.i],
+                b = ev.j >= 0 ? motion.bodies[ev.j] : null,
+                ra = this.rolling(a),
+                rb = this.rolling(b);
+            if (!ra && !rb) return false;
+            const solver = motion.solver,
+                closing = solver.closing(ev);
+            if (ev.stuck) {
+                if (b && ev.repeats === solver.maxZeroTimeRepeats) {
+                    solver.bounce(
+                        ev,
+                        ra,
+                        rb,
+                        ra ? this.rollSpec(a).wallRestitution : 0,
+                        rb ? this.rollSpec(b).wallRestitution : 0,
+                    );
+                    return true;
+                }
+                return false;
+            }
+            if (!(closing > 0)) return false;
+            if (!b) {
+                if (!ra) return false;
+                const spec = this.rollSpec(a);
+                solver.reflect(ev, spec.wallRestitution);
+                const obstacle = ev.obstacle?.id;
+                const target = f.defenders.find(
+                    (v) => Math.abs(v.id) === obstacle && v.side !== a.side && v.hp > 0,
+                );
+                if (target && this.hitReady(f, a, target.id))
+                    hits.push({
+                        a,
+                        b: target,
+                        amount: Math.min(spec.damageCap ?? 60, closing * 0.25),
+                        lift: 0,
+                        x: B.x[ev.i] / motion.fp,
+                        y: B.y[ev.i] / motion.fp + motion.minY,
+                    });
+                return true;
+            }
+            if (a.side === b.side) return false;
+            const hitB =
+                ra &&
+                !b.ball &&
+                closing >= (this.rollSpec(a).minHitSpeed ?? 15) &&
+                this.hitReady(f, a, b.id);
+            const hitA =
+                rb &&
+                !a.ball &&
+                closing >= (this.rollSpec(b).minHitSpeed ?? 15) &&
+                this.hitReady(f, b, a.id);
+            solver.exchange(
+                ev,
+                0.25,
+                a.ball && B.mass[ev.j] < 400 ? 0.1 : 1,
+                b.ball && B.mass[ev.i] < 400 ? 0.1 : 1,
+            );
+            const impulse = ev.impulse;
+            if (!(impulse > 0)) return true;
+            const queue = (source, target, idx) => {
+                const spec = this.rollSpec(source);
+                hits.push({
+                    a: source,
+                    b: target,
+                    amount: Math.min(spec.damageCap ?? 70, impulse * spec.damagePerImpulse),
+                    lift: Math.min(260, (impulse / motion.mass(target)) * spec.liftRatio),
+                    x: B.x[idx] / motion.fp,
+                    y: B.y[idx] / motion.fp + motion.minY,
+                });
+            };
+            if (hitB) queue(a, b, ev.j);
+            if (hitA) queue(b, a, ev.i);
+            return true;
+        },
+        afterSolve(f, hits) {
+            for (const h of hits) {
+                if (h.b.hp <= 0) continue;
+                if (!h.b.isStructure && h.lift > 65 && grounded(h.b)) {
+                    h.b.vz = h.lift;
+                    h.b.z = 0.01;
+                    f.impactPhysics.stats.launches++;
+                }
+                f.damage(h.b, h.a, h.amount, 0, 'giantBlast', { x: h.x, y: h.y }, true);
+                f.effect('specialRollHit', h.x, h.y, h.a.side, 0.25, { radius: 24, seed: h.a.id });
+            }
+            for (const u of f.units)
+                if (u.hp > 0 && u.special?.phase === 'airborne' && grounded(u)) {
+                    const s = u.spec.ability;
+                    areaSpecial(f, u, u.x, u.y, s.radius, s.damage, s.push, 'specialLeap');
+                    phase(f, u, 'land', s.recoverMs);
+                    u.special.readyTick = f.tick + durationTicks(f, s.cooldownMs);
+                }
+            f.specialBalls = f.specialBalls.filter(
+                (b) =>
+                    f.tick - b.bornTick < durationTicks(f, b.rollSpec.lifeMs) &&
+                    Math.hypot(b.vx, b.vy) > 8,
+            );
         },
     };
     class ImpactMotion {
@@ -803,11 +1384,14 @@ globalThis.Battle = (() => {
             // Rollers and free balls pass allies and exchange momentum with enemies.
             this.solver.setRelations(
                 6,
-                Uint8Array.from(Array.from({length:36},(_,k)=>{
-                    const i=Math.floor(k/6),j=k%6;
-                    if((i>=4||j>=4)&&i%2===j%2)return this.sdk.PASS;
-                    return i===j&&i<2?SOFT:SOLID;
-                })),
+                Uint8Array.from(
+                    Array.from({ length: 36 }, (_, k) => {
+                        const i = Math.floor(k / 6),
+                            j = k % 6;
+                        if ((i >= 4 || j >= 4) && i % 2 === j % 2) return this.sdk.PASS;
+                        return i === j && i < 2 ? SOFT : SOLID;
+                    }),
+                ),
             );
             this.event = new ContactEvent();
             this.fallen = [];
@@ -952,7 +1536,7 @@ globalThis.Battle = (() => {
                     j = ev.j;
                 const chainI = this.bodies[i]?.chainForce ?? 1;
                 const chainJ = j >= 0 ? (this.bodies[j]?.chainForce ?? 1) : 1;
-                if (SpecialCombat.contact(F,this,ev,B,rollingHits)) {
+                if (SpecialCombat.contact(F, this, ev, B, rollingHits)) {
                     // The contact solver owns the exchange and reflection.
                 } else if (
                     j >= 0 &&
@@ -971,13 +1555,17 @@ globalThis.Battle = (() => {
             for (let i = 0; i < this.bodies.length; i++) {
                 const u = this.bodies[i],
                     oldZ = u.z ?? 0;
-                const traveled = Math.hypot(B.x[i]/fp-u.impactStartX,B.y[i]/fp+this.minY-u.impactStartY);
+                const traveled = Math.hypot(
+                    B.x[i] / fp - u.impactStartX,
+                    B.y[i] / fp + this.minY - u.impactStartY,
+                );
                 u.x = B.x[i] / fp;
                 u.y = B.y[i] / fp + this.minY;
                 const tower = F.towers[1 - u.side][u.route];
                 const dir = u.side === 0 ? 1 : -1;
                 if (
-                    !u.ball && u.hp > 0 &&
+                    !u.ball &&
+                    u.hp > 0 &&
                     tower.hp > 0 &&
                     (u.impactStartX - tower.x) * dir < 0 &&
                     (u.x - tower.x) * dir >= 0
@@ -1002,11 +1590,16 @@ globalThis.Battle = (() => {
                     F.effect('landing', u.x, u.y, u.side, 0.28, { seed: u.id });
                 }
                 const rolling = SpecialCombat.rolling(u);
-                const damping = Math.exp(-(u.ball ? u.rollSpec.drag : rolling ? 0 : u.z > 0 ? 0.5 : 6) * dt);
+                const damping = Math.exp(
+                    -(u.ball ? u.rollSpec.drag : rolling ? 0 : u.z > 0 ? 0.5 : 6) * dt,
+                );
                 u.vx *= damping;
                 u.vy *= damping;
-                if(u.ball)u.angle+=traveled/u.radius*(u.vx<0?-1:1);
-                else if(rolling){u.special.roll.angle+=traveled/u.radius*(u.vx*u.facing<0?-1:1);u.walkDistance+=traveled;}
+                if (u.ball) u.angle += (traveled / u.radius) * (u.vx < 0 ? -1 : 1);
+                else if (rolling) {
+                    u.special.roll.angle += (traveled / u.radius) * (u.vx * u.facing < 0 ? -1 : 1);
+                    u.walkDistance += traveled;
+                }
                 if (Math.hypot(u.vx, u.vy) < 1) {
                     u.vx = 0;
                     u.vy = 0;
@@ -1015,7 +1608,7 @@ globalThis.Battle = (() => {
                     u.chainForce = 1;
                 }
             }
-            SpecialCombat.afterSolve(F,rollingHits);
+            SpecialCombat.afterSolve(F, rollingHits);
             this.stats.airborne = airborne;
             F.metrics.collisionCandidates = this.solver.stats.casts;
             let keep = 0;
@@ -1419,7 +2012,15 @@ globalThis.Battle = (() => {
                 spread: this.random(0x4f6b2200 + key),
             });
         }
-        damage(target, source, power, push, style = 'melee', impact = source, physicalResolved = false) {
+        damage(
+            target,
+            source,
+            power,
+            push,
+            style = 'melee',
+            impact = source,
+            physicalResolved = false,
+        ) {
             if (target.hp <= 0) return;
             const previousHp = target.hp;
             // Separate deterministic gameplay rolls from presentation event IDs.
@@ -1459,7 +2060,8 @@ globalThis.Battle = (() => {
                 this.stats.hits++;
             }
             target.hit = 1;
-            if (!physicalResolved) this.impactPhysics.hit(target, source, push, style, critical, impact);
+            if (!physicalResolved)
+                this.impactPhysics.hit(target, source, push, style, critical, impact);
             if (!target.hp) {
                 this.stats.deaths[target.side]++;
                 if (target.giantKind) this.giantCounts[target.side][target.giantKind]--;
@@ -1474,7 +2076,11 @@ globalThis.Battle = (() => {
         strike(u, target) {
             const s = u.spec;
             this.stats.attacks++;
-            if (SpecialCombat.strike(this,u,target)) {u.travel=0;u.chargeReady=false;return;}
+            if (SpecialCombat.strike(this, u, target)) {
+                u.travel = 0;
+                u.chargeReady = false;
+                return;
+            }
             const dx = target.x - u.x;
             const dy = target.y - u.y;
             const distance = Math.hypot(dx, dy) || 1;
@@ -1785,7 +2391,7 @@ globalThis.Battle = (() => {
                 u.target = null;
             const timing = u.timing;
             if (this.impactPhysics.driven(u) && !SpecialCombat.rolling(u)) {
-                SpecialCombat.interrupt(this,u);
+                SpecialCombat.interrupt(this, u);
                 timing.windup = 0;
                 timing.recoil = this.tickTime.advance(timing.recoil);
                 timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
@@ -1856,9 +2462,9 @@ globalThis.Battle = (() => {
             u.attack = Math.max(0, u.attack - dt * 3.8);
             u.hit = Math.max(0, u.hit - dt * 4.6);
             if (!SpecialCombat.rolling(u)) u.facing = Math.abs(dx) > 0.5 ? Math.sign(dx) : u.facing;
-            if (u.special && SpecialCombat.step(this,u,target,{gx,gy,d,inRange},dt)) {
-                if (!SpecialCombat.rolling(u)) u.moving=false;
-                timing.windup=0;
+            if (u.special && SpecialCombat.step(this, u, target, { gx, gy, d, inRange }, dt)) {
+                if (!SpecialCombat.rolling(u)) u.moving = false;
+                timing.windup = 0;
                 return;
             }
             if (timing.recoil > 0) {
@@ -2088,7 +2694,11 @@ globalThis.Battle = (() => {
             }
             const progress = camp.progress + dt / settings.captureSeconds;
             camp.progress = progress >= 1 - 1e-8 ? 1 : progress;
-            if (camp.progress < 1 || this.count(leader) + this.reservedPopulation(leader) >= settings.armyLimit) return;
+            if (
+                camp.progress < 1 ||
+                this.count(leader) + this.reservedPopulation(leader) >= settings.armyLimit
+            )
+                return;
 
             const giantKind = camp.giantKind,
                 spec = giants[giantKind];
@@ -2126,7 +2736,7 @@ globalThis.Battle = (() => {
                 this.grid.insert(u, u.x, u.y, u.side);
             }
             this.impactPhysics.prepare();
-            SpecialCombat.prepareBalls(this,dt);
+            SpecialCombat.prepareBalls(this, dt);
             this.advanceTactic(dt);
             this.advanceShots(dt);
             this.fireDefenses();

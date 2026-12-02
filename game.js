@@ -345,7 +345,7 @@
         const giant = Object.keys(Battle.giants).find(
             (kind) => battle.giantCounts[enemy][kind] > 0,
         );
-        const special = Battle.specialKeys.find((kind)=>battle.counts[enemy][kind]>0);
+        const special = Battle.specialKeys.find((kind) => battle.counts[enemy][kind] > 0);
         const type = giant ?? special ?? enemyLead();
         view.hidden = type === null;
         if (type === null) return;
@@ -381,7 +381,24 @@
                                 '</small></li>',
                         )
                         .join('') +
-                    '</ul><h3>특수 병종 · 조합</h3><ul class="unit-key">' + Battle.specialKeys.map(id=>'<li><b>'+Battle.specialTypes[id].name+'</b><span>'+Battle.specialTypes[id].description+'</span><small>'+Battle.specialTypes[id].count+'마리 · 친화 '+Battle.specialTypes[id].affinity.map(type=>Battle.types[type].name).join(' / ')+'</small></li>').join('')+'</ul>',
+                    '</ul><h3>특수 병종 · 조합</h3><ul class="unit-key">' +
+                    Battle.specialKeys
+                        .map(
+                            (id) =>
+                                '<li><b>' +
+                                Battle.specialTypes[id].name +
+                                '</b><span>' +
+                                Battle.specialTypes[id].description +
+                                '</span><small>' +
+                                Battle.specialTypes[id].count +
+                                '마리 · 친화 ' +
+                                Battle.specialTypes[id].affinity
+                                    .map((type) => Battle.types[type].name)
+                                    .join(' / ') +
+                                '</small></li>',
+                        )
+                        .join('') +
+                    '</ul>',
                 'units',
             );
             return;
@@ -424,7 +441,8 @@
     }
     function updateCombinationReceipt() {
         if (!combinationReel) return;
-        const r = combinationReel, el = $('#combinationReceipt');
+        const r = combinationReel,
+            el = $('#combinationReceipt');
         const tick = battle.tick;
         if (tick >= r.end + Math.ceil(Battle.settings.tickRate * 1.8)) {
             combinationReel = null;
@@ -433,23 +451,43 @@
         }
         const reveal = tick >= r.end;
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const frame = reveal || reduced ? -1 : Math.floor(Math.pow(Math.max(0, (tick-r.start)/(r.end-r.start)), 0.55)*15);
+        const frame =
+            reveal || reduced
+                ? -1
+                : Math.floor(
+                      Math.pow(Math.max(0, (tick - r.start) / (r.end - r.start)), 0.55) * 15,
+                  );
         if (frame === r.shown && reveal === r.revealed) return;
         r.shown = frame;
         r.revealed = reveal;
         const keys = Battle.specialKeys;
         const middle = frame < 0 ? keys.indexOf(r.type) : frame % keys.length;
-        el.querySelectorAll('canvas').forEach((c,i)=>world.portrait(c,keys[(middle+i-1+keys.length)%keys.length],0));
-        el.classList.toggle('revealed',reveal || reduced);
-        el.querySelector('strong').textContent = reveal ? Battle.allTypes[r.type].name+' '+r.count+'마리 출격!' : reduced ? Battle.allTypes[r.type].name+' '+r.count+'마리 확정' : '특수 병력 조합 중…';
+        el.querySelectorAll('canvas').forEach((c, i) =>
+            world.portrait(c, keys[(middle + i - 1 + keys.length) % keys.length], 0),
+        );
+        el.classList.toggle('revealed', reveal || reduced);
+        el.querySelector('strong').textContent = reveal
+            ? Battle.allTypes[r.type].name + ' ' + r.count + '마리 출격!'
+            : reduced
+              ? Battle.allTypes[r.type].name + ' ' + r.count + '마리 확정'
+              : '특수 병력 조합 중…';
         if (reveal) audio.play('bonus');
     }
     function showLaunchReceipt(outcome) {
         if (outcome.combination) {
             const el = $('#combinationReceipt');
             const start = battle.tick;
-            combinationReel = {type:outcome.unitType,count:outcome.actual,start,end:outcome.revealTick ?? start+8,shown:null,revealed:false};
-            el.querySelector('.combination-materials').textContent = outcome.materials.map(type=>Battle.types[type].name).join(' + ');
+            combinationReel = {
+                type: outcome.unitType,
+                count: outcome.actual,
+                start,
+                end: outcome.revealTick ?? start + 8,
+                shown: null,
+                revealed: false,
+            };
+            el.querySelector('.combination-materials').textContent = outcome.materials
+                .map((type) => Battle.types[type].name)
+                .join(' + ');
             el.hidden = false;
             $('#launchReceipt').hidden = true;
             updateCombinationReceipt();
@@ -561,11 +599,17 @@
         const environmentImage = $('#environmentImage');
         const specialRigImage = $('#specialRigImage');
         if (!rigImage.complete || !environmentImage.complete || !specialRigImage.complete)
-            await Promise.all([rigImage.decode(), environmentImage.decode(), specialRigImage.decode()]);
+            await Promise.all([
+                rigImage.decode(),
+                environmentImage.decode(),
+                specialRigImage.decode(),
+            ]);
         if (
             !rigImage.naturalWidth ||
             !globalThis.NumoriRigData ||
-            !specialRigImage.naturalWidth || !globalThis.NumoriSpecialRigData || !globalThis.NumoriSpecialMotion ||
+            !specialRigImage.naturalWidth ||
+            !globalThis.NumoriSpecialRigData ||
+            !globalThis.NumoriSpecialMotion ||
             environmentImage.naturalWidth !== 1024 ||
             environmentImage.naturalHeight !== 512
         )
@@ -809,7 +853,8 @@
                               selectedRoute = 'bridge';
                               routePreselected = false;
                               audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
-                              if (followOpening) world.followFirstDeployment();
+                              if (p.combination) world.followDeployment(p.route, p.unitType);
+                              else if (followOpening) world.followFirstDeployment();
                               else world.followDeployment(p.route);
                               showLaunchReceipt(p);
                               closeHint();
@@ -1026,7 +1071,7 @@
             [
                 '병종별 출격',
                 Object.keys(Battle.allTypes)
-                    .filter(k=>st.byType[k]>0)
+                    .filter((k) => st.byType[k] > 0)
                     .map((k) => Battle.allTypes[k].name + ' ' + st.byType[k])
                     .join(' · '),
             ],
