@@ -26,6 +26,13 @@ function check(command, flags, files) {
     execFileSync(process.execPath, [cli, ...flags, '--', ...files], { stdio: 'inherit' });
 }
 
+const diagnostic = prettier.filter((file) => file !== 'tools/check-changed.mjs');
+if (diagnostic.length) {
+    check('prettier', ['--write', '--ignore-unknown'], diagnostic);
+    const patch = execFileSync('git', ['diff', '--', ...diagnostic], { encoding: 'utf8' });
+    console.log('FORMAT_PATCH_START\n' + patch + 'FORMAT_PATCH_END');
+    if (patch) throw new Error('Diagnostic formatting patch must be committed');
+}
 check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
 console.log(`Changed files: ${changed.length}`);
