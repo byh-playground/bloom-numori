@@ -85,8 +85,8 @@ async function check(view) {
     assert.equal(await page.locator('#guide').getAttribute('data-step'), 'launch');
     assert.match(await page.locator('#guideText').textContent(), /출격/);
     await page.locator('#gameScreen [data-action="produce"]').click();
-    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'success');
-    assert.match(await page.locator('#guideText').textContent(), /본진/);
+    assert.equal(await page.locator('#guide').getAttribute('data-step'), 'research-ready');
+    assert.match(await page.locator('#guideText').textContent(), /연구/);
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
 
