@@ -1486,8 +1486,8 @@
                 {
                     ring: bake(212, 212 * K + 8, 106, 106 * K + 4, (g) => {
                         oval(g, 0, 0, 100, 100 * K, color + '15', color + '50', 8);
-                        oval(g, 0, 0, 100, 100 * K, null, color, 3);
-                        oval(g, 0, 0, 81, 81 * K, null, color + 'a0', 1.8);
+                        oval(g, 0, 0, 100, 100 * K, 'transparent', color, 3);
+                        oval(g, 0, 0, 81, 81 * K, 'transparent', color + 'a0', 1.8);
                         for (let i = 0; i < 12; i++) {
                             const angle = (i * Math.PI) / 6;
                             const x = Math.cos(angle) * 90;
@@ -1527,6 +1527,21 @@
             path(g, 'M0 -54 23 -29 0 -15Z', '#c6a6ff');
             path(g, 'M0 -15 15 -5 0 8Z', '#6f53b5');
             path(g, 'M0 -15 -15 -5 0 8Z', '#ba9eef');
+        });
+        const tacticExplosion = bake(164, 164, 82, 82, (g) => {
+            const glow = g.createRadialGradient(0, 0, 6, 0, 0, 78);
+            glow.addColorStop(0, '#fff5bd');
+            glow.addColorStop(0.25, '#ffd37b');
+            glow.addColorStop(0.6, '#ff884c86');
+            glow.addColorStop(1, '#ff884c00');
+            oval(g, 0, 0, 78, 78, glow);
+            for (let i = 0; i < 8; i++) {
+                g.save();
+                g.rotate((i * Math.PI) / 4);
+                path(g, 'M-9 -8 -4 -74 6 -45 11 -8Z', '#ffc36f', '#ff8b4d', 1.5);
+                g.restore();
+            }
+            path(g, 'M0 -28 7 -9 29 0 7 7 0 28 -7 7 -29 0 -7 -9Z', '#fffbe0');
         });
         const tacticSpark = bake(20, 20, 10, 10, (g) => {
             path(g, 'M0 -10 2 -2 10 0 2 2 0 10 -2 2 -10 0 -2 -2Z', '#fff8dc');
@@ -1606,6 +1621,7 @@
                 captureZone,
                 tacticPedestal,
                 tacticCrystal,
+                tacticExplosion,
                 tacticSpark,
                 ...Object.values(tacticArt).flatMap((art) => Object.values(art)),
                 ...launchCircles.flat(),
@@ -2267,14 +2283,14 @@
                 m.translate(tactic.x * mx, mapY(tactic.y));
                 const color = tactic.nextSpawn == null ? '#c6a6ff' : '#9c90ad';
                 path(m, 'M0 -8 6 0 0 8 -6 0Z', color, '#483b66', 2);
-                if (fresh) oval(m, 0, 0, 10, 10, null, '#fff5d7', 2);
+                if (fresh) oval(m, 0, 0, 10, 10, 'transparent', '#fff5d7', 2);
                 m.restore();
                 if (fresh && Number.isFinite(last.x) && Number.isFinite(last.y)) {
                     const color = tacticStyles[last.kind][0];
                     const x = last.x * mx;
                     const y = mapY(last.y);
-                    oval(m, x, y, 8, 8, null, '#483b66', 4);
-                    oval(m, x, y, 8, 8, null, color, 2);
+                    oval(m, x, y, 8, 8, 'transparent', '#483b66', 4);
+                    oval(m, x, y, 8, 8, 'transparent', color, 2);
                 }
             }
             const w = Math.min((viewW / zoom) * mx, mini.width - 2),
@@ -2544,7 +2560,7 @@
             }
         }
         function tacticAgeMs(last, time) {
-            return last?.kind ? (time - last.time) * 1000 : Infinity;
+            return last?.kind && Number.isFinite(last.time) ? (time - last.time) * 1000 : Infinity;
         }
         function drawTacticAltar(station) {
             const active = station.nextSpawn == null;
@@ -2593,8 +2609,14 @@
             const scale = radius / 100;
             stampTactic(art.ring, x, y, scale * (0.35 + expand * 0.65), fade);
             stampTactic(art.ring, x, y, scale, fade * 0.8);
-            if (kind !== 'shock') stampTactic(art.beam, x, y, scale, fade * 0.95);
-            else stampTactic(art.ring, x, y, scale * (0.5 + expand * 0.5), fade * 0.85);
+            if (kind === 'bombard') {
+                const flash = Math.max(0, 1 - p * 2.5);
+                stampTactic(tacticExplosion, x, y - 28, scale * (0.65 + expand), flash);
+            } else if (kind === 'shock') {
+                stampTactic(art.ring, x, y, scale * (0.5 + expand * 0.5), fade * 0.85);
+            } else {
+                stampTactic(art.beam, x, y, scale, fade * 0.95);
+            }
             // The symbol is distinct even at the overview zoom and without motion.
             const iconScale = Math.max(1.2, 0.42 / zoom);
             stampTactic(art.glyph, x, y - (moving ? 46 + p * 35 : 46), iconScale, fade);
@@ -2628,8 +2650,8 @@
                 );
             }
         }
-        function drawTacticUnit(unit, time, scale) {
-            if (zoom < 0.42) return;
+        function drawTacticUnit(unit, time, scale, dense) {
+            const detailed = zoom >= 0.42 && !dense;
             const x = unit.x;
             const y = unit.y * K - (unit.z ?? 0);
             const height = unit.giantKind ? 136 : 42 * scale;
@@ -2639,15 +2661,24 @@
             const healing = healAgeMs >= 0 && healAgeMs < tacticTiming.healMs;
             if (shielded) {
                 stampTactic(tacticArt.guard.ring, x, y, unit.giantKind ? 0.6 : 0.2, 0.85);
-                stampTactic(tacticArt.guard.glyph, x - (frenzied ? 8 : 0), y - height, 0.42);
+                if (detailed)
+                    stampTactic(tacticArt.guard.glyph, x - (frenzied ? 8 : 0), y - height, 0.42);
             }
             if (frenzied) {
-                stampTactic(tacticArt.frenzy.glyph, x + (shielded ? 8 : 0), y - height, 0.42);
+                if (detailed)
+                    stampTactic(tacticArt.frenzy.glyph, x + (shielded ? 8 : 0), y - height, 0.42);
+                else stampTactic(tacticArt.frenzy.ring, x, y, unit.giantKind ? 0.5 : 0.14, 0.8);
             }
             if (healing) {
                 const p = healAgeMs / tacticTiming.healMs;
-                const rise = reducedMotion.matches ? 0 : p * 26;
-                stampTactic(tacticArt.heal.glyph, x, y - height - rise - 18, 0.55, 1 - p);
+                const rise = detailed && !reducedMotion.matches ? p * 26 : 0;
+                stampTactic(
+                    tacticArt.heal.glyph,
+                    x,
+                    y - height - rise,
+                    detailed ? 0.55 : 0.35,
+                    1 - p,
+                );
             }
         }
         function siegeDamage(base, side, time) {
@@ -3313,7 +3344,7 @@
                 }
                 if (u.giantKind) {
                     drawGiant(u, t);
-                    if (d.kind === 'unit') drawTacticUnit(u, t, 1);
+                    if (d.kind === 'unit') drawTacticUnit(u, t, 1, dense);
                     continue;
                 }
                 if (d.kind === 'worker') {
@@ -3382,7 +3413,7 @@
                     t,
                     zoom >= 0.5 && (articulateAll || focusActor),
                 );
-                drawTacticUnit(u, t, scale);
+                drawTacticUnit(u, t, scale, dense);
                 if (u.researchLevel > 0) {
                     const level = u.researchLevel;
                     const glow = u.researchAt != null && t - u.researchAt < 0.5;
