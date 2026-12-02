@@ -898,13 +898,70 @@
             }
             options.onAim?.(visible ? route : null);
         }
+        function pickerItems(mode) {
+            const researchChoices = mode === 'research' ? options.researchView?.(reservations())?.choices ?? [] : [];
+            return globalThis.NumoriUnitPicker.types.map((type) => {
+                const name = Battle.types[type].name;
+                if (mode === 'research') {
+                    const choice = researchChoices.find((entry) => entry.type === type);
+                    const plan = choice?.plan;
+                    if (!plan) return { type, ready: false, info: 'Lv.3 완료', detail: name + ' · 최대 단계' };
+                    const digits = Math.max(0, plan.digits - plan.availableDigits);
+                    const ops = Math.max(0, plan.operators - plan.availableOperators);
+                    return {
+                        type,
+                        ready: plan.affordable,
+                        info: '수 ' + plan.availableDigits + '/' + plan.digits,
+                        extra: '연 ' + plan.availableOperators + '/' + plan.operators,
+                        detail: name + ' Lv.' + plan.next + ' · ' + plan.upgrade.detail +
+                            ' · 숫자 ' + plan.availableDigits + '/' + plan.digits + (digits ? ' (' + digits + ' 부족)' : ' ✓') +
+                            ' · 연산 ' + plan.availableOperators + '/' + plan.operators + (ops ? ' (' + ops + ' 부족)' : ' ✓') +
+                            (plan.affordable ? ' · 실패/취소 시 비용 소멸' : ''),
+                    };
+                }
+                const p = state.root && options.preview(state.root, otherCosts(), dispatchRoute(), type, mode === 'hold');
+                const level = options.unitLevel?.(type) ?? 0;
+                return {
+                    type,
+                    ready: mode === 'select' || !!p?.ok,
+                    info: p?.ok ? p.actual + '마리' : '기본 ' + Economy.config.baseBatch[type] + '마리',
+                    extra: 'Lv.' + level,
+                    detail: name + ' · ' + (p?.ok ? p.actual + '마리 · ' : '') + (options.unitMatchup?.(type) || Battle.types[type].role || '병종 선택'),
+                };
+            });
+        }
+        function chooseUnit(type, mode, route = 'bridge') {
+            if (destroyed || awaitingHost || research || options.active?.() === false) return;
+            const item = pickerItems(mode).find((entry) => entry.type === type);
+            if (!item?.ready) {
+                hint(item?.detail || '지금 선택할 수 없어요.');
+                return;
+            }
+            if (mode === 'research') options.onResearchAction?.('start', type);
+            else if (mode === 'select') {
+                selectedType = type;
+                notice = '';
+                render();
+            } else void action(mode, route, type);
+        }
+        const picker = globalThis.NumoriUnitPicker.create({ onChoose: chooseUnit });
+        function openPicker(button, mode, focus = false) {
+            picker.show(button, mode, pickerItems(mode), mode === 'research' ? null : selectedType, focus);
+        }
         function pointerStarted(event) {
             if (research || gesture || awaitingHost || options.active?.() === false) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             const button = event.target.closest('button[data-action]');
             if (!button || button.disabled || !element.contains(button)) return;
             const command = button.dataset.action;
+            const pickerMode =
+                command === 'research' && options.researchView
+                    ? 'research'
+                    : options.freeUnits && ['produce', 'hold'].includes(command)
+                      ? command
+                      : null;
             if (
+                !pickerMode &&
                 command !== 'produce' &&
                 command !== 'release-all' &&
                 !command.startsWith('release-')
@@ -918,7 +975,10 @@
                 y: event.clientY,
                 route: 'bridge',
                 moved: false,
+                pickerMode,
+                unit: null,
             };
+            if (pickerMode) openPicker(button, pickerMode);
             const rect = button.getBoundingClientRect();
             const width = Math.min(254, Math.max(180, window.innerWidth - 16));
             flickCue.style.width = width + 'px';
@@ -946,6 +1006,35 @@
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
+            if (gesture.pickerMode && picker.visible && gesture.moved) {
+                const route = gesture.unit && picker.routeAt(event.clientX, event.clientY);
+                const unit = route ? null : picker.hit(event.clientX, event.clientY);
+                if (unit) {
+                    if (unit !== gesture.unit) haptic(6);
+                    gesture.unit = unit;
+                    gesture.route = 'bridge';
+                    picker.highlight(unit);
+                    options.onAim?.(null);
+                    return;
+                }
+                if (route) {
+                    if (route !== gesture.route) {
+                        gesture.route = route;
+                        haptic(6);
+                        picker.highlight(gesture.unit, route);
+                        options.onAim?.(route);
+                    }
+                    return;
+                }
+                if (Math.hypot(dx, dy) <= 13) {
+                    gesture.unit = null;
+                    picker.highlight(null);
+                }
+                if (gesture.pickerMode !== 'produce' || gesture.unit || Math.abs(dy) > 18 || Math.abs(dx) < flickThresholdPx) return;
+                // A horizontal first stroke retains the familiar three-lane gesture.
+                picker.hide();
+            }
+            if (gesture.pickerMode === 'research' || gesture.pickerMode === 'hold') return;
             const route = routeFromFlick(dx);
             if (gesture.moved && (route !== gesture.route || flickCue.hidden)) {
                 if (route !== gesture.route && route !== 'bridge') haptic(6);
@@ -959,12 +1048,26 @@
             gesture = null;
             const dx = event.clientX - current.x;
             const dy = event.clientY - current.y;
-            const accidentalVerticalDrag = Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.5;
-            const route = routeFromFlick(dx);
-            routeCue(route, false);
+            const moved = current.moved || Math.hypot(dx, dy) > 13;
+            const route = current.unit && picker.routeAt(event.clientX, event.clientY);
+            const hit = picker.visible && moved && picker.hit(event.clientX, event.clientY);
+            const picked = route ? current.unit : hit;
+            const canCommit = !research && !cancelled && !destroyed && !awaitingHost && options.active?.() !== false;
+            routeCue('bridge', false);
             suppressedPointerClick = current.button;
-            if (!research && !cancelled && !accidentalVerticalDrag && !destroyed && !awaitingHost)
-                void action(current.command, route);
+            if (current.pickerMode === 'research' && !moved && canCommit) {
+                // A tap opens the same menu for keyboard and two-tap accessibility.
+                event.preventDefault();
+                return;
+            }
+            picker.hide();
+            if (canCommit && picked && current.pickerMode) {
+                chooseUnit(picked, current.pickerMode, route || 'bridge');
+            } else if (canCommit && current.pickerMode !== 'research' && !current.unit) {
+                const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
+                if (!vertical && (current.pickerMode !== 'hold' || !moved))
+                    void action(current.command, routeFromFlick(dx));
+            }
             event.preventDefault();
         }
         function pointerCancelled(event) {
@@ -990,8 +1093,12 @@
             )
                 return;
             const data = b.dataset;
-            if (data.action === 'research' || research?.mode === 'select') {
-                if ('action' in data) researchAction(data.action);
+            if (data.action === 'research') {
+                researchAction(data.action);
+                return;
+            }
+            if (data.action === 'choose-unit') {
+                if (options.freeUnits && !research) openPicker(b, 'select', true);
                 return;
             }
             if (research?.mode === 'challenge' && (research.busy || research.remainingMs <= 0))
@@ -1026,11 +1133,6 @@
                 else options.onChange?.(state.root);
             }
         }
-        function changed(event) {
-            if (event.target.matches('.ne-research-select'))
-                researchAction('select', event.target.value);
-        }
-        element.addEventListener('change', changed);
         element.addEventListener('click', clicked);
         render();
         return {
@@ -1047,22 +1149,22 @@
             ast: () => dispatchState().root,
             otherCosts,
             reservations,
+            selectedType: () => selectedType,
             destroy() {
                 destroyed = true;
                 element.removeAttribute('aria-busy');
                 element.removeEventListener('click', clicked);
-                element.removeEventListener('change', changed);
                 element.removeEventListener('pointerdown', pointerStarted);
                 element.removeEventListener('pointermove', pointerMoved);
                 element.removeEventListener('pointerup', pointerFinished);
                 element.removeEventListener('pointercancel', pointerCancelled);
                 flickCue.remove();
+                picker.destroy();
                 element.replaceChildren();
                 element.classList.remove(
                     'numori-editor',
                     'has-research',
                     'is-research',
-                    'is-research-select',
                     'research-urgent',
                 );
             },
