@@ -109,7 +109,12 @@ try {
         const beforeResearch = await page.evaluate(() => ({
             ...globalThis.Numori.economy.sides[0].inventory,
         }));
-        await exitGesture(page, '#researchOpen', '.up-picker', '.up-picker [data-unit-choice="shield"]');
+        await exitGesture(
+            page,
+            '#researchOpen',
+            '.up-picker',
+            '.up-picker [data-unit-choice="shield"]',
+        );
         assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].research), null);
         // No cost is committed by cancelling a held research menu.
         const afterResearch = await page.evaluate(() => ({
