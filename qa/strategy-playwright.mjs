@@ -213,7 +213,14 @@ try {
         assert.deepEqual(errors, []);
         console.log(
             'STRATEGY_BROWSER_PASS ' +
-                JSON.stringify({ width, height, ...result, meterContained: true, liveCost: true, capRecharge: true }),
+                JSON.stringify({
+                    width,
+                    height,
+                    ...result,
+                    meterContained: true,
+                    liveCost: true,
+                    capRecharge: true,
+                }),
         );
         await page.close();
     }
