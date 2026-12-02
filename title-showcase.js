@@ -53,7 +53,8 @@ globalThis.NumoriTitleShowcase = (() => {
         const lanes = document.createElement('div');
         lanes.className = 'title-demo-lanes';
         lanes.hidden = true;
-        lanes.innerHTML = '<span>← 상단</span><span class="selected">중앙</span><span>하단 →</span>';
+        lanes.innerHTML =
+            '<span>← 상단</span><span class="selected">중앙</span><span>하단 →</span>';
         card.querySelector('.title-demo-math').append(lanes);
         const amount = card.querySelector('.title-demo-wave');
         const progress = card.querySelector('.title-demo-progress i');
