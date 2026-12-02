@@ -1032,7 +1032,7 @@
                 attempt: r.attempt,
                 correct: r.correct,
                 level: r.level,
-                question: r.question.text,
+                question: { target: r.question.target, minOps: r.question.minOps },
                 unitName: Battle.types[r.type].name,
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
             };
@@ -1114,7 +1114,7 @@
             value.attempt === r.attempt &&
             value.index === r.correct
         ) {
-            researchCommand(() => match.researchAnswer(r.attempt, r.correct, value.answer));
+            researchCommand(() => match.researchSubmit(r.attempt, r.correct, value.ast));
         }
     }
     function strategyHud() {
@@ -1236,8 +1236,8 @@
             if (increase > 0) audio.play(k, increase);
         }
         lastSound = sounds;
-        editor.refresh();
         strategyHud();
+        editor.refresh();
     }
     document.addEventListener('click', (e) => {
         const b = e.target.closest('button');
