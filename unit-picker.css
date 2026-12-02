@@ -152,20 +152,20 @@
 .up-mini .up-name {
     font-size: 9px;
 }
-.numori-editor .ne-unit[data-action='choose-unit'] {
+.numori-editor .ne-unit[data-selectable='true'] {
     cursor: pointer;
     border: 1px solid #a6b99c;
     color: #294b35;
 }
-.numori-editor .ne-unit[data-action='choose-unit']::after {
+.numori-editor .ne-unit[data-selectable='true']::after {
     content: '▾';
     font-size: 11px;
 }
-.numori-editor .ne-unit[data-action='choose-unit']:focus-visible {
+.numori-editor .ne-unit[data-selectable='true']:focus-visible {
     outline: 2px solid #b76818;
     outline-offset: 1px;
 }
-.numori-editor .ne-unit[data-action='choose-unit'][aria-expanded='true'] {
+.numori-editor .ne-unit[data-selectable='true'][aria-expanded='true'] {
     background: #dfebcf;
 }
 .numori-editor .ne-produce,
