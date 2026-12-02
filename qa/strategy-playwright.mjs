@@ -125,6 +125,12 @@ try {
         await setStock(24, 12, { shield: 0, archer: 1, spear: 2, charger: 3, thrower: 0 });
         assert.equal(await stockValue('digits'), '24');
         assert.equal(await stockValue('operators'), '12');
+        for (const symbol of await menu.locator('.up-stock .up-resource-symbol').all()) {
+            assert.equal(
+                await symbol.evaluate((node) => globalThis.getComputedStyle(node).borderRightWidth),
+                '1px',
+            );
+        }
         for (const [type, level] of [
             ['shield', '0 → 1'],
             ['archer', '1 → 2'],
