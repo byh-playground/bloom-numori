@@ -204,6 +204,15 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
+.up-requirement .up-resource-symbol {
+    flex: 0 0 17px;
+    box-sizing: border-box;
+    border-right: 1px solid currentColor;
+    padding-right: 2px;
+    text-align: center;
+    font-weight: 650;
+    font-size: 8px;
+}
 .up-requirement[data-met='true'] {
     background: #e3f0df;
     color: #285e34;
