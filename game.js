@@ -1063,6 +1063,7 @@
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
             };
         }
+        const { availableDigits, availableOperators } = economy.researchStock(localSide, reserved);
         const choices = Object.keys(Battle.research).map((type) => ({
             type,
             level: battle.researchLevels[localSide][type],
@@ -1071,6 +1072,7 @@
         return {
             ...common,
             mode: 'idle',
+            stock: { digits: availableDigits, operators: availableOperators },
             choices,
             ready: choices.some((choice) => choice.plan?.affordable),
         };
