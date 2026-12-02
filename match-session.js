@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/5';
+    const scope = 'numori-match/6';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -27,6 +27,15 @@ globalThis.NumoriMatch = (() => {
     function validCommand(command, adult = false) {
         if (!command || typeof command !== 'object') return false;
         if (command.kind === 'surrender') return true;
+        if (command.kind === 'researchStart')
+            return Object.hasOwn(Battle.research, command.type) &&
+                command.reserved && typeof command.reserved === 'object' &&
+                !Array.isArray(command.reserved) &&
+                Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n));
+        if (command.kind === 'researchAnswer')
+            return whole(command.attempt) && whole(command.index) && command.index < 3 &&
+                whole(command.answer) && command.answer <= 9999;
+        if (command.kind === 'researchCancel') return whole(command.attempt);
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
         if (command.kind === 'releaseAll') return routeKeys.includes(command.route);
@@ -82,7 +91,28 @@ globalThis.NumoriMatch = (() => {
             add(station.nextSpawn === null ? -1 : Math.round(station.nextSpawn / dt));
             for (const recruits of station.recruits) add(recruits);
         }
+        const tactics = battle.tacticalStation;
+        if (tactics) {
+            add(tactics.serial);
+            add(tactics.claimant);
+            add(Math.round(tactics.progress * 1000));
+            add(tactics.nextSpawn == null ? -1 : Math.round(tactics.nextSpawn / dt));
+            add(Object.keys(Battle.tactics).indexOf(tactics.last?.kind));
+        }
+        for (const levels of battle.researchLevels)
+            for (const type of Object.keys(Battle.research)) add(levels[type]);
         for (const side of economy.sides) {
+            add(side.equalsNextMs);
+            add(side.researchAttempt);
+            const research = side.research;
+            if (research) {
+                add(Object.keys(Battle.research).indexOf(research.type) + 1);
+                add(research.level);
+                add(research.attempt);
+                add(research.correct);
+                add(research.deadlineMs);
+                add(research.question.answer);
+            } else add(0);
             for (const key of blocks) add(side.inventory[key] || 0);
             add(side.inventory['='] || 0);
             add(side.targets.summon ?? -1);
@@ -125,6 +155,10 @@ globalThis.NumoriMatch = (() => {
             add(Math.round(unit.vz * 100));
             add(unit.impactRx);
             add(unit.impactRy);
+            add(unit.researchLevel);
+            add(Math.round(unit.guardUntil * 1000));
+            add(Math.round(unit.frenzyUntil * 1000));
+            add(Math.round((unit.chainForce ?? 1) * 100));
             add(Math.round(unit.hp * 100));
             add(unit.timing.attackCharge);
             add(unit.timing.windup);
@@ -282,6 +316,15 @@ globalThis.NumoriMatch = (() => {
                     ? { ok: true }
                     : failed('일꾼을 배정할 수 없습니다.');
             }
+            if (command.kind === 'researchStart') {
+                const result = economy.startResearch(actor, command.type, command.reserved);
+                if (result.ok && role !== 'solo') paidReservations[actor] = { ...command.reserved };
+                return result;
+            }
+            if (command.kind === 'researchAnswer')
+                return economy.answerResearch(actor, command.attempt, command.index, command.answer);
+            if (command.kind === 'researchCancel')
+                return economy.cancelResearch(actor, command.attempt);
             if (command.kind === 'release')
                 return economy.release(actor, command.slot, command.route);
             if (command.kind === 'releaseAll') return economy.releaseAll(actor, command.route);
@@ -532,6 +575,9 @@ globalThis.NumoriMatch = (() => {
             release: (slot, route = 'bridge') => submit({ kind: 'release', slot, route }),
             releaseAll: (route = 'bridge') => submit({ kind: 'releaseAll', route }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
+            researchStart: (type, reserved = {}) => submit({ kind: 'researchStart', type, reserved }),
+            researchAnswer: (attempt, index, answer) => submit({ kind: 'researchAnswer', attempt, index, answer }),
+            researchCancel: (attempt) => submit({ kind: 'researchCancel', attempt }),
             surrender: () => submit({ kind: 'surrender' }),
             get learning() {
                 return learningState();
