@@ -1,0 +1,30 @@
+name: Research stock divider browser review
+on:
+    pull_request:
+        branches: [fix/research-stock-divider]
+permissions:
+    contents: read
+jobs:
+    review:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: npx playwright install --with-deps chromium
+            - name: Research picker regression
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  timeout 180s node qa/strategy-playwright.mjs
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: research-stock-divider
+                  path: qa-out/
+                  if-no-files-found: ignore
