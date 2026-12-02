@@ -345,13 +345,14 @@
         const giant = Object.keys(Battle.giants).find(
             (kind) => battle.giantCounts[enemy][kind] > 0,
         );
-        const type = giant ?? enemyLead();
+        const special = Battle.specialKeys.find((kind)=>battle.counts[enemy][kind]>0);
+        const type = giant ?? special ?? enemyLead();
         view.hidden = type === null;
         if (type === null) return;
         if (view.dataset.unit !== type) {
             view.dataset.unit = type;
             const canvas = view.querySelector('canvas');
-            const label = giant ? '적 거인' : '적 주력 병종';
+            const label = giant ? '적 거인' : special ? '적 특수 병종' : '적 주력 병종';
             view.querySelector('small').textContent = label;
             view.setAttribute('aria-label', label);
             if (giant) NumoriWorld.giantPortrait(canvas, type, 1);
@@ -380,7 +381,7 @@
                                 '</small></li>',
                         )
                         .join('') +
-                    '</ul>',
+                    '</ul><h3>특수 병종 · 조합</h3><ul class="unit-key">' + Battle.specialKeys.map(id=>'<li><b>'+Battle.specialTypes[id].name+'</b><span>'+Battle.specialTypes[id].description+'</span><small>'+Battle.specialTypes[id].count+'마리 · 친화 '+Battle.specialTypes[id].affinity.map(type=>Battle.types[type].name).join(' / ')+'</small></li>').join('')+'</ul>',
                 'units',
             );
             return;
@@ -1025,7 +1026,7 @@
             [
                 '병종별 출격',
                 Object.keys(Battle.roles)
-                    .map((k) => Battle.types[k].name + ' ' + st.byType[k])
+                    .map((k) => Battle.allTypes[k].name + ' ' + st.byType[k])
                     .join(' · '),
             ],
             ['정확히 맞힌 목표', st.hits],

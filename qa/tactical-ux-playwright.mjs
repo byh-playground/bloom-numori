@@ -116,13 +116,13 @@ async function prepareTwo(page) {
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
     await pickGesture(page, '.ne-produce', 'charger');
     await equation(page, '2', 'mul', '8');
-    await hold.click();
-    assert.equal(await page.locator('.ne-queue-button').count(), 2);
-    assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
-    assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
+    assert.equal(await hold.isDisabled(),true);
+    assert.equal(await page.locator('.ne-queue-button').count(), 1);
+    assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '조합 대기');
+    assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 1);
     // The player selects chargers for the second order (30), independent of its value.
     await page.waitForFunction(() =>
-        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 54'),
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'),
     );
     assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
 }
@@ -179,12 +179,11 @@ async function view(page, label, type) {
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
     assert.equal(await page.locator('#frontRoutes [data-front]').count(), 0);
-    await flick(page, '[data-action="release-all"]', 'supply', type, label + '-flick');
+    await flick(page, '[data-action="produce"]', 'supply', type, label + '-flick');
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    await page.waitForFunction(() =>
-        globalThis.document.querySelector('#armyHud')?.textContent.includes('54/1,000'),
-    );
-    await expectWave(page, 'supply', 54);
+    await page.waitForFunction(()=>globalThis.Numori.economy.sides[0].stats.combinations===1 && globalThis.Numori.battle.units.some(u=>u.side===0));
+    const combo = await page.evaluate(()=>globalThis.Numori.battle.units.filter(u=>u.side===0).map(u=>({type:u.type,route:u.route,count:globalThis.Battle.specialTypes[u.type]?.count})));
+    assert.ok(combo.every(u=>u.route==='supply'&&u.type===combo[0].type&&u.count===combo.length));
     await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
 
     // A prepared wave shares the same flick selection; no separate route card.
@@ -192,9 +191,9 @@ async function view(page, label, type) {
     await startFromTitle(page);
     await prepareTwo(page);
     await flick(page, '[data-action="release-0"]', 'upper', type);
-    assert.equal(await page.locator('.ne-queue-button').count(), 1);
+    assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.byRoute.upper === 24);
-    await flick(page, '[data-action="release-0"]', 'bridge', type);
+    await flick(page, '[data-action="produce"]', 'bridge', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.equal(
         await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byRoute.bridge),
