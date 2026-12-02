@@ -1,0 +1,37 @@
+name: Inline equation review
+on:
+    pull_request:
+        branches: [feature/inline-equation-research]
+permissions:
+    contents: read
+jobs:
+    review:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format differences
+              run: |
+                  for file in editor.js economy.js game.js editor.css shell.css match-session.js qa/strategy-playwright.mjs qa/ui-polish-playwright.mjs qa/tactical-ux-playwright.mjs; do
+                      npx prettier "$file" > "$RUNNER_TEMP/formatted"
+                      diff -u "$file" "$RUNNER_TEMP/formatted" || true
+                  done
+                  npx eslint editor.js economy.js game.js match-session.js qa/strategy-playwright.mjs qa/ui-polish-playwright.mjs qa/tactical-ux-playwright.mjs
+            - run: npx playwright install --with-deps chromium
+            - name: Dedicated browser scenarios
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  timeout 180s bash -c 'node qa/strategy-playwright.mjs http://127.0.0.1:8765/ && node qa/ui-polish-playwright.mjs http://127.0.0.1:8765/ && node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/ && node qa/partial-bank-ux-playwright.mjs http://127.0.0.1:8765/'
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: inline-equation-captures
+                  path: qa-out/
+                  if-no-files-found: ignore
