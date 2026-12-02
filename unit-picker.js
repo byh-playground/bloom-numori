@@ -24,6 +24,16 @@ globalThis.NumoriUnitPicker = (() => {
             make('small', 'up-info'),
             make('small', 'up-extra'),
         );
+        if (!passive) {
+            const costs = make('span', 'up-requirements');
+            costs.hidden = true;
+            for (const kind of ['digits', 'operators']) {
+                const value = make('span', 'up-requirement');
+                value.dataset.resource = kind;
+                costs.append(value);
+            }
+            node.append(costs);
+        }
         return node;
     }
     function paint(node) {
@@ -35,13 +45,25 @@ globalThis.NumoriUnitPicker = (() => {
         const root = make('div', 'up-picker');
         root.hidden = true;
         root.setAttribute('role', 'group');
+        const header = make('div', 'up-header');
         const title = make('div', 'up-title');
+        const stockView = make('div', 'up-stock');
+        stockView.hidden = true;
+        stockView.title = '작성 중인 식과 목표 풀이를 제외한 연구 가능 블록';
+        const stockDigits = make('b', 'up-stock-digits');
+        const stockOperators = make('b', 'up-stock-operators');
+        const digitsGroup = make('span', 'up-stock-group', '숫자 ');
+        const operatorsGroup = make('span', 'up-stock-group', '연산 ');
+        digitsGroup.append(stockDigits);
+        operatorsGroup.append(stockOperators);
+        stockView.append(digitsGroup, operatorsGroup);
+        header.append(title, stockView);
         const fan = make('div', 'up-fan');
         const buttons = types.map((type) => card(type));
         fan.append(...buttons);
         const detail = make('div', 'up-detail');
         detail.setAttribute('role', 'status');
-        root.append(title, fan, detail);
+        root.append(header, fan, detail);
         document.body.append(root);
         let anchor,
             mode = '',
@@ -75,32 +97,51 @@ globalThis.NumoriUnitPicker = (() => {
             const message =
                 item?.detail ??
                 (mode === 'research'
-                    ? '병종을 고르면 강화 효과와 연구 비용을 확인해요.'
+                    ? '병종을 선택하면 강화 효과가 표시돼요.'
                     : '다음 출격에 사용할 병종을 선택하세요.');
             if (detail.textContent !== message) detail.textContent = message;
         }
-        function update(nextItems, nextCurrent = current) {
-            items = nextItems;
+        function update(data, nextCurrent = current) {
+            items = data.items;
             current = nextCurrent;
-            const key = JSON.stringify([items, current]);
+            const stock = data.stock;
+            const key = JSON.stringify([items, current, stock]);
             if (signature === key) return;
             signature = key;
+            stockView.hidden = mode !== 'research' || !stock;
+            if (stock) {
+                stockDigits.textContent = stock.digits;
+                stockOperators.textContent = stock.operators;
+                stockView.setAttribute('aria-label', '연구 가능 숫자 ' + stock.digits + '개, 연산 ' + stock.operators + '개');
+            }
             for (const button of buttons) {
                 const item = items.find((entry) => entry.type === button.dataset.unitChoice);
                 if (!item) continue;
                 button.dataset.ready = String(item.ready);
+                button.dataset.max = String(!!item.max);
                 button.setAttribute('aria-disabled', String(!item.ready));
                 button.setAttribute(
                     'aria-label',
-                    globalThis.Battle.types[item.type].name + ' · ' + item.detail,
+                    item.aria ?? globalThis.Battle.types[item.type].name + ' · ' + item.detail,
                 );
                 button.querySelector('.up-info').textContent = item.info;
                 button.querySelector('.up-extra').textContent = item.extra || '';
+                const costs = button.querySelector('.up-requirements');
+                costs.hidden = !item.requirements;
+                if (item.requirements) {
+                    for (const value of costs.children) {
+                        const kind = value.dataset.resource;
+                        const cost = item.requirements[kind];
+                        value.textContent = cost.count;
+                        value.dataset.ready = String(cost.ready);
+                        value.setAttribute('aria-label', (kind === 'digits' ? '숫자 ' : '연산 ') + cost.count + '개 필요 · ' + (cost.ready ? '충족' : '부족'));
+                    }
+                }
                 paint(button);
             }
             highlight(selected);
         }
-        function show(trigger, nextMode, nextItems, nextCurrent = null) {
+        function show(trigger, nextMode, data, nextCurrent = null) {
             if (!root.hidden) hide();
             anchor = trigger;
             mode = nextMode;
@@ -113,8 +154,8 @@ globalThis.NumoriUnitPicker = (() => {
                 mode === 'research' ? '연구 병종 선택' : '소환 병종 선택',
             );
             title.textContent =
-                mode === 'research' ? '병종 연구 · 놓으면 시작' : '다음 출격 병종 · 놓으면 선택';
-            update(nextItems, nextCurrent);
+                mode === 'research' ? '병종 연구' : '다음 출격 병종 · 놓으면 선택';
+            update(data, nextCurrent);
             position();
             trigger.setAttribute('aria-expanded', 'true');
         }
