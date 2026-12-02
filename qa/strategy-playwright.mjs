@@ -55,29 +55,66 @@ try {
             'Charge meter must stay inside the dispatch button: ' +
                 JSON.stringify({ outer, inner }),
         );
+        const number = (n) => page.locator('.ne-key[data-number="' + n + '"]');
+        const operator = (id) => page.locator('.ne-key[data-op="' + id + '"]');
+        await number(8).click();
+        await operator('mul').click();
+        await number(4).click();
+        await page.locator('[data-action="new"]').click();
+        await number(2).click();
+        await operator('add').click();
+        const draft = await page.locator('.ne-expression').innerText();
+        const bank = await page.locator('.ne-bank').innerText();
+        const originalKey = await number(8).elementHandle();
+        const keypadY = (await number(8).boundingBox()).y;
         await page.locator('#researchOpen').click();
-        await page.locator('[data-research-type="shield"]').click();
-        await page.locator('[data-research="start"]').click();
-        await page.locator('#researchChallenge').waitFor();
+        await page.locator('.ne-research-select').selectOption('shield');
+        await button.click();
+        await page.locator('#editor.is-research:not(.is-research-select)').waitFor();
+        assert.equal(await page.locator('#researchPanel, .research-keys').count(), 0);
+        assert.equal(await number(0).count(), 0);
+        assert.equal(await page.locator('.ne-key[data-number]').count(), 9);
+        assert.equal(await page.locator('.ne-key[data-op]:enabled').count(), 4);
+        assert.ok(await originalKey.evaluate((key) => key.isConnected), 'Number key was replaced');
+        assert.ok(
+            height > 500 || width > 1000
+                ? Math.abs((await number(8).boundingBox()).y - keypadY) <= 2
+                : true,
+            'Keypad moved when entering research',
+        );
         const before = await page.evaluate(() => ({
             tick: globalThis.Numori.battle.tick,
             eq: globalThis.Numori.economy.sides[0].inventory['='],
         }));
-        await page.waitForTimeout(200);
         for (let step = 0; step < 3; step++) {
             const r = await page.evaluate(() => globalThis.Numori.economy.sides[0].research);
             assert.equal(r.correct, step);
-            for (const digit of String(r.question.answer))
-                await page.locator('[data-research-digit="' + digit + '"]').click();
-            await page.locator('[data-research="submit"]').click();
-            if (step < 2)
+            assert.equal(Number(await page.locator('.ne-goal').innerText()), r.question.target);
+            const ast = r.question.witness;
+            // Lv.1 uses a single binary operation, so the real input path is three taps.
+            await number(ast.args[0].key).click();
+            await operator(ast.id).click();
+            await number(ast.args[1].key).click();
+            assert.equal(Number(await page.locator('.ne-result').innerText()), r.question.target);
+            await button.click();
+            if (step < 2) {
                 await page.waitForFunction(
                     (n) => globalThis.Numori.economy.sides[0].research?.correct === n,
                     step + 1,
                 );
+                await page.waitForFunction(
+                    () =>
+                        globalThis.document.querySelector('.ne-expression').textContent ===
+                        '숫자 선택',
+                );
+            }
         }
         await page.waitForFunction(() => globalThis.Numori.battle.researchLevels[0].shield === 1);
-        await page.locator('#editor').waitFor();
+        await page.locator('#editor:not(.is-research)').waitFor();
+        assert.equal(await page.locator('.ne-expression').innerText(), draft);
+        assert.equal(await page.locator('.ne-bank').innerText(), bank);
+        assert.ok(await originalKey.evaluate((key) => key.isConnected));
+        await originalKey.dispose();
         const result = await page.evaluate(() => {
             const { battle, economy } = globalThis.Numori;
             const u = battle.units.find((u) => u.side === 0 && u.type === 'shield');

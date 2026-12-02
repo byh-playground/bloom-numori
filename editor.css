@@ -1494,15 +1494,13 @@
 .ne-equals-label {
     white-space: nowrap;
 }
-.ne-equals-track,
-.research-track {
+.ne-equals-track {
     height: 4px;
     background: #13291d55;
     border-radius: 3px;
     overflow: hidden;
 }
-.ne-equals-track i,
-.research-track i {
+.ne-equals-track i {
     display: block;
     height: 100%;
     width: 0;
@@ -1512,135 +1510,87 @@
     opacity: 0.85;
 }
 #editor[hidden],
-.research-panel[hidden],
-.research-panel [hidden] {
+.numori-editor [hidden] {
     display: none !important;
 }
-.research-panel {
-    color: #fff7df;
-    background: #253e35;
-    border: 1px solid #667e68;
-    border-radius: 10px;
-    padding: 8px;
-    display: grid;
-    gap: 6px;
-    align-content: start;
+.numori-editor #researchOpen.research-ready,
+.numori-editor #researchOpen[aria-expanded='true'] {
+    color: #704a18;
+    border-color: #b78a3e;
+    background: #f6e5bd;
+}
+.numori-editor.is-research .ne-score {
+    border-color: #b78a3e;
+}
+.numori-editor.is-research .ne-goal-cell {
+    background: #6c4e29;
+    color: #fffdf3;
+}
+.numori-editor.is-research .ne-pair strong {
+    font-size: clamp(19px, 6cqw, 30px);
+}
+.numori-editor.is-research .ne-produce:not(:disabled) {
+    background: #805b2e;
+    color: #fff;
+}
+.numori-editor.is-research .ne-produce {
+    touch-action: manipulation;
+}
+.numori-editor.research-urgent .ne-dispatch-count {
+    color: #a13b24;
+}
+.numori-editor.research-urgent .ne-equals-track i {
+    background: #f59c79;
+}
+.numori-editor.is-research .ne-delta {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.ne-research-select {
+    width: 100%;
     min-width: 0;
-}
-.research-heading,
-.research-progress {
-    display: flex;
-    justify-content: space-between;
-    gap: 5px;
-    align-items: center;
-}
-.research-panel button {
-    border: 1px solid #778c70;
-    background: #3e5a46;
-    color: #fff7df;
-    border-radius: 6px;
-    min-height: 30px;
-    padding: 4px 6px;
-    font: inherit;
-    cursor: pointer;
-}
-.research-panel button:disabled {
-    opacity: 0.45;
-    cursor: default;
-}
-.research-panel button[aria-pressed='true'] {
-    background: #d0d8ac;
-    color: #26392b;
-    font-weight: bold;
-}
-#researchChoices {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 3px;
-}
-#researchChoices button {
-    font-size: 12px;
-    line-height: 1.2;
-    padding: 3px 1px;
-}
-#researchChoices small {
-    display: block;
-    opacity: 0.85;
-}
-#researchOffer {
-    display: grid;
-    gap: 5px;
-    font-size: 12px;
-}
-#researchOffer button,
-.research-keys [data-research='submit'] {
-    background: #c4c89b;
-    color: #26392b;
-    font-weight: bold;
-}
-#researchChallenge {
-    display: grid;
-    gap: 4px;
-}
-#researchTime {
-    color: #f0d18a;
-    font-variant-numeric: tabular-nums;
-}
-#researchProblem {
-    text-align: center;
-    font-size: clamp(19px, 4vw, 28px);
-    font-weight: 800;
-    line-height: 1.2;
-}
-#researchAnswer {
-    text-align: center;
-    border: 1px solid #7d947f;
-    background: #132b24;
+    min-height: 38px;
+    border: 1px solid #b78a3e;
     border-radius: 5px;
-    font-size: 20px;
-    min-height: 28px;
-    font-weight: bold;
-    font-variant-numeric: tabular-nums;
+    padding: 3px 6px;
+    background: #fffef8;
+    color: #182d23;
+    font: inherit;
+    font-size: 14px;
 }
-.research-keys {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
+.ne-research-select:focus-visible {
+    outline: 3px solid #b76818;
+    outline-offset: 1px;
 }
-.research-keys button {
-    font-size: 16px;
-    min-height: 32px;
-}
-#researchNotice {
-    min-height: 1.2em;
-    font-size: 11px;
-    color: #f1d78c;
-}
-#researchOpen.research-ready {
-    color: #ffe39b;
-    border-color: #d3b679;
-}
-@media (max-height: 500px) and (orientation: landscape) {
-    .research-panel {
-        gap: 3px;
-        padding: 4px;
+@media (max-width: 680px) and (orientation: portrait),
+    (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .numori-editor.has-research .ne-kicker {
+        width: 182px;
     }
-    #researchChallenge {
-        grid-template-columns: 1fr 1.25fr;
-        align-items: center;
+    .numori-editor.has-research .ne-toolbar {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
-    .research-progress,
-    .research-track,
-    #researchProblem,
-    #researchAnswer {
-        grid-column: 1;
+    .numori-editor.has-research .ne-expression {
+        margin-right: 186px;
     }
-    .research-keys {
-        grid-column: 2;
-        grid-row: 1 / 5;
+    .numori-editor.is-research-select .ne-kicker {
+        width: 94px;
     }
-    .research-keys button {
-        min-height: 28px;
+    .numori-editor.is-research-select .ne-toolbar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .numori-editor.is-research-select .ne-toolbar [data-action='new'],
+    .numori-editor.is-research-select .ne-toolbar [data-action='clear'] {
+        display: none;
+    }
+    .numori-editor.is-research-select .ne-expression {
+        margin-right: 98px;
+    }
+    .numori-editor.is-research .ne-pair strong {
+        font-size: clamp(17px, 5cqw, 23px);
+    }
+    .ne-research-select {
+        height: 38px;
     }
 }
 

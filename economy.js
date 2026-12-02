@@ -1088,20 +1088,35 @@
             const a = 2 + roll(8),
                 b = 2 + roll(8),
                 c = 2 + roll(8);
+            const M = MathCore;
+            const x = M.num(a),
+                y = M.num(b),
+                z = M.num(c);
+            const choice = roll(level === 1 ? 4 : 2);
+            let witness;
             if (level === 1) {
-                const op = roll(4);
-                if (op === 0) return { text: a + ' + ' + b, answer: a + b };
-                if (op === 1) return { text: a * b + ' ÷ ' + b, answer: a };
-                if (op === 2) return { text: a + ' × ' + b, answer: a * b };
-                return { text: a + b + ' − ' + b, answer: a };
+                if (choice === 0) witness = M.op('add', x, y);
+                else if (choice === 1) {
+                    const divisor = 2 + ((b - 2) % 3);
+                    const quotient = 2 + ((a - 2) % (Math.floor(9 / divisor) - 1));
+                    witness = M.op('div', M.num(divisor * quotient), M.num(divisor));
+                } else if (choice === 2) witness = M.op('mul', x, y);
+                else {
+                    const larger = Math.max(a, b);
+                    const smaller = Math.min(a, b);
+                    witness = M.op('sub', M.num(larger), M.num(smaller === larger ? 1 : smaller));
+                }
+            } else if (level === 2) {
+                witness = choice
+                    ? M.op('add', M.op('mul', x, y), z)
+                    : M.op('add', M.op('add', x, y), z);
+            } else {
+                witness = choice
+                    ? M.op('mul', M.op('add', x, y), z)
+                    : M.op('mul', x, M.op('add', y, z));
             }
-            if (level === 2)
-                return roll(2)
-                    ? { text: a + ' × ' + b + ' + ' + c, answer: a * b + c }
-                    : { text: a * b + ' ÷ ' + b + ' + ' + c, answer: a + c };
-            return roll(2)
-                ? { text: '(' + a + ' + ' + b + ') × ' + c, answer: (a + b) * c }
-                : { text: '(' + a * b + ' ÷ ' + b + ') × ' + c, answer: a * c };
+            const result = M.evaluate(witness);
+            return { target: result.value, minOps: level === 1 ? 1 : 2, witness };
         }
         startResearch(side, type, reserved = {}) {
             const s = this.sides[side];
@@ -1153,21 +1168,16 @@
             };
             s.researchNextMs = Math.round(this.time * 1000) + 20000;
         }
-        answerResearch(side, attempt, index, answer) {
+        submitResearch(side, attempt, index, ast) {
             const s = this.sides[side],
                 active = s.research;
-            if (
-                !active ||
-                active.attempt !== attempt ||
-                active.correct !== index ||
-                !Number.isSafeInteger(answer) ||
-                answer < 0 ||
-                answer > 9999
-            )
+            if (!active || active.attempt !== attempt || active.correct !== index)
                 return { ok: false, reason: '현재 연구 문제를 확인하세요.' };
+            const result = MathCore.evaluate(ast);
+            if (!result.ok) return { ok: false, reason: result.error };
             if (Math.round(this.time * 1000) >= active.deadlineMs) {
                 this.finishResearch(side, false, '시간 초과');
-            } else if (answer !== active.question.answer) {
+            } else if (!researchMatches(result, active.question)) {
                 this.finishResearch(side, false, '오답');
             } else {
                 active.correct++;
@@ -1224,11 +1234,13 @@
                             this.researchSeed,
                             0x5ca00000 + r.attempt * 17 + r.correct,
                         ) / 4294967296;
-                    this.answerResearch(
+                    this.submitResearch(
                         side,
                         r.attempt,
                         r.correct,
-                        r.question.answer + (roll < chance ? 0 : 1),
+                        roll < chance
+                            ? r.question.witness
+                            : MathCore.op('add', r.question.witness, MathCore.num(1)),
                     );
                 }
             } else if (
@@ -1520,6 +1532,14 @@
             if (this.computerOpponent && !this.sides[AI_SIDE].research) this.#playAITurn();
         }
     }
+    function researchMatches(result, question) {
+        const ops = Object.keys(MathCore.ops).reduce(
+            (total, key) => total + (result?.cost?.[key] || 0),
+            0,
+        );
+        return ops >= question.minOps && MathCore.matches(result, question.target);
+    }
+    Economy.researchMatches = researchMatches;
     Economy.holdSlots = HOLD_SLOTS;
     Economy.config = Object.freeze(CONFIG);
     Economy.types = TYPES;

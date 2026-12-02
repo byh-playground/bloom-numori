@@ -120,8 +120,7 @@
     let hintGoal,
         receiptUntil = 0;
     let researchType = 'shield',
-        researchInput = '',
-        researchPrompt = '',
+        researchSelecting = false,
         researchBusy = false;
     let researchNotice = '',
         lastResearchResult = 0,
@@ -437,12 +436,9 @@
         adultMode = false;
         learningSave = null;
         $('#campaignHud').hidden = true;
-        $('#researchPanel').hidden = true;
-        $('#researchOpen').hidden = true;
-        $('#researchOpen').setAttribute('aria-expanded', 'false');
-        $('#editor').hidden = false;
         researchType = 'shield';
-        researchInput = researchPrompt = researchNotice = '';
+        researchSelecting = false;
+        researchNotice = '';
         researchBusy = false;
         lastResearchResult = lastTactic = 0;
         $('#campaignHud').removeAttribute('data-level');
@@ -615,7 +611,6 @@
         $('#gameScreen').classList.toggle('adult-mode', economy.adultMode);
         $('#gameScreen').classList.toggle('free-campaign', economy.freeCampaign);
         $('#campaignHud').hidden = !economy.freeCampaign;
-        $('#researchOpen').hidden = !economy.strategyEnabled || tutorial;
         fieldFocus(false);
         world = NumoriWorld.mount($('#world'), {
             onDamage: audio.combatFeedback(),
@@ -701,6 +696,10 @@
                   },
               })
             : NumoriEditor.mount($('#editor'), {
+                  researchView: tutorial ? undefined : researchView,
+                  onResearchAction: researchAction,
+                  onResearchInput: () => audio.play('pick'),
+                  onResearchCorrect: () => audio.play('ready'),
                   inventory: () => economy.sides[localSide].inventory,
                   equalsState: () => economy.equalsState(localSide),
                   selectedRoute: () => aimRoute ?? selectedRoute,
@@ -1015,114 +1014,63 @@
         if (!battle || !aimRoute) return null;
         return { route: aimRoute, state: 'selected' };
     }
-    function setResearchPanel(open) {
-        $('#researchPanel').hidden = !open;
-        $('#editor').hidden = open;
-        $('#researchOpen').setAttribute('aria-expanded', String(open));
-        if (open) {
-            closeHint();
-            fieldFocus(false);
-            renderResearch();
-        } else {
-            editor?.refresh();
-        }
-    }
-    function renderResearch() {
-        if (!economy?.strategyEnabled || $('#researchPanel').hidden) return;
-        const s = economy.sides[localSide];
-        const r = s.research;
-        const choices = $('#researchChoices'),
-            offer = $('#researchOffer');
-        const challenge = $('#researchChallenge');
-        choices.hidden = offer.hidden = !!r;
-        challenge.hidden = !r;
-        const replace = (node, content) => {
-            if (node.dataset.content !== content) {
-                node.dataset.content = content;
-                node.innerHTML = content;
-            }
+    function researchView(reserved) {
+        if (!economy?.strategyEnabled) return null;
+        const side = economy.sides[localSide];
+        const r = side.research;
+        const { researchQuestionMs, researchStreak } = economy.config;
+        const common = {
+            busy: researchBusy,
+            notice: researchNotice,
+            questionMs: researchQuestionMs,
+            streak: researchStreak,
         };
         if (r) {
-            const prompt = r.attempt + ':' + r.correct;
-            if (prompt !== researchPrompt) {
-                researchPrompt = prompt;
-                researchInput = '';
-            }
-            $('#researchCount').textContent =
-                Battle.types[r.type].name + ' Lv.' + r.level + ' · ' + r.correct + '/3';
-            const remaining = Math.max(0, r.deadlineMs - Math.round(economy.time * 1000));
-            $('#researchTime').textContent = (remaining / 1000).toFixed(1) + '초';
-            challenge.querySelector('.research-track i').style.width =
-                (100 * remaining) / economy.config.researchQuestionMs + '%';
-            $('#researchProblem').textContent = r.question.text + ' = ?';
-            $('#researchAnswer').textContent = researchInput || '—';
-            for (const b of challenge.querySelectorAll('button'))
-                b.disabled =
-                    researchBusy ||
-                    !active() ||
-                    (b.dataset.research === 'submit' && !researchInput);
-        } else {
-            const levels = battle.researchLevels[localSide];
-            replace(
-                choices,
-                Object.keys(Battle.research)
-                    .map(
-                        (type) =>
-                            '<button type="button" data-research-type="' +
-                            type +
-                            '" aria-pressed="' +
-                            (type === researchType) +
-                            '">' +
-                            Battle.types[type].name +
-                            '<small>Lv.' +
-                            levels[type] +
-                            '</small></button>',
-                    )
-                    .join(''),
-            );
-            const plan = economy.researchCost(
-                localSide,
-                researchType,
-                editor?.reservations() ?? {},
-            );
-            replace(
-                offer,
-                plan
-                    ? '<strong>Lv.' +
-                          plan.next +
-                          ' ' +
-                          plan.upgrade.name +
-                          '</strong><span>' +
-                          plan.upgrade.detail +
-                          ' · 현재/이후 병력 모두 적용</span><span>숫자 ' +
-                          plan.digits +
-                          '개 · 연산자 ' +
-                          plan.operators +
-                          '개 · 등호 무료</span><span>문제당 5초 · 3연속 정답 · 실패 시 비용 소멸</span><button type="button" data-research="start"' +
-                          (plan.affordable && active() && !researchBusy ? '' : ' disabled') +
-                          '>' +
-                          (plan.affordable ? '연구 시작' : '여유 블록 부족') +
-                          '</button>'
-                    : '<strong>최대 단계 연구 완료</strong>',
-            );
+            return {
+                ...common,
+                mode: 'challenge',
+                attempt: r.attempt,
+                correct: r.correct,
+                level: r.level,
+                question: { target: r.question.target, minOps: r.question.minOps },
+                unitName: Battle.types[r.type].name,
+                remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
+            };
         }
-        $('#researchPanel [data-research="back"]').textContent = r
-            ? '연구 취소'
-            : '출격으로 돌아가기';
-        $('#researchPanel [data-research="back"]').disabled = researchBusy;
-        $('#researchNotice').textContent = researchNotice;
+        const types = Object.keys(Battle.research);
+        if (!researchSelecting) {
+            return {
+                ...common,
+                mode: 'idle',
+                ready: types.some(
+                    (type) => economy.researchCost(localSide, type, reserved)?.affordable,
+                ),
+            };
+        }
+        return {
+            ...common,
+            mode: 'select',
+            type: researchType,
+            choices: types.map((type) => ({
+                type,
+                name: Battle.types[type].name,
+                level: battle.researchLevels[localSide][type],
+            })),
+            plan: economy.researchCost(localSide, researchType, reserved),
+        };
     }
-    function researchCommand(operation) {
+    function researchCommand(operation, onAccepted) {
         if (researchBusy || !active()) return;
         researchBusy = true;
         researchNotice = '';
         const instance = match;
-        renderResearch();
+        editor?.refresh();
         Promise.resolve()
             .then(operation)
             .then((result) => {
                 if (match !== instance) return;
                 if (!result?.ok) researchNotice = result?.reason ?? '연구 명령 실패';
+                else onAccepted?.();
             })
             .catch(() => {
                 if (match === instance) researchNotice = '연구 명령 실패';
@@ -1130,37 +1078,60 @@
             .finally(() => {
                 if (match !== instance) return;
                 researchBusy = false;
-                renderResearch();
+                editor?.refresh();
                 lastHud = -Infinity;
             });
     }
-    function researchAction(action) {
-        if (researchBusy) return;
-        const r = economy?.sides[localSide].research;
-        if (action === 'back') {
-            if (r) researchCommand(() => match.researchCancel(r.attempt));
-            else setResearchPanel(false);
-        } else if (action === 'start') {
-            researchCommand(() => match.researchStart(researchType, editor?.reservations() ?? {}));
-        } else if (r && action === 'erase') {
-            researchInput = researchInput.slice(0, -1);
-            renderResearch();
-        } else if (r && action === 'submit' && researchInput) {
-            const answer = Number(researchInput);
-            researchCommand(() => match.researchAnswer(r.attempt, r.correct, answer));
+    function researchAction(action, value) {
+        if (researchBusy || !active() || !economy?.strategyEnabled) return;
+        const r = economy.sides[localSide].research;
+        if (action === 'toggle') {
+            if (r) {
+                researchCommand(() => match.researchCancel(r.attempt));
+            } else {
+                researchSelecting = !researchSelecting;
+                researchNotice = '';
+                closeHint();
+                editor?.refresh();
+            }
+        } else if (action === 'select' && researchSelecting && !r) {
+            if (Object.hasOwn(Battle.research, value)) {
+                researchType = value;
+                researchNotice = '';
+                editor?.refresh();
+            }
+        } else if (action === 'start' && researchSelecting && !r) {
+            const reserved = editor?.reservations() ?? {};
+            researchCommand(
+                () => match.researchStart(researchType, reserved),
+                () => {
+                    researchSelecting = false;
+                },
+            );
+        } else if (
+            action === 'submit' &&
+            r &&
+            value.attempt === r.attempt &&
+            value.index === r.correct
+        ) {
+            researchCommand(() => match.researchSubmit(r.attempt, r.correct, value.ast));
         }
     }
     function strategyHud() {
         const s = economy.sides[localSide];
+        if (s.research) researchSelecting = false;
         const result = s.researchResult;
         if (result && result.attempt !== lastResearchResult) {
             lastResearchResult = result.attempt;
             researchNotice = result.success
                 ? Battle.types[result.type].name + ' Lv.' + result.level + ' 연구 완료!'
                 : '연구 실패 · ' + result.reason;
-            showFieldReceipt('병종 연구', researchNotice, 'level');
+            const detail = Battle.research[result.type][result.level - 1]?.detail;
+            const feedback = result.success ? researchNotice + ' · ' + detail : researchNotice;
+            researchSelecting = false;
+            showFieldReceipt('병종 연구', feedback, 'level');
             audio.play(result.success ? 'bonus' : 'lose');
-            setResearchPanel(false);
+            editor?.researchFeedback?.(feedback, result.success);
         }
         const tactic = battle.tacticalStation?.last;
         if (tactic && tactic.serial !== lastTactic) {
@@ -1172,16 +1143,6 @@
             );
             audio.play('capture');
         }
-        if (economy.strategyEnabled && !$('#researchOpen').hidden) {
-            const reserved = editor?.reservations() ?? {};
-            const canResearch =
-                !s.research &&
-                Object.keys(Battle.research).some(
-                    (type) => economy.researchCost(localSide, type, reserved)?.affordable,
-                );
-            $('#researchOpen').classList.toggle('research-ready', canResearch);
-        }
-        renderResearch();
     }
     function hud() {
         const s = economy.sides[localSide];
@@ -1275,23 +1236,13 @@
             if (increase > 0) audio.play(k, increase);
         }
         lastSound = sounds;
-        editor.refresh();
         strategyHud();
+        editor.refresh();
     }
     document.addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b) return;
         audio.unlock();
-        if (b.closest('#researchPanel')) {
-            if (b.dataset.researchType) {
-                researchType = b.dataset.researchType;
-                renderResearch();
-            } else if (b.dataset.researchDigit && researchInput.length < 4 && !researchBusy) {
-                researchInput += b.dataset.researchDigit;
-                renderResearch();
-            } else if (b.dataset.research) researchAction(b.dataset.research);
-            return;
-        }
         if (b.dataset.perk && $('#aiDifficultyDialog').open) {
             const before = perkProfile.equipped.join(',');
             perkProfile = NumoriPerks.equip(perkProfile, b.dataset.perk);
@@ -1316,12 +1267,6 @@
             return;
         }
         switch (b.dataset.act) {
-            case 'research':
-                if (active() && economy.strategyEnabled) {
-                    if ($('#researchPanel').hidden) setResearchPanel(true);
-                    else if (!economy.sides[localSide].research) setResearchPanel(false);
-                }
-                break;
             case 'labor':
                 $('#laborPanel').hidden = !$('#laborPanel').hidden;
                 b.setAttribute('aria-expanded', String(!$('#laborPanel').hidden));
@@ -1450,25 +1395,7 @@
     });
     document.addEventListener('keydown', (e) => {
         if (!battle || e.repeat || e.altKey || e.metaKey) return;
-        if (!$('#researchPanel').hidden && !modal.open) {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                researchAction('back');
-            } else if (economy.sides[localSide].research && !researchBusy) {
-                if (/^[0-9]$/.test(e.key) && researchInput.length < 4) {
-                    e.preventDefault();
-                    researchInput += e.key;
-                    renderResearch();
-                } else if (e.key === 'Backspace') {
-                    e.preventDefault();
-                    researchAction('erase');
-                } else if (e.key === 'Enter') {
-                    e.preventDefault();
-                    researchAction('submit');
-                }
-            }
-            return;
-        }
+        if (!modal.open && editor?.researchKey?.(e)) return;
         if (e.key === 'Escape' && !modal.open && battle.winner < 0) {
             e.preventDefault();
             menu();
