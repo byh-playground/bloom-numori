@@ -26,7 +26,10 @@ try {
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(
-            new URL('?debug=1&ftue=0&seed=193' + (screen.canvas ? '&renderer=canvas2d' : ''), origin).href,
+            new URL(
+                '?debug=1&ftue=0&seed=193' + (screen.canvas ? '&renderer=canvas2d' : ''),
+                origin,
+            ).href,
             { waitUntil: 'domcontentloaded' },
         );
         await page.locator('[data-act="chooseAi"]').click();
@@ -38,7 +41,11 @@ try {
             game.loop.stop();
             const add = (side, type, x, y) => {
                 const spec = { ...globalThis.Battle.types[type], criticalChance: 0 };
-                battle.deployUnit(side, type, spec, x, y, { route: 'bridge', waypoint: 1, offset: 0 });
+                battle.deployUnit(side, type, spec, x, y, {
+                    route: 'bridge',
+                    waypoint: 1,
+                    offset: 0,
+                });
                 return battle.units.at(-1);
             };
             const charger = add(0, 'charger', 1450, 900);
@@ -75,7 +82,8 @@ try {
             const f = globalThis.Battle.create(193, ['bridge']);
             const body = (type, side, x) => {
                 f.deployUnit(side, type, globalThis.Battle.types[type], x, 900, {
-                    route: 'bridge', waypoint: 1,
+                    route: 'bridge',
+                    waypoint: 1,
                 });
                 return f.units.at(-1);
             };
@@ -90,8 +98,16 @@ try {
             }
             return {
                 version: globalThis.NumoriVersion,
-                height, travel, hpLoss, airPose, landed, dead, deathCount,
-                deadPose, cleared, rearTravel: rear.x - 1520,
+                height,
+                travel,
+                hpLoss,
+                airPose,
+                landed,
+                dead,
+                deathCount,
+                deadPose,
+                cleared,
+                rearTravel: rear.x - 1520,
                 transfers: f.impactPhysics.stats.transfers,
                 backend: world.renderStats.backend,
             };
