@@ -1089,7 +1089,10 @@
             const level = this.battle.researchLevels[side][type];
             if (level >= Battle.research[type].length) return null;
             const next = level + 1;
-            const { available, availableDigits, availableOperators } = this.researchStock(side, reserved);
+            const { available, availableDigits, availableOperators } = this.researchStock(
+                side,
+                reserved,
+            );
             const digits = this.config.researchCost.digits * next;
             const operators = this.config.researchCost.operators * next;
             const cost = {};
