@@ -301,14 +301,18 @@
             );
             return;
         }
+        const strategy = !economy || economy.strategyEnabled;
         openPanel(
             '플레이 방법',
             '<div class="help-simple">' +
                 '<p class="help-win"><b>목표</b> 적 본진을 먼저 부수세요!</p>' +
                 '<p><b>① 목표 숫자 맞히기</b><span>목표 10 → 5 + 5 = 10</span></p>' +
-                '<p><b>② 출격하기</b><span>정답이면 3배. 출격을 누른 채 위로 밀어 원하는 병종에서 놓으세요.</span></p>' +
-                '<p><b>③ 전선 고르기</b><span>현재 병종은 탭: 중앙, 좌우 밀기: 상단/하단. 새 병종에서 전선 칸까지 밀어도 돼요.</span></p>' +
-                '<p><b>④ 연구</b><span>연구를 누른 채 병종에서 놓으면 연구 시작. 비용은 메뉴에서 확인해요.</span></p>' +
+                (strategy
+                    ? '<p><b>② 병종·출격</b><span>정답 3배. 출격을 누르고 병종까지 밀어 놓기.</span></p>' +
+                      '<p><b>③ 전선</b><span>탭: 중앙 · 좌우 밀기: 상/하단 · 병종에서 전선 칸까지 이어 밀기.</span></p>' +
+                      '<p><b>④ 연구</b><span>연구를 누르고 병종에서 놓기.</span></p>'
+                    : '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
+                      '<p><b>③ 전선 고르기</b><span>출격 버튼을 왼쪽으로 밀면 상단, 오른쪽은 하단. 누르면 중앙.</span></p>') +
                 '<details class="help-more"><summary>다른 버튼</summary>' +
                 '<p><b>식 담기</b> · 만든 식 보관</p>' +
                 '<p><b>병력 준비</b> · 부대 미리 준비</p>' +
@@ -1057,7 +1061,7 @@
         }));
         return { ...common, mode: 'idle', choices, ready: choices.some((choice) => choice.plan?.affordable) };
     }
-    function researchCommand(operation, onAccepted) {
+    function researchCommand(operation) {
         if (researchBusy || !active()) return;
         researchBusy = true;
         researchNotice = '';
@@ -1071,7 +1075,6 @@
                     researchNotice = result?.reason ?? '연구 명령 실패';
                     editor?.researchFeedback?.(researchNotice, false);
                 }
-                else onAccepted?.();
             })
             .catch(() => {
                 if (match === instance) researchNotice = '연구 명령 실패';
