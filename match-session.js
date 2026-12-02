@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/7';
+    const scope = 'numori-match/8';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -121,7 +121,6 @@ globalThis.NumoriMatch = (() => {
                 add(research.correct);
                 add(research.deadlineMs);
                 add(research.question.target);
-                add(research.question.minOps);
             } else add(0);
             for (const key of blocks) add(side.inventory[key] || 0);
             add(side.inventory['='] || 0);
