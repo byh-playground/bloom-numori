@@ -1015,6 +1015,7 @@
                 mode === 'research' ? null : selectedType,
                 view?.stock ?? null,
             );
+            options.onPickerOpen?.(mode);
         }
         function gestureValid(current) {
             return (
@@ -1356,6 +1357,7 @@
                 render();
             },
             ast: () => dispatchState().root,
+            researchAst: () => (research ? state.root : null),
             otherCosts,
             reservations,
             selectedType: () => selectedType,
