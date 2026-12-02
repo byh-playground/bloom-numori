@@ -734,8 +734,7 @@ dialog label {
     .desk .ne-group {
         font-size: 14px;
     }
-    .desk .ne-context,
-    .desk .ne-preview {
+    .desk .ne-context {
         font-size: 12px;
     }
     .desk .ne-produce {
