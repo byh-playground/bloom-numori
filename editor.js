@@ -1035,8 +1035,12 @@
             closeGestureVisuals(gesture);
         }
         function inRect(rect, x, y, pad = 0) {
-            return x >= rect.left - pad && x <= rect.right + pad &&
-                y >= rect.top - pad && y <= rect.bottom + pad;
+            return (
+                x >= rect.left - pad &&
+                x <= rect.right + pad &&
+                y >= rect.top - pad &&
+                y <= rect.bottom + pad
+            );
         }
         // The trigger, menu, and the short corridor between them form one gesture area.
         // A bounded horizontal strip preserves the existing quick lane flick.
@@ -1056,8 +1060,10 @@
                 if (x >= left - pad && x <= right + pad) return true;
             }
             if (!current.pickerMode) {
-                return Math.abs(y - current.y) <= Math.max(22, anchor.height / 2 + pad) &&
-                    Math.abs(x - current.x) <= Math.max(96, anchor.width / 2 + pad);
+                return (
+                    Math.abs(y - current.y) <= Math.max(22, anchor.height / 2 + pad) &&
+                    Math.abs(x - current.x) <= Math.max(96, anchor.width / 2 + pad)
+                );
             }
             return false;
         }
@@ -1140,7 +1146,8 @@
             return null;
         }
         function pointerMoved(event) {
-            if (gesture?.kind !== 'pointer' || gesture.id !== event.pointerId || gesture.cancelled) return;
+            if (gesture?.kind !== 'pointer' || gesture.id !== event.pointerId || gesture.cancelled)
+                return;
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
@@ -1149,8 +1156,10 @@
                 return;
             }
             if (gesture.pickerMode) {
-                const unit = gesture.moved && !inRect(gesture.anchor, event.clientX, event.clientY)
-                    ? picker.hit(event.clientX, event.clientY) : null;
+                const unit =
+                    gesture.moved && !inRect(gesture.anchor, event.clientX, event.clientY)
+                        ? picker.hit(event.clientX, event.clientY)
+                        : null;
                 if (unit !== gesture.unit) {
                     if (unit) haptic(6);
                     gesture.unit = unit;
@@ -1169,14 +1178,21 @@
             if (gesture?.kind !== 'pointer' || gesture.id !== event.pointerId) return;
             const current = gesture;
             gesture = null;
-            const x = event.clientX, y = event.clientY;
-            const dx = x - current.x, dy = y - current.y;
+            const x = event.clientX,
+                y = event.clientY;
+            const dx = x - current.x,
+                dy = y - current.y;
             const moved = current.moved || Math.hypot(dx, dy) > 13;
             const returned = moved && Math.hypot(dx, dy) <= 13;
-            const canCommit = !cancelled && !current.cancelled &&
-                gestureValid(current) && withinArea(current, x, y);
-            const picked = canCommit && current.pickerMode && moved && !inRect(current.anchor, x, y)
-                ? picker.hit(x, y) : null;
+            const canCommit =
+                !cancelled &&
+                !current.cancelled &&
+                gestureValid(current) &&
+                withinArea(current, x, y);
+            const picked =
+                canCommit && current.pickerMode && moved && !inRect(current.anchor, x, y)
+                    ? picker.hit(x, y)
+                    : null;
             const routeHit = canCommit && !current.pickerMode ? cueHit(x, y) : null;
             suppressedPointerClick = current.button;
             closeGestureVisuals(current);
@@ -1201,9 +1217,18 @@
                     event.stopPropagation();
                     if (gesture.cancelled) return;
                     const types = globalThis.NumoriUnitPicker.types;
-                    const index = types.indexOf(gesture.unit ?? (gesture.pickerMode === 'select' ? selectedType : null));
+                    const index = types.indexOf(
+                        gesture.unit ?? (gesture.pickerMode === 'select' ? selectedType : null),
+                    );
                     const delta = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
-                    gesture.unit = types[index < 0 ? (delta > 0 ? 0 : types.length - 1) : (index + delta + types.length) % types.length];
+                    gesture.unit =
+                        types[
+                            index < 0
+                                ? delta > 0
+                                    ? 0
+                                    : types.length - 1
+                                : (index + delta + types.length) % types.length
+                        ];
                     picker.highlight(gesture.unit);
                 } else if (event.key === gesture.key) {
                     event.preventDefault();
@@ -1213,7 +1238,13 @@
             }
             if (gesture || event.repeat || !['Enter', ' '].includes(event.key)) return;
             const button = event.target.closest('button[data-action]');
-            if (!button || button.disabled || !element.contains(button) || options.active?.() === false) return;
+            if (
+                !button ||
+                button.disabled ||
+                !element.contains(button) ||
+                options.active?.() === false
+            )
+                return;
             const mode = pickerModeFor(button);
             if (!mode) return;
             event.preventDefault();
