@@ -1051,11 +1051,16 @@
                         ),
                     ),
                 ) + 'px';
-            flickCue.style.top = Math.max(8, rect.top - 51) + 'px';
             button.setPointerCapture(event.pointerId);
             if (!pickerMode) {
                 picker.hide();
                 routeCue('bridge', true);
+                const height = flickCue.offsetHeight;
+                flickCue.style.top =
+                    (rect.top >= height + 6
+                        ? rect.top - height - 5
+                        : Math.max(5, Math.min(window.innerHeight - height - 5, rect.bottom + 5))) +
+                    'px';
             }
             event.preventDefault();
         }
