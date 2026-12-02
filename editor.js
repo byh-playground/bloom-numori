@@ -601,7 +601,9 @@
                 const difference = matched
                     ? '✓ 정답'
                     : complete
-                      ? decimalText(Math.abs(gap)) + (gap > 0 ? ' 부족' : ' 초과')
+                      ? gap === 0
+                          ? '정확한 목표와 다름'
+                          : decimalText(Math.abs(gap)) + (gap > 0 ? ' 부족' : ' 초과')
                       : state.root && nextHole(state.root) === null
                         ? result.error
                         : '수식 완성하기';
@@ -642,7 +644,13 @@
                 const detail = plan
                     ? 'Lv.' + plan.next + ' · ' + plan.upgrade.detail
                     : '최대 단계 연구 완료';
-                write('.ne-upgrade', escapeHtml(detail));
+                write(
+                    '.ne-upgrade',
+                    '<strong>' +
+                        escapeHtml(detail) +
+                        '</strong>' +
+                        (plan ? '<small>실패·취소 시 비용 소멸</small>' : ''),
+                );
                 find('.ne-upgrade').title = detail + ' · 실패·취소 시 비용 소멸 · 등호 무료';
                 find('.ne-status').hidden = !!plan;
                 write('.ne-rule', '');
@@ -671,8 +679,10 @@
                     '.ne-produce-detail',
                     view.busy
                         ? '확인 중'
-                        : !plan
-                          ? '최대 단계'
+                        : view.notice
+                          ? escapeHtml(view.notice)
+                          : !plan
+                            ? '최대 단계'
                           : !plan.affordable
                             ? '여유 블록 부족'
                             : view.questionMs / 1000 + '초 × ' + view.streak + '연속',
@@ -812,7 +822,7 @@
             else if (complete && hasTarget) {
                 if (valid) {
                     difference = preview.waste
-                        ? `✓ 상한으로 ${actual}명 출격`
+                        ? `✓ 상한으로 ${decimalText(actual)}마리만 출격`
                         : qualified
                           ? `✓ 정답! ${multiplier}배 출격 가능`
                           : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
@@ -929,8 +939,7 @@
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
-            const message = notice;
-            write('.ne-notice', escapeHtml(message));
+            write('.ne-notice', escapeHtml(notice));
         }
         // One pointer gesture owns one action. A synthesized click after release
         // is ignored so a swipe can never deploy twice.
