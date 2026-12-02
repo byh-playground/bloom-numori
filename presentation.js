@@ -22,9 +22,6 @@ globalThis.NumoriPresentation = (() => {
             maxHp: this.STEP,
             researchLevel: this.STEP,
             researchAt: this.STEP,
-            guardUntil: this.STEP,
-            frenzyUntil: this.STEP,
-            healedAt: this.STEP,
             facing: this.STEP,
             moving: this.STEP,
             walkDistance: this.LINEAR,
@@ -104,6 +101,7 @@ globalThis.NumoriPresentation = (() => {
             'last.time': this.STEP,
             'last.x': this.STEP,
             'last.y': this.STEP,
+            'last.angle': this.STEP,
         };
     }
     class ProjectileView extends RenderObject {
@@ -198,9 +196,6 @@ globalThis.NumoriPresentation = (() => {
         'maxHp',
         'researchLevel',
         'researchAt',
-        'guardUntil',
-        'frenzyUntil',
-        'healedAt',
         'facing',
         'moving',
         'walkDistance',

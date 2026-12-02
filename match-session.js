@@ -108,6 +108,19 @@ globalThis.NumoriMatch = (() => {
             add(Object.keys(Battle.tactics).indexOf(tactics.last?.kind));
             add(tactics.last?.side ?? -1);
             add(routeKeys.indexOf(tactics.last?.route));
+            const active = tactics.active;
+            add(active ? 1 : 0);
+            if (active) {
+                add(Math.round(active.time * 1000));
+                add(Math.round(active.x * 100));
+                add(Math.round(active.y * 100));
+                add(Math.round(active.angle * 100000));
+                add(active.step);
+                add(Math.round(active.fromX * 100));
+                add(Math.round(active.fromY * 100));
+                add(active.hits.length);
+                for (const id of active.hits) add(id);
+            }
         }
         for (const levels of battle.researchLevels)
             for (const type of Object.keys(Battle.research)) add(levels[type]);
@@ -166,8 +179,6 @@ globalThis.NumoriMatch = (() => {
             add(unit.impactRx);
             add(unit.impactRy);
             add(unit.researchLevel);
-            add(Math.round(unit.guardUntil * 1000));
-            add(Math.round(unit.frenzyUntil * 1000));
             add(Math.round((unit.chainForce ?? 1) * 100));
             add(Math.round(unit.hp * 100));
             add(unit.timing.attackCharge);

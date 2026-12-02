@@ -1145,7 +1145,7 @@
         if (tactic && tactic.serial !== lastTactic) {
             lastTactic = tactic.serial;
             showFieldReceipt(
-                '상단 전술 제단 · ' + routeNames[tactic.route],
+                '상단 마법 제단 · ' + routeNames[tactic.route],
                 (tactic.side === localSide ? '아군 ' : '적군 ') + Battle.tactics[tactic.kind].name,
                 'capture',
             );
