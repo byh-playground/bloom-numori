@@ -91,7 +91,9 @@ async function review(testCase) {
     assert.equal(await page.locator('.up-mini [data-unit-choice]').count(), 5);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-picker.png' });
     await page.waitForFunction(
-        () => globalThis.Numori.titleShowcase.chapter === 1 && globalThis.Numori.titleShowcase.produced === 24,
+        () =>
+            globalThis.Numori.titleShowcase.chapter === 1 &&
+            globalThis.Numori.titleShowcase.produced === 24,
         null,
         { timeout: 20000 },
     );
@@ -104,8 +106,14 @@ async function review(testCase) {
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
     await page.locator('.title-demo-toggle').click();
     if (testCase.name === 'desktop') {
-        await page.locator('.up-mini[data-mode="research"]:not([hidden])').waitFor({ timeout: 25000 });
-        await page.waitForFunction(() => globalThis.Numori.titleShowcase.researchLevel === 1, null, { timeout: 20000 });
+        await page
+            .locator('.up-mini[data-mode="research"]:not([hidden])')
+            .waitFor({ timeout: 25000 });
+        await page.waitForFunction(
+            () => globalThis.Numori.titleShowcase.researchLevel === 1,
+            null,
+            { timeout: 20000 },
+        );
         await page.screenshot({ path: screenshots + '/desktop-research.png' });
     }
 
