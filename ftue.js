@@ -138,10 +138,12 @@ globalThis.NumoriFTUE = (() => {
                         (example ? ' 예: ' + example : '');
             } else if (stage === 'launch') {
                 label.textContent = '첫 출격 · 3/3';
-                message.textContent = '좋아요! 출격을 누른 채 병종으로 밀어 놓아요. 탭하면 현재 병종!';
+                message.textContent =
+                    '좋아요! 출격을 누른 채 병종으로 밀어 놓아요. 탭하면 현재 병종!';
             } else {
                 label.textContent = '첫 출격 성공!';
-                message.textContent = '병사는 자동으로 싸워요. 연구도 누르고 병종에서 놓아요. 적 본진을 부수세요!';
+                message.textContent =
+                    '병사는 자동으로 싸워요. 연구도 누르고 병종에서 놓아요. 적 본진을 부수세요!';
             }
             skip.textContent = stage === 'success' ? '닫기' : '건너뛰기';
             skip.setAttribute(
