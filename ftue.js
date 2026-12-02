@@ -119,7 +119,11 @@ globalThis.NumoriFTUE = (() => {
                 label.textContent = '첫 출격 · 1/3';
                 const number = firstNumber(sample);
                 message.textContent = number
-                    ? '병종을 먼저 고를 수 있어요. 목표 ' + goal + ' · 숫자 ' + number + '를 눌러봐요.'
+                    ? '병종을 먼저 고를 수 있어요. 목표 ' +
+                      goal +
+                      ' · 숫자 ' +
+                      number +
+                      '를 눌러봐요.'
                     : '병종 선택 후 목표 ' + goal + '에 맞게 숫자를 눌러요.';
                 if (number) {
                     suggested = screen.querySelector('#editor [data-number="' + number + '"]');
@@ -138,8 +142,7 @@ globalThis.NumoriFTUE = (() => {
                         (example ? ' 예: ' + example : '');
             } else if (stage === 'launch') {
                 label.textContent = '첫 출격 · 3/3';
-                message.textContent =
-                    '좋아요! 출격 탭은 중앙, 좌우로 밀면 상단·하단 전선이에요.';
+                message.textContent = '좋아요! 출격 탭은 중앙, 좌우로 밀면 상단·하단 전선이에요.';
             } else {
                 label.textContent = '첫 출격 성공!';
                 message.textContent =
