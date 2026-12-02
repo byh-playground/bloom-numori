@@ -332,12 +332,7 @@ globalThis.NumoriMatch = (() => {
                 return result;
             }
             if (command.kind === 'researchSubmit')
-                return economy.submitResearch(
-                    actor,
-                    command.attempt,
-                    command.index,
-                    command.ast,
-                );
+                return economy.submitResearch(actor, command.attempt, command.index, command.ast);
             if (command.kind === 'researchCancel')
                 return economy.cancelResearch(actor, command.attempt);
             if (command.kind === 'release')
