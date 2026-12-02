@@ -22,11 +22,8 @@ globalThis.Battle = (() => {
         captureSeconds: 30,
         giantRespawn: 28,
         cellSize: 40,
-        separation: 13,
         scanPeriodMs: 367,
         windupMs: 120,
-        knockbackDecay: 5,
-        separationSpeed: 120,
         maxEffects: 180,
         chargeDistance: 56,
         guardReach: 39,
@@ -213,7 +210,6 @@ globalThis.Battle = (() => {
             blast: 80,
         },
     };
-    const largestGiantRadius = Math.max(...Object.values(giants).map((giant) => giant.radius));
     const roles = Object.freeze({
         archer: {
             description: '뒤에서 화살을 쏴요. 적이 붙으면 장전하면서 물러나요.',
@@ -259,6 +255,138 @@ globalThis.Battle = (() => {
             lastShotKind: null,
             shotCount: 0,
         };
+    }
+    // Gameplay owns impulses and vertical motion; GameKit solves swept horizontal contacts.
+    class ImpactMotion {
+        static profiles = {
+            arrow: [0.85, 0, 50], blocked: [0.7, 0, 60], melee: [1, 0, 0],
+            thrust: [0.85, 0, 0], charge: [1, 0.55, 0], brace: [0.8, 0.55, 0],
+            blast: [1.8, 0.65, 110], defenseBlast: [2.2, 0.65, 240],
+            giantBlast: [1.2, 0.6, 0], bolt: [1.2, 0, 100],
+        };
+        constructor(field) {
+            this.field = field;
+            this.sdk = globalThis.NumoriPhysicsSDK;
+            const { ObstacleField, SurfaceMotion, ContactSolver, ContactEvent, SOFT, SOLID } = this.sdk;
+            this.fp = 100;
+            this.minY = field.layout.bounds.minY;
+            this.obstacles = new ObstacleField({
+                width: 3000, height: field.layout.bounds.height, fixedPoint: this.fp,
+            });
+            this.solver = new ContactSolver({
+                surface: new SurfaceMotion(this.obstacles), fixedPoint: this.fp,
+                remainderScale: 10000, maxZeroTimeRepeats: 32,
+                cellSize: 40, pairBudget: 160, restitution: 0.25,
+            });
+            this.solver.setRelations(4, Uint8Array.of(
+                SOFT, SOLID, SOLID, SOLID, SOLID, SOFT, SOLID, SOLID,
+                SOLID, SOLID, SOLID, SOLID, SOLID, SOLID, SOLID, SOLID,
+            ));
+            this.event = new ContactEvent();
+            this.fallen = [];
+            this.bodies = [];
+            this.obstacleKey = null;
+            this.stats = { airborne: 0, launches: 0, landings: 0, transfers: 0, maxHeight: 0 };
+        }
+        mass(u) {
+            return u.spec?.impactMass ?? (u.giantKind ? 600 : u.isStructure ? 700 : u.spec?.guard ? 200 : 100);
+        }
+        driven(u) {
+            return (u.z ?? 0) > 0.3 || (u.vz ?? 0) > 0 || Math.hypot(u.vx, u.vy) > 85;
+        }
+        prepare() {
+            for (const list of [this.field.units, this.fallen]) for (const u of list) {
+                u.impactStartX = u.x; u.impactStartY = u.y;
+            }
+        }
+        hit(target, source, push, style, critical, impact) {
+            const dead = target.hp <= 0;
+            if (!(push > 0) && !dead) return;
+            const [gain, lift, projectileMass] = this.constructor.profiles[style] ?? this.constructor.profiles.melee;
+            const m = this.mass(target), M = projectileMass || this.mass(source);
+            let dx = target.x - impact.x, dy = target.y - impact.y;
+            let len = Math.hypot(dx, dy);
+            if (len < 0.001) {
+                const a = this.field.random(0x16ab0000 + target.id) * Math.PI * 2;
+                dx = Math.cos(a); dy = Math.sin(a); len = 1;
+            }
+            // J/m, using the same mass-based momentum formula as Rally Frontier.
+            let speed = 1.5 * push * 12 * M / (M + m) * gain * (critical ? 1.2 : 1);
+            if (dead) speed = Math.max(70, speed);
+            target.vx += dx / len * speed; target.vy += dy / len * speed;
+            const v = Math.hypot(target.vx, target.vy);
+            if (v > 320) { target.vx *= 320 / v; target.vy *= 320 / v; }
+            const grounded = !(target.z > 0) && !(target.vz > 0);
+            const vertical = dead ? Math.max(100, Math.min(180, speed * 0.65)) :
+                Math.min(180, speed * (critical ? Math.max(lift, 0.32) : lift));
+            if (grounded && vertical >= 65) { target.vz = vertical; this.stats.launches++; }
+        }
+        retire(u) {
+            u.deathAt = this.field.time;
+            u.moving = false; u.attack = 0; u.hit = 1; u.timing.windup = 0;
+            this.fallen.push(u);
+        }
+        solve(dt) {
+            const F = this.field, fp = this.fp, S = this.sdk;
+            const liveStructures = F.defenders.filter(b => b.hp > 0);
+            const key = liveStructures.map(b => b.id).join('/');
+            if (key !== this.obstacleKey) {
+                this.obstacleKey = key;
+                this.obstacles.setCircles(liveStructures.map(b => ({
+                    id: Math.abs(b.id), x: b.x, y: b.y - this.minY, r: b.radius,
+                })));
+            }
+            this.bodies.length = 0;
+            for (const u of F.units) if (u.hp > 0) this.bodies.push(u);
+            for (const u of this.fallen) this.bodies.push(u);
+            const B = this.solver.begin(this.bodies.length, dt);
+            for (let i = 0; i < this.bodies.length; i++) {
+                const u = this.bodies[i], dead = u.hp <= 0;
+                const dynamic = Math.abs(u.vx) + Math.abs(u.vy) > 1 || (u.z ?? 0) > 0 || (u.vz ?? 0) > 0;
+                B.x[i] = Math.round((u.impactStartX ?? u.x) * fp);
+                B.y[i] = Math.round(((u.impactStartY ?? u.y) - this.minY) * fp);
+                B.steerX[i] = Math.round(u.x * fp);
+                B.steerY[i] = Math.round((u.y - this.minY) * fp);
+                B.ivx[i] = Math.round(u.vx * fp); B.ivy[i] = Math.round(u.vy * fp);
+                B.rx[i] = u.impactRx ?? 0; B.ry[i] = u.impactRy ?? 0;
+                B.radius[i] = u.radius ?? 6.5; B.mass[i] = this.mass(u); B.key[i] = u.id;
+                B.group[i] = u.side + (dynamic ? 2 : 0); B.z[i] = u.z ?? 0;
+                B.softCap[i] = Math.round(B.radius[i] * fp * 0.25);
+                B.flags[i] = S.ACTIVE | S.VERTICAL | (dead ? 0 : S.PAIRS | S.SEPARATE) | (dynamic ? S.DYNAMIC : 0);
+            }
+            while (this.solver.next(this.event)) {
+                this.solver.resolve(this.event);
+                if (this.event.j >= 0 && this.event.impulse > 0) this.stats.transfers++;
+            }
+            this.solver.end(); this.solver.separate();
+            let airborne = 0;
+            for (let i = 0; i < this.bodies.length; i++) {
+                const u = this.bodies[i], oldZ = u.z ?? 0;
+                u.x = B.x[i] / fp; u.y = B.y[i] / fp + this.minY;
+                u.impactRx = B.rx[i]; u.impactRy = B.ry[i];
+                u.vx = B.ivx[i] / fp; u.vy = B.ivy[i] / fp;
+                const vz = u.vz ?? 0;
+                u.z = Math.max(0, oldZ + vz * dt - 450 * dt * dt);
+                u.vz = u.z > 0 ? vz - 900 * dt : 0;
+                if (u.z > 0) { airborne++; this.stats.maxHeight = Math.max(this.stats.maxHeight, u.z); }
+                else if (oldZ > 0) { this.stats.landings++; u.landedAt = F.time; }
+                const decay = Math.exp(-(u.z > 0 ? 0.5 : 6) * dt);
+                u.vx *= decay; u.vy *= decay;
+                if (Math.hypot(u.vx, u.vy) < 1) { u.vx = 0; u.vy = 0; u.impactRx = 0; u.impactRy = 0; }
+            }
+            this.stats.airborne = airborne;
+            F.metrics.collisionCandidates = this.solver.stats.casts;
+            let keep = 0;
+            for (const u of this.fallen) {
+                if (F.time - u.deathAt < 1.8 &&
+                    (u.z > 0 || F.time - (u.landedAt ?? u.deathAt) < 0.65)) {
+                    this.fallen[keep++] = u;
+                } else {
+                    F.effect('death', u.x, u.y, u.side, 0.4, { seed: u.id, dx: 0, dy: 0 });
+                }
+            }
+            this.fallen.length = keep;
+        }
     }
     class Field {
         constructor(seed = 1, activeRoutes) {
@@ -363,6 +491,8 @@ globalThis.Battle = (() => {
                 outside: 'clamp',
             });
             this.scratch = [];
+            this.impactPhysics = new ImpactMotion(this);
+            this.fallen = this.impactPhysics.fallen;
         }
         count(side) {
             return this.totals[side];
@@ -427,8 +557,11 @@ globalThis.Battle = (() => {
                 chargeReady: false,
                 vx: 0,
                 vy: 0,
-                sx: 0,
-                sy: 0,
+                z: 0,
+                vz: 0,
+                impactRx: 0,
+                impactRy: 0,
+                deathAt: null,
             });
             if (giantKind) this.giantCounts[side][giantKind]++;
             else this.counts[side][type]++;
@@ -563,37 +696,6 @@ globalThis.Battle = (() => {
             }
             return target;
         }
-        contact(u, dt) {
-            // Ordinary pairs keep the cheap local search. A giant handles its larger pairs itself.
-            const radius = u.radius ?? 0;
-            const search = settings.separation + (radius ? (radius + largestGiantRadius) * 0.6 : 0);
-            const near = this.grid.queryCircle(u.x, u.y, search, this.scratch);
-            this.metrics.collisionCandidates += near.length;
-            for (let i = 0; i < near.length; i++) {
-                const other = near[i];
-                if (other === u || other.hp <= 0) continue;
-                const otherRadius = other.radius ?? 0;
-                if ((!radius && otherRadius) || (!!radius === !!otherRadius && other.id <= u.id))
-                    continue;
-                const reach = settings.separation + (radius + otherRadius) * 0.6;
-                let dx = u.x - other.x,
-                    dy = u.y - other.y,
-                    d2 = dx * dx + dy * dy;
-                if (d2 >= reach * reach) continue;
-                if (d2 < 0.00001) {
-                    dx = u.id % 2 ? 0.01 : -0.01;
-                    dy = 0;
-                    d2 = 0.0001;
-                }
-                const d = Math.sqrt(d2),
-                    force = ((reach - d) / d) * (1 - Math.exp(-6 * dt));
-                const weight = radius && !otherRadius ? 0.38 : 1;
-                u.sx += dx * force * weight;
-                u.sy += dy * force * weight;
-                other.sx -= dx * force;
-                other.sy -= dy * force;
-            }
-        }
         // One immutable visual record per actual HP loss, including each blast victim.
         recordDamage(target, source, amount, style, critical = false) {
             if (!(amount > 0)) return;
@@ -618,7 +720,7 @@ globalThis.Battle = (() => {
                 spread: this.random(0x4f6b2200 + key),
             });
         }
-        damage(target, source, power, push, style = 'melee') {
+        damage(target, source, power, push, style = 'melee', impact = source) {
             if (target.hp <= 0) return;
             const previousHp = target.hp;
             // Separate deterministic gameplay rolls from presentation event IDs.
@@ -634,7 +736,7 @@ globalThis.Battle = (() => {
                 criticalPower * siegePower * (target.isBase ? settings.siegeDamage : 1),
             );
             target.hp = Math.max(0, target.hp - damage);
-            this.recordDamage(target, source, previousHp - target.hp, style, critical);
+            this.recordDamage(target, impact === source ? source : { ...source, x: impact.x, y: impact.y }, previousHp - target.hp, style, critical);
             if (target.kind === 'tower') {
                 if (!target.hp) {
                     this.stats.towerLosses[target.side]++;
@@ -658,22 +760,14 @@ globalThis.Battle = (() => {
                 this.stats.hits++;
             }
             target.hit = 1;
-            const dx = target.x - source.x,
-                dy = target.y - source.y,
-                d = Math.sqrt(dx * dx + dy * dy) || 1;
-            const impulse = push * (1 - (target.spec.resist || 0));
-            target.vx += (dx / d) * impulse;
-            target.vy += (dy / d) * impulse;
+            this.impactPhysics.hit(target, source, push, style, critical, impact);
             if (!target.hp) {
                 this.stats.deaths[target.side]++;
                 if (target.giantKind) this.giantCounts[target.side][target.giantKind]--;
                 else this.counts[target.side][target.type]--;
                 this.totals[target.side]--;
-                this.effect('death', target.x, target.y, target.side, 0.55, {
-                    seed: target.id,
-                    dx: dx / d,
-                    dy: dy / d,
-                });
+                this.impactPhysics.retire(target);
+                // The body flies until landing; the death burst is emitted after settling.
             }
             this.focus.x += (target.x - this.focus.x) * 0.07;
             this.focus.y += (target.y - this.focus.y) * 0.07;
@@ -872,7 +966,7 @@ globalThis.Battle = (() => {
                 const distance = distance2(impact, foe);
                 if (distance > radius * radius) continue;
                 const scale = radialFalloff ? 1 - (0.45 * Math.sqrt(distance)) / radius : 1;
-                this.damage(foe, source, spec.damage * scale, spec.push, style);
+                this.damage(foe, source, spec.damage * scale, spec.push * scale, style, impact);
             }
             this.stats.blasts++;
             if (style === 'defenseBlast') this.stats.defenseBlasts++;
@@ -949,6 +1043,14 @@ globalThis.Battle = (() => {
             if (waitingAtTower && u.target && (u.target.x - tower.x) * dir > tower.radius)
                 u.target = null;
             const timing = u.timing;
+            if (this.impactPhysics.driven(u)) {
+                timing.windup = 0;
+                timing.recoil = this.tickTime.advance(timing.recoil);
+                timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
+                u.attack = 0; u.moving = false; u.braced = false; u.chargeReady = false; u.travel = 0;
+                u.hit = Math.max(0, u.hit - dt * 4.6);
+                return;
+            }
             const scanDue = this.tickTime.fires(timing.scan, settings.scanPeriodMs) > 0;
             timing.scan = this.tickTime.everyOnce(timing.scan, settings.scanPeriodMs);
             if (!timing.windup && scanDue) u.target = this.acquire(u);
@@ -1038,24 +1140,7 @@ globalThis.Battle = (() => {
                 u.walkDistance += Math.abs(move);
                 if (move > 0) u.travel += move;
             }
-            // Integrate the decaying impulse analytically; tick rate changes neither its
-            // remaining distance nor its decay curve. Separation has a per-second cap.
-            const decay = Math.exp(-settings.knockbackDecay * dt);
-            const impulseTime = (1 - decay) / settings.knockbackDecay;
-            const correction = settings.separationSpeed * dt;
-            u.x = clamp(
-                u.x + u.vx * impulseTime + clamp(u.sx, -correction, correction),
-                20,
-                settings.width - 20,
-            );
             if (waitingAtTower && (u.x - gate) * dir > 0) u.x = gate;
-            u.y = clamp(
-                u.y + u.vy * impulseTime + clamp(u.sy, -correction, correction),
-                this.layout.bounds.minY + 20,
-                this.layout.bounds.maxY - 20,
-            );
-            u.vx *= decay;
-            u.vy *= decay;
             if (Math.abs(u.x - foeBase.x) < 290 && Math.abs(u.y - foeBase.y) < 300)
                 this.threat[1 - u.side] = true;
         }
@@ -1071,6 +1156,7 @@ globalThis.Battle = (() => {
                 if (
                     u.route === 'supply' &&
                     !u.giantKind &&
+                    u.z <= 0 &&
                     distance2(u, camp) < settings.captureRadius ** 2
                 )
                     camp.presence[u.side]++;
@@ -1125,13 +1211,13 @@ globalThis.Battle = (() => {
             this.threat.fill(false);
             this.grid.clear();
             for (const u of this.units) {
-                u.sx = u.sy = 0;
                 this.grid.insert(u, u.x, u.y, u.side);
             }
-            for (const u of this.units) this.contact(u, dt);
+            this.impactPhysics.prepare();
             this.advanceShots(dt);
             this.fireDefenses();
             for (const u of this.units) if (u.hp > 0) this.advanceUnit(u, dt);
+            this.impactPhysics.solve(dt);
             let keep = 0;
             for (const u of this.units) if (u.hp > 0) this.units[keep++] = u;
             this.units.length = keep;
