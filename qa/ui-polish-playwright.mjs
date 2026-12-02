@@ -84,7 +84,8 @@ async function review(view) {
     assert.match(await status(page), /□.*숫자 입력/);
     await number(page, 3).click();
     assert.equal(await state(page), 'off');
-    assert.equal(await page.locator('[data-action="produce"]').isDisabled(), true);
+    assert.equal(await page.locator('[data-action="produce"]').getAttribute('data-mode'), 'select');
+    assert.equal(await page.locator('[data-action="produce"]').isEnabled(), true);
     await number(page, 4).click();
     assert.equal(await state(page), 'exact');
     assert.equal(await page.locator('.ne-actual').isVisible(), false);
