@@ -1,8 +1,10 @@
 /* Reusable strategy workbench flow on desktop and mobile. */
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { exitGesture, pickGesture, pressGesture } from './unit-picker-gesture.mjs';
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
+await mkdir('qa-out/research-picker', { recursive: true });
 const browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
@@ -68,42 +70,116 @@ try {
         const bank = await page.locator('.ne-bank').innerText();
         const originalKey = await number(8).elementHandle();
         const keypadY = (await number(8).boundingBox()).y;
+        await page.evaluate(() => globalThis.Numori.loop.stop());
         const researchPress = await pressGesture(page, '#researchOpen');
-        await page.locator('.up-picker[data-mode="research"]:not([hidden])').waitFor();
-        const scarcity = await page.evaluate(() => {
-            const { economy, editor } = globalThis.Numori;
-            const side = economy.sides[0];
-            const reserved = editor.reservations();
-            const protectedStock = globalThis.MathCore.evaluate(side.summonWitness).cost;
-            for (const key of [
-                ...globalThis.MathCore.numbers,
-                ...Object.keys(globalThis.MathCore.ops),
-            ])
-                side.inventory[key] = (reserved[key] || 0) + (protectedStock[key] || 0);
-            side.inventory['1'] += 7;
-            side.inventory.add += 3;
-            editor.refresh();
+        const menu = page.locator('.up-picker[data-mode="research"]:not([hidden])');
+        await menu.waitFor();
+        const setStock = async (digits, operators, levels = null) => {
+            await page.evaluate(
+                ({ digits, operators, levels }) => {
+                    const { economy, editor, battle } = globalThis.Numori;
+                    const side = economy.sides[0];
+                    const reserved = editor.reservations();
+                    const protectedStock = globalThis.MathCore.evaluate(side.summonWitness).cost;
+                    for (const key of [
+                        ...globalThis.MathCore.numbers,
+                        ...Object.keys(globalThis.MathCore.ops),
+                    ])
+                        side.inventory[key] = (reserved[key] || 0) + (protectedStock[key] || 0);
+                    side.inventory['1'] += digits;
+                    side.inventory.add += operators;
+                    if (levels) Object.assign(battle.researchLevels[0], levels);
+                    editor.refresh();
+                },
+                { digits, operators, levels },
+            );
+        };
+        const stockValue = (kind) =>
+            menu.locator('.up-stock [data-resource="' + kind + '"] .up-resource-count').innerText();
+        const unit = (type) => menu.locator('[data-unit-choice="' + type + '"]');
+        const requirement = (type, kind) => unit(type).locator('.up-requirement[data-resource="' + kind + '"]');
+        const checkCost = async (type, kind, count, met) => {
+            const cost = requirement(type, kind);
+            assert.equal(await cost.locator('.up-resource-count').innerText(), String(count));
+            assert.equal(await cost.getAttribute('data-met'), String(met));
+            assert.equal(await cost.locator('.up-resource-mark').innerText(), met ? '✓' : '!');
+            assert.equal(
+                await cost.evaluate((node) => getComputedStyle(node).color),
+                met ? 'rgb(40, 94, 52)' : 'rgb(156, 52, 48)',
+            );
+        };
+        await setStock(7, 3);
+        assert.equal(await stockValue('digits'), '7');
+        assert.equal(await stockValue('operators'), '3');
+        await checkCost('shield', 'digits', 10, false);
+        await checkCost('shield', 'operators', 5, false);
+        assert.equal(await unit('shield').getAttribute('data-ready'), 'false');
+        await setStock(10, 3);
+        await checkCost('shield', 'digits', 10, true);
+        await checkCost('shield', 'operators', 5, false);
+        assert.equal(await unit('shield').getAttribute('data-ready'), 'false');
+        await setStock(7, 5);
+        await checkCost('shield', 'digits', 10, false);
+        await checkCost('shield', 'operators', 5, true);
+        await setStock(24, 12, { shield: 0, archer: 1, spear: 2, charger: 3, thrower: 0 });
+        assert.equal(await stockValue('digits'), '24');
+        assert.equal(await stockValue('operators'), '12');
+        for (const [type, level] of [['shield', '0 → 1'], ['archer', '1 → 2'], ['spear', '2 → 3'], ['charger', 'Lv.3']])
+            assert.equal(await unit(type).locator('.up-research-level').innerText(), level);
+        await checkCost('shield', 'digits', 10, true);
+        await checkCost('archer', 'operators', 10, true);
+        await checkCost('spear', 'digits', 30, false);
+        await checkCost('spear', 'operators', 15, false);
+        assert.equal(await unit('charger').locator('.up-max').innerText(), 'MAX');
+        assert.equal(await unit('charger').locator('.up-requirement:visible').count(), 0);
+        assert.equal(await unit('charger').getAttribute('data-ready'), 'false');
+        assert.equal(await menu.locator('.up-info:visible, .up-extra:visible').count(), 0);
+        const geometry = () => menu.evaluate((node) => {
+            const bounds = (el) => {
+                const r = el.getBoundingClientRect();
+                return [r.x, r.y, r.width, r.height];
+            };
+            return [bounds(node), ...[...node.querySelectorAll('.up-choice')].map(bounds)];
+        });
+        const fixed = await geometry();
+        const target = '.up-picker [data-unit-choice="spear"]';
+        await researchPress.move(await researchPress.center(target));
+        await unit('spear').locator(':scope[data-selected="true"]').waitFor({ timeout: 3000 });
+        assert.equal(await menu.locator('.up-detail').innerText(), '최대 3명 동시 찌르기');
+        assert.deepEqual(await geometry(), fixed, 'Hovering must not move target hitboxes');
+        const layout = await menu.evaluate((node) => {
+            const root = node.getBoundingClientRect();
+            const title = node.querySelector('.up-title').getBoundingClientRect();
+            const stock = node.querySelector('.up-stock').getBoundingClientRect();
+            const clipped = [...node.querySelectorAll('.up-choice, .up-requirement, .up-stock, .up-detail')]
+                .filter((el) => !el.hidden && el.getBoundingClientRect().width > 0)
+                .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
             return {
-                costs: globalThis.document
-                    .querySelector('.up-picker [data-unit-choice="shield"]')
-                    .getAttribute('aria-label'),
-                ready: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]')
-                    .dataset.ready,
+                contained: root.left >= 0 && root.top >= 0 &&
+                    root.right <= globalThis.innerWidth + 1 && root.bottom <= globalThis.innerHeight + 1,
+                stockRight: stock.left >= title.right && stock.right <= root.right,
+                clipped: clipped.map((el) => el.className),
             };
         });
-        assert.match(scarcity.costs, /숫자 7\/10 \(3 부족\)/);
-        assert.match(scarcity.costs, /연산 3\/5 \(2 부족\)/);
-        assert.equal(scarcity.ready, 'false');
+        assert.deepEqual(layout, { contained: true, stockRight: true, clipped: [] });
+        await page.screenshot({ path: 'qa-out/research-picker/' + width + '-' + height + '-mixed.png' });
+        await setStock(24, 12, { shield: 3, archer: 3, spear: 3, charger: 3, thrower: 3 });
+        assert.equal(await menu.locator('.up-max:visible').count(), 5);
+        assert.equal(await stockValue('digits'), '24', 'all max still shows the shared stock');
+        await setStock(7, 3, { shield: 0, archer: 0, spear: 0, charger: 0, thrower: 0 });
         await page.evaluate(() => {
-            const stock = globalThis.Numori.economy.sides[0].inventory;
+            const { economy, loop } = globalThis.Numori;
+            const stock = economy.sides[0].inventory;
             stock['1'] += 3;
             stock.add += 2;
+            loop.start();
         });
         await page.waitForFunction(
-            () =>
-                globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset
-                    .ready === 'true',
+            () => globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset.ready === 'true',
         );
+        await checkCost('shield', 'digits', 10, true);
+        await checkCost('shield', 'operators', 5, true);
+        await researchPress.move(researchPress.start);
         await researchPress.finish();
         await page.locator('.up-picker:not([hidden])').waitFor({ state: 'hidden' });
         const beforeResearch = await page.evaluate(() => ({
@@ -236,6 +312,10 @@ try {
                     ...result,
                     meterContained: true,
                     liveCost: true,
+                    compactResearchPicker: true,
+                    independentCosts: true,
+                    maxLevel: true,
+                    stableHitboxes: true,
                     capRecharge: true,
                 }),
         );
