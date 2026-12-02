@@ -152,7 +152,8 @@ globalThis.NumoriTitleShowcase = (() => {
                 resetScene(false, now);
                 // Showcase-only stock; never reads or modifies a player's match.
                 const stock = economy.sides[0].inventory;
-                for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)]) stock[key] = 30;
+                for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)])
+                    stock[key] = 30;
             }
             if (index === 4) resetScene(true, now);
             picker.hide();
@@ -183,8 +184,16 @@ globalThis.NumoriTitleShowcase = (() => {
                     picker.show(chapterElapsed >= 850 ? demoType : null, 'produce');
                 } else {
                     if (!demoLaunched) {
-                        const outcome = economy.produce(0, 'summon', formula, {}, 'bridge', demoType);
-                        if (!outcome.ok || !outcome.matched) throw new Error('Title sample failed: ' + outcome.reason);
+                        const outcome = economy.produce(
+                            0,
+                            'summon',
+                            formula,
+                            {},
+                            'bridge',
+                            demoType,
+                        );
+                        if (!outcome.ok || !outcome.matched)
+                            throw new Error('Title sample failed: ' + outcome.reason);
                         previewCount = outcome.actual;
                         demoLaunched = true;
                     }
@@ -209,13 +218,16 @@ globalThis.NumoriTitleShowcase = (() => {
                     }
                     const r = economy.sides[0].research;
                     if (r && chapterElapsed >= 2100 + demoResearchStep * 850) {
-                        demoResearchFormula = MathCore.format(r.question.witness) + ' = ' + r.question.target;
+                        demoResearchFormula =
+                            MathCore.format(r.question.witness) + ' = ' + r.question.target;
                         economy.submitResearch(0, r.attempt, r.correct, r.question.witness);
                         demoResearchStep++;
                     }
                     goal.textContent = '연구';
-                    expression.textContent = demoResearchFormula || '목표 ' + (r?.question.target ?? '—');
-                    amount.textContent = demoResearchStep <= 3 ? demoResearchStep + '/3' : '준비 중';
+                    expression.textContent =
+                        demoResearchFormula || '목표 ' + (r?.question.target ?? '—');
+                    amount.textContent =
+                        demoResearchStep <= 3 ? demoResearchStep + '/3' : '준비 중';
                     if (economy.sides[0].researchResult?.success) {
                         expression.textContent = '궁병 Lv.1';
                         amount.textContent = '완료 ✓';
