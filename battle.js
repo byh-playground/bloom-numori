@@ -128,8 +128,8 @@ globalThis.Battle = (() => {
             ...combatStats(2.4, 1.2),
             periodMs: 1000,
             range: 21,
-            speed: 50,
-            push: 11,
+            speed: 52,
+            push: 7,
             impactMass: 200,
             guard: 0.36,
             arrowGuard: 0.05,
@@ -140,6 +140,7 @@ globalThis.Battle = (() => {
             periodMs: 930,
             range: 25,
             speed: 95,
+            impactMass: 140,
             push: 10,
             charge: 33,
             artilleryDamageMultiplier: 1.75,
@@ -372,9 +373,8 @@ globalThis.Battle = (() => {
                 u.y = B.y[i] / fp + this.minY;
                 const tower = F.towers[1 - u.side][u.route];
                 const dir = u.side === 0 ? 1 : -1;
-                const gate = tower.x - dir * tower.radius * 0.55;
-                if (u.hp > 0 && tower.hp > 0 && (u.impactStartX - tower.x) * dir < 0 && (u.x - gate) * dir > 0) {
-                    u.x = gate;
+                if (u.hp > 0 && tower.hp > 0 && (u.impactStartX - tower.x) * dir < 0 && (u.x - tower.x) * dir >= 0) {
+                    u.x = tower.x - dir * (tower.radius + (u.radius ?? 6.5));
                     B.ivx[i] = 0;
                     B.rx[i] = 0;
                 }
@@ -384,7 +384,11 @@ globalThis.Battle = (() => {
                 u.z = Math.max(0, oldZ + vz * dt - 450 * dt * dt);
                 u.vz = u.z > 0 ? vz - 900 * dt : 0;
                 if (u.z > 0) { airborne++; this.stats.maxHeight = Math.max(this.stats.maxHeight, u.z); }
-                else if (oldZ > 0) { this.stats.landings++; u.landedAt = F.time; }
+                else if (oldZ > 0) {
+                    this.stats.landings++;
+                    u.landedAt = F.time;
+                    F.effect('landing', u.x, u.y, u.side, 0.28, { seed: u.id });
+                }
                 const decay = Math.exp(-(u.z > 0 ? 0.5 : 6) * dt);
                 u.vx *= decay; u.vy *= decay;
                 if (Math.hypot(u.vx, u.vy) < 1) { u.vx = 0; u.vy = 0; u.impactRx = 0; u.impactRy = 0; }
@@ -577,6 +581,7 @@ globalThis.Battle = (() => {
                 impactRx: 0,
                 impactRy: 0,
                 deathAt: null,
+                landedAt: null,
             });
             if (giantKind) this.giantCounts[side][giantKind]++;
             else this.counts[side][type]++;
@@ -724,6 +729,7 @@ globalThis.Battle = (() => {
                 kills: Number(target.hp === 0),
                 x: target.x,
                 y: target.y,
+                height: target.z ?? 0,
                 dx: dx / distance,
                 dy: dy / distance,
                 style,
