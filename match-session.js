@@ -342,7 +342,13 @@ globalThis.NumoriMatch = (() => {
                 return failed('소환 목표가 바뀌었습니다. 새 목표를 확인하세요.');
             const result =
                 command.kind === 'hold'
-                    ? economy.hold(actor, 'summon', command.ast, command.reserved, command.unitType ?? null)
+                    ? economy.hold(
+                          actor,
+                          'summon',
+                          command.ast,
+                          command.reserved,
+                          command.unitType ?? null,
+                      )
                     : economy.produce(
                           actor,
                           'summon',
