@@ -158,7 +158,9 @@ async function tutorialResearch(view) {
     assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 15);
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 0);
     assert.deepEqual(
-        await page.evaluate(() => [1, 2, 3].map((lv) => globalThis.Numori.economy.researchDuration(lv))),
+        await page.evaluate(() =>
+            [1, 2, 3].map((lv) => globalThis.Numori.economy.researchDuration(lv)),
+        ),
         [5000, 5000, 4000],
     );
     const prompt = async () => page.evaluate(() => globalThis.Numori.economy.sides[0].research);
