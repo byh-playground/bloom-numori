@@ -1122,9 +1122,10 @@
                 (tactic.side === localSide ? '아군 ' : '적군 ') + Battle.tactics[tactic.kind].name, 'capture');
             audio.play('capture');
         }
-        if (economy.strategyEnabled) {
-            const canResearch = Object.keys(Battle.research).some((type) =>
-                economy.researchCost(localSide, type, editor?.reservations() ?? {})?.affordable);
+        if (economy.strategyEnabled && !$('#researchOpen').hidden) {
+            const reserved = editor?.reservations() ?? {};
+            const canResearch = !s.research && Object.keys(Battle.research).some((type) =>
+                economy.researchCost(localSide, type, reserved)?.affordable);
             $('#researchOpen').classList.toggle('research-ready', canResearch);
         }
         renderResearch();
