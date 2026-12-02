@@ -1084,7 +1084,9 @@
             };
         }
         researchDuration(level) {
-            return level === 3 ? this.config.researchFinalQuestionMs : this.config.researchQuestionMs;
+            return level === 3
+                ? this.config.researchFinalQuestionMs
+                : this.config.researchQuestionMs;
         }
         researchQuestion(side, attempt, level, index) {
             const candidates = researchCandidates()[level === 1 ? 'two' : 'three'];
