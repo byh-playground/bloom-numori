@@ -179,10 +179,41 @@ try {
         assert.equal(result.hp, 360);
         assert.equal(result.level, 1);
         assert.equal(result.result, true);
+        // A full bank must not retain the global recharge phase. Use actual dispatch UI.
+        await page.evaluate(() => {
+            const { economy, editor, loop } = globalThis.Numori;
+            loop.stop();
+            economy.computerOpponent = false;
+            for (const s of economy.sides) s.workers = [];
+            const s = economy.sides[0];
+            s.inventory['='] = 5;
+            s.equalsNextMs = Math.round(economy.time * 1000) + 3000;
+            s.targets.summon = 32;
+            for (const key of [
+                ...globalThis.MathCore.numbers,
+                ...Object.keys(globalThis.MathCore.ops),
+            ])
+                s.inventory[key] = 100;
+            economy.updateStrategy();
+            editor.refresh();
+        });
+        await page.locator('[data-action="clear"]').click();
+        await number(8).click();
+        await operator('mul').click();
+        await number(4).click();
+        assert.match(await charge.innerText(), /= 5\/5 · 최대/);
+        await button.click();
+        assert.match(await charge.innerText(), /= 4\/5 · \+1 7초/);
+        await page.evaluate(() => globalThis.Numori.advance(30));
+        assert.match(await charge.innerText(), /= 4\/5 · \+1 4초/);
+        await page.evaluate(() => globalThis.Numori.advance(39));
+        assert.match(await charge.innerText(), /= 4\/5 · \+1 1초/);
+        await page.evaluate(() => globalThis.Numori.advance(1));
+        assert.match(await charge.innerText(), /= 5\/5 · 최대/);
         assert.deepEqual(errors, []);
         console.log(
             'STRATEGY_BROWSER_PASS ' +
-                JSON.stringify({ width, height, ...result, meterContained: true, liveCost: true }),
+                JSON.stringify({ width, height, ...result, meterContained: true, liveCost: true, capRecharge: true }),
         );
         await page.close();
     }
