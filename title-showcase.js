@@ -1,6 +1,6 @@
 /* The title attract scene uses the real Battle/Economy/World presentation stack.
  * It never enters a session, spends a player's resources or persists anything.
- * Only the four explanatory captions are UI-owned; units, spawning and combat
+ * Only explanatory captions are UI-owned; units, spawning, research and combat
  * below are the same simulation and renderer used in a match. */
 globalThis.NumoriTitleShowcase = (() => {
     'use strict';
@@ -12,9 +12,9 @@ globalThis.NumoriTitleShowcase = (() => {
             mode: 'formula',
         },
         {
-            title: '정답이면 병력이 출격해요',
-            detail: '출격을 누르면 병사가 나가요. 정답이면 3배!',
-            length: 3200,
+            title: '원하는 병종을 골라 출격',
+            detail: '출격을 누른 채 병종으로 밀어 놓아요.',
+            length: 3600,
             mode: 'launch',
         },
         {
@@ -22,6 +22,12 @@ globalThis.NumoriTitleShowcase = (() => {
             detail: '병사는 스스로 전진하고 싸워요.',
             length: 3800,
             mode: 'battle',
+        },
+        {
+            title: '병종을 골라 연구해요',
+            detail: '연구를 누르고 병종에서 놓아요. 수식 3연속 정답!',
+            length: 5300,
+            mode: 'research',
         },
         {
             title: '상대 본진을 무너뜨리세요',
@@ -43,6 +49,7 @@ globalThis.NumoriTitleShowcase = (() => {
         const detail = card.querySelector('.title-demo-detail');
         const expression = card.querySelector('.title-demo-expression');
         const goal = card.querySelector('.title-demo-goal');
+        const picker = globalThis.NumoriUnitPicker.mini(card.querySelector('.title-demo-math'));
         const amount = card.querySelector('.title-demo-wave');
         const progress = card.querySelector('.title-demo-progress i');
         const counter = card.querySelector('.title-demo-counter');
@@ -61,9 +68,11 @@ globalThis.NumoriTitleShowcase = (() => {
         let accumulator = 0;
         let chapterIndex = -1;
         let chapterElapsed = 0;
-        let previewCount =
-            Economy.config.baseBatch[Economy.classify(answer).unitType] *
-            Economy.config.troopMultiplier;
+        const demoType = 'archer';
+        let previewCount = Economy.config.baseBatch[demoType] * Economy.config.troopMultiplier;
+        let demoLaunched = false;
+        let demoResearchStep = -1;
+        let demoResearchFormula = '';
         let failed = false;
         let preparing = false;
 
@@ -133,22 +142,28 @@ globalThis.NumoriTitleShowcase = (() => {
 
         function setChapter(index, now) {
             if (index === chapterIndex) return;
-            if (index === 0) resetScene(false, now);
-            if (index === 1) {
-                const outcome = economy.produce(0, 'summon', formula, {}, 'bridge');
-                if (!outcome.ok || !outcome.matched)
-                    throw new Error(
-                        'Title showcase failed to produce the sample wave: ' + outcome.reason,
-                    );
-                previewCount = outcome.actual;
+            if (index === 0) {
+                resetScene(false, now);
+                demoLaunched = false;
+                demoResearchStep = -1;
+                demoResearchFormula = '';
             }
-            if (index === 3) resetScene(true, now);
+            if (index === 3) {
+                resetScene(false, now);
+                // Showcase-only stock; never reads or modifies a player's match.
+                const stock = economy.sides[0].inventory;
+                for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)])
+                    stock[key] = 30;
+            }
+            if (index === 4) resetScene(true, now);
+            picker.hide();
+            expression.hidden = goal.hidden = amount.hidden = false;
             chapterIndex = index;
             card.dataset.chapter = chapters[index].mode;
             title.textContent = chapters[index].title;
             detail.textContent = chapters[index].detail;
             goal.textContent = '목표 ' + answer.value;
-            amount.textContent = index >= 1 && index < 3 ? previewCount + '명 출격' : '';
+            amount.textContent = index === 2 ? previewCount + '명 출격' : '';
             counter.textContent = index + 1 + ' / ' + chapters.length;
         }
 
@@ -164,9 +179,61 @@ globalThis.NumoriTitleShowcase = (() => {
                             ? MathCore.format(formula)
                             : MathCore.format(formula) + ' = ' + answer.value;
             } else if (chapterIndex === 1) {
-                expression.textContent = MathCore.format(formula) + ' = ' + answer.value;
+                if (chapterElapsed < 1800) {
+                    expression.hidden = goal.hidden = amount.hidden = true;
+                    picker.show(chapterElapsed >= 850 ? demoType : null, 'produce');
+                } else {
+                    if (!demoLaunched) {
+                        const outcome = economy.produce(
+                            0,
+                            'summon',
+                            formula,
+                            {},
+                            'bridge',
+                            demoType,
+                        );
+                        if (!outcome.ok || !outcome.matched)
+                            throw new Error('Title sample failed: ' + outcome.reason);
+                        previewCount = outcome.actual;
+                        demoLaunched = true;
+                    }
+                    picker.hide();
+                    expression.hidden = goal.hidden = amount.hidden = false;
+                    expression.textContent = MathCore.format(formula) + ' = ' + answer.value;
+                    amount.textContent = previewCount + '명 출격';
+                    detail.textContent = '궁병 선택! 정답 3배 · 24마리 출격';
+                }
             } else if (chapterIndex === 2) {
                 expression.textContent = '자동 이동 · 자동 전투';
+            } else if (chapterIndex === 3) {
+                if (chapterElapsed < 1500) {
+                    expression.hidden = goal.hidden = amount.hidden = true;
+                    picker.show(chapterElapsed >= 700 ? demoType : null, 'research');
+                } else {
+                    picker.hide();
+                    expression.hidden = goal.hidden = amount.hidden = false;
+                    if (demoResearchStep < 0) {
+                        const outcome = economy.startResearch(0, demoType);
+                        demoResearchStep = outcome.ok ? 0 : 4;
+                    }
+                    const r = economy.sides[0].research;
+                    if (r && chapterElapsed >= 2100 + demoResearchStep * 850) {
+                        demoResearchFormula =
+                            MathCore.format(r.question.witness) + ' = ' + r.question.target;
+                        economy.submitResearch(0, r.attempt, r.correct, r.question.witness);
+                        demoResearchStep++;
+                    }
+                    goal.textContent = '연구';
+                    expression.textContent =
+                        demoResearchFormula || '목표 ' + (r?.question.target ?? '—');
+                    amount.textContent =
+                        demoResearchStep <= 3 ? demoResearchStep + '/3' : '준비 중';
+                    if (economy.sides[0].researchResult?.success) {
+                        expression.textContent = '궁병 Lv.1';
+                        amount.textContent = '완료 ✓';
+                        detail.textContent = '사거리 ×1.5 · 기존과 새 궁병 모두 강화';
+                    }
+                }
             } else {
                 const hp = battle?.bases[1];
                 expression.textContent = hp?.hp <= 0 ? '적 본진 파괴 · 승리!' : '적 본진을 공격!';
@@ -269,6 +336,8 @@ globalThis.NumoriTitleShowcase = (() => {
             battle = economy = null;
             elapsed = lastFrame = accumulator = 0;
             chapterIndex = -1;
+            picker.hide();
+            expression.hidden = goal.hidden = amount.hidden = false;
             titleScreen.classList.remove('has-live-showcase');
         }
 
@@ -302,6 +371,7 @@ globalThis.NumoriTitleShowcase = (() => {
                     chapter: chapterIndex,
                     units: battle?.units.length ?? 0,
                     wave: previewCount,
+                    researchLevel: battle?.researchLevels[0][demoType] ?? 0,
                     produced: economy?.sides[0].stats.produced ?? 0,
                     backend: world?.renderStats.backend ?? null,
                     drawCalls: world?.renderStats.drawCalls ?? 0,

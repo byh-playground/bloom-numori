@@ -119,9 +119,7 @@
         endShown = false;
     let hintGoal,
         receiptUntil = 0;
-    let researchType = 'shield',
-        researchSelecting = false,
-        researchBusy = false;
+    let researchBusy = false;
     let researchNotice = '',
         lastResearchResult = 0,
         lastTactic = 0;
@@ -303,13 +301,18 @@
             );
             return;
         }
+        const strategy = !economy || economy.strategyEnabled;
         openPanel(
             '플레이 방법',
             '<div class="help-simple">' +
                 '<p class="help-win"><b>목표</b> 적 본진을 먼저 부수세요!</p>' +
                 '<p><b>① 목표 숫자 맞히기</b><span>목표 10 → 5 + 5 = 10</span></p>' +
-                '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
-                '<p><b>③ 전선 고르기</b><span>출격 버튼을 왼쪽으로 밀면 상단, 오른쪽은 하단. 누르면 중앙.</span></p>' +
+                (strategy
+                    ? '<p><b>② 병종·출격</b><span>정답 3배. 출격을 누르고 병종까지 밀어 놓기.</span></p>' +
+                      '<p><b>③ 전선</b><span>탭: 중앙 · 좌우 밀기: 상/하단 · 병종에서 전선 칸까지 이어 밀기.</span></p>' +
+                      '<p><b>④ 연구</b><span>연구를 누르고 병종에서 놓기.</span></p>'
+                    : '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
+                      '<p><b>③ 전선 고르기</b><span>출격 버튼을 왼쪽으로 밀면 상단, 오른쪽은 하단. 누르면 중앙.</span></p>') +
                 '<details class="help-more"><summary>다른 버튼</summary>' +
                 '<p><b>식 담기</b> · 만든 식 보관</p>' +
                 '<p><b>병력 준비</b> · 부대 미리 준비</p>' +
@@ -358,6 +361,29 @@
         view.querySelector('strong').textContent = name + ' ' + count + '마리';
     }
     function unitGuide() {
+        if (!economy || economy.strategyEnabled) {
+            openPanel(
+                '병종표',
+                '<p>수식과 관계없이 원하는 병종을 선택하세요. 출격 위로 밀기 또는 현재 병종을 탭하세요.</p><ul class="unit-key">' +
+                    globalThis.NumoriUnitPicker.types
+                        .map(
+                            (id) =>
+                                '<li><b>' +
+                                Battle.types[id].name +
+                                '</b><span>' +
+                                Battle.roles[id].description +
+                                '</span><small>기본 ' +
+                                Economy.config.baseBatch[id] +
+                                '마리 · 연구 Lv.' +
+                                (battle?.researchLevels[localSide][id] ?? 0) +
+                                '</small></li>',
+                        )
+                        .join('') +
+                    '</ul>',
+                'units',
+            );
+            return;
+        }
         const rules = [
             ['charger', '두 자리 이상 제곱수', '16, 25, 36'],
             ['thrower', '두 자리 이상 소수', '11, 13, 17'],
@@ -436,8 +462,6 @@
         adultMode = false;
         learningSave = null;
         $('#campaignHud').hidden = true;
-        researchType = 'shield';
-        researchSelecting = false;
         researchNotice = '';
         researchBusy = false;
         lastResearchResult = lastTactic = 0;
@@ -696,7 +720,9 @@
                   },
               })
             : NumoriEditor.mount($('#editor'), {
-                  researchView: tutorial ? undefined : researchView,
+                  freeUnits: economy.strategyEnabled,
+                  researchView,
+                  unitLevel: (type) => battle.researchLevels[localSide][type],
                   onResearchAction: researchAction,
                   onResearchInput: () => audio.play('pick'),
                   onResearchCorrect: () => audio.play('ready'),
@@ -727,9 +753,9 @@
                           return Battle.types[enemy].name + ' 주의';
                       return '';
                   },
-                  preview: (ast, res, route) =>
-                      economy.preview(localSide, 'summon', ast, res, route),
-                  produce: (ast, res, route) => {
+                  preview: (ast, res, route, type, forHold = false) =>
+                      economy.preview(localSide, 'summon', ast, res, route, forHold, type),
+                  produce: (ast, res, route, type) => {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
                       const followOpening =
                           economy.sides[localSide].stats.firstProduction === null &&
@@ -747,10 +773,10 @@
                           }
                           return p;
                       };
-                      const p = instance.produce(ast, res, route);
+                      const p = instance.produce(ast, res, route, type);
                       return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
                   },
-                  hold: (ast, res) => {
+                  hold: (ast, res, type) => {
                       if (!active()) return { ok: false, reason: '경기를 재개하세요.' };
                       const finish = (p) => {
                           if (p?.ok && match === instance) {
@@ -760,7 +786,7 @@
                           }
                           return p;
                       };
-                      const p = instance.hold(ast, res);
+                      const p = instance.hold(ast, res, type);
                       return p && typeof p.then === 'function' ? p.then(finish) : finish(p);
                   },
                   release: (slot, route) => {
@@ -1037,31 +1063,19 @@
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
             };
         }
-        const types = Object.keys(Battle.research);
-        if (!researchSelecting) {
-            return {
-                ...common,
-                mode: 'idle',
-                ready: types.some(
-                    (type) => economy.researchCost(localSide, type, reserved)?.affordable,
-                ),
-            };
-        }
-        const plan = economy.researchCost(localSide, researchType, reserved);
+        const choices = Object.keys(Battle.research).map((type) => ({
+            type,
+            level: battle.researchLevels[localSide][type],
+            plan: economy.researchCost(localSide, type, reserved),
+        }));
         return {
             ...common,
-            mode: 'select',
-            type: researchType,
-            choices: types.map((type) => ({
-                type,
-                name: Battle.types[type].name,
-                level: battle.researchLevels[localSide][type],
-            })),
-            plan,
-            questionMs: plan ? economy.researchDuration(plan.next) : 0,
+            mode: 'idle',
+            choices,
+            ready: choices.some((choice) => choice.plan?.affordable),
         };
     }
-    function researchCommand(operation, onAccepted) {
+    function researchCommand(operation) {
         if (researchBusy || !active()) return;
         researchBusy = true;
         researchNotice = '';
@@ -1071,8 +1085,10 @@
             .then(operation)
             .then((result) => {
                 if (match !== instance) return;
-                if (!result?.ok) researchNotice = result?.reason ?? '연구 명령 실패';
-                else onAccepted?.();
+                if (!result?.ok) {
+                    researchNotice = result?.reason ?? '연구 명령 실패';
+                    editor?.researchFeedback?.(researchNotice, false);
+                }
             })
             .catch(() => {
                 if (match === instance) researchNotice = '연구 명령 실패';
@@ -1087,29 +1103,12 @@
     function researchAction(action, value) {
         if (researchBusy || !active() || !economy?.strategyEnabled) return;
         const r = economy.sides[localSide].research;
-        if (action === 'toggle') {
-            if (r) {
-                researchCommand(() => match.researchCancel(r.attempt));
-            } else {
-                researchSelecting = !researchSelecting;
-                researchNotice = '';
-                closeHint();
-                editor?.refresh();
-            }
-        } else if (action === 'select' && researchSelecting && !r) {
-            if (Object.hasOwn(Battle.research, value)) {
-                researchType = value;
-                researchNotice = '';
-                editor?.refresh();
-            }
-        } else if (action === 'start' && researchSelecting && !r) {
+        if (action === 'cancel' && r) {
+            researchCommand(() => match.researchCancel(r.attempt));
+        } else if (action === 'start' && !r && Object.hasOwn(Battle.research, value)) {
             const reserved = editor?.reservations() ?? {};
-            researchCommand(
-                () => match.researchStart(researchType, reserved),
-                () => {
-                    researchSelecting = false;
-                },
-            );
+            closeHint();
+            researchCommand(() => match.researchStart(value, reserved));
         } else if (
             action === 'submit' &&
             r &&
@@ -1121,7 +1120,6 @@
     }
     function strategyHud() {
         const s = economy.sides[localSide];
-        if (s.research) researchSelecting = false;
         const result = s.researchResult;
         if (result && result.attempt !== lastResearchResult) {
             lastResearchResult = result.attempt;
@@ -1130,7 +1128,6 @@
                 : '연구 실패 · ' + result.reason;
             const detail = Battle.research[result.type][result.level - 1]?.detail;
             const feedback = result.success ? researchNotice + ' · ' + detail : researchNotice;
-            researchSelecting = false;
             showFieldReceipt('병종 연구', feedback, 'level');
             audio.play(result.success ? 'bonus' : 'lose');
             editor?.researchFeedback?.(feedback, result.success);

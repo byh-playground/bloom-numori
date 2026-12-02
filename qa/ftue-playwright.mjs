@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { pickGesture } from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 const captures = process.env.NUMORI_FTUE_CAPTURES ?? 'qa-out/ftue';
@@ -86,12 +87,17 @@ async function test(view) {
     assert.equal(await page.locator('.ne-bank').count(), 0);
     await page.screenshot({ path: captures + '/' + view.name + '-ready.png' });
 
-    await page.locator('#gameScreen [data-action="produce"]').click();
+    assert.match(await banner.innerText(), /병종/);
+    await pickGesture(page, '#gameScreen [data-action="produce"]', 'spear');
     assert.equal(await banner.getAttribute('data-step'), 'success');
     assert.match(await banner.innerText(), /적 본진/);
     const produced = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced);
     assert.equal(produced, 24, 'first production must use authoritative equation reward');
-    const seen = await page.evaluate(() => localStorage.getItem('numori.first-deployment.v1'));
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.spear),
+        24,
+    );
+    const seen = await page.evaluate(() => localStorage.getItem('numori.first-deployment.v2'));
     assert.equal(seen, 'done', 'successful launch should persist onboarding completion');
     await page.screenshot({ path: captures + '/' + view.name + '-success.png' });
 
@@ -130,7 +136,7 @@ async function skipAndReplay() {
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
     assert.equal(
-        await page.evaluate(() => localStorage.getItem('numori.first-deployment.v1')),
+        await page.evaluate(() => localStorage.getItem('numori.first-deployment.v2')),
         'done',
     );
 

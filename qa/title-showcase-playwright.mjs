@@ -87,9 +87,16 @@ async function review(testCase) {
         const demoToggle = page.locator('.title-demo-toggle');
         assert.ok(await demoToggle.isVisible(), 'demo controls should remain available');
     }
-    await page.waitForFunction(() => globalThis.Numori.titleShowcase.chapter === 1, {
-        timeout: 14000,
-    });
+    await page.locator('.up-mini[data-mode="produce"]:not([hidden])').waitFor({ timeout: 20000 });
+    assert.equal(await page.locator('.up-mini [data-unit-choice]').count(), 5);
+    await page.screenshot({ path: screenshots + '/' + testCase.name + '-picker.png' });
+    await page.waitForFunction(
+        () =>
+            globalThis.Numori.titleShowcase.chapter === 1 &&
+            globalThis.Numori.titleShowcase.produced === 24,
+        null,
+        { timeout: 20000 },
+    );
     const deployed = await page.evaluate(() => globalThis.Numori.titleShowcase);
     assert.equal(deployed.wave, 24, 'match math bonus: 8 × 3 = 24');
     assert.equal(deployed.produced, 24, 'exact formula must use real economy production');
@@ -98,6 +105,17 @@ async function review(testCase) {
     await page.locator('.title-demo-toggle').click();
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
     await page.locator('.title-demo-toggle').click();
+    if (testCase.name === 'desktop') {
+        await page
+            .locator('.up-mini[data-mode="research"]:not([hidden])')
+            .waitFor({ timeout: 25000 });
+        await page.waitForFunction(
+            () => globalThis.Numori.titleShowcase.researchLevel === 1,
+            null,
+            { timeout: 20000 },
+        );
+        await page.screenshot({ path: screenshots + '/desktop-research.png' });
+    }
 
     // Real match must immediately release the title simulation and its WebGL surface.
     await page.locator('[data-act="chooseAi"]').click();

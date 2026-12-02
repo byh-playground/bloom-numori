@@ -90,6 +90,7 @@
         let research = null;
         let dispatchDraft = null;
         let researchPrompt = '';
+        let selectedType = options.freeUnits ? 'archer' : null;
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const haptic = (ms) => {
             if (!reducedMotion.matches && typeof navigator.vibrate === 'function')
@@ -98,19 +99,17 @@
         const cache = new Map();
         const M = globalThis.MathCore;
         const dispatchHelp =
-            '짧게 누르면 중앙 출격 · 왼쪽으로 밀면 상단 · 오른쪽으로 밀면 하단 (Enter: 중앙)';
+            '탭: 현재 병종 중앙 출격 · 좌우 밀기: 전선 · 위로 밀기: 병종 선택 (Enter: 중앙)';
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
         <div class="ne-sheet" role="group" aria-label="수식과 목표">
           <div class="ne-expression"></div>
           <div class="ne-rhs"><span class="ne-equals" aria-hidden="true">=</span><span class="ne-actual" hidden><strong class="ne-result"></strong><span class="ne-not-equal" aria-hidden="true">≠</span></span><span class="ne-goal-cell"><small>목표</small><strong class="ne-goal"></strong></span><span class="ne-correct-mark" aria-label="정답" hidden>✓</span></div>
-          <span class="ne-upgrade" hidden></span>
         </div>
         <div class="ne-feedback"><div class="ne-status"><div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div><div class="ne-notice" role="status"></div></div>
-          <div class="ne-unit" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></div>
+          <button type="button" class="ne-unit" data-action="choose-unit" aria-expanded="false" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></button>
           <span class="ne-research-title" hidden></span><span class="ne-combo" role="status"></span>
-          <div class="ne-research-cost" hidden></div>
         </div>
       </div>
       <div class="ne-work">
@@ -216,8 +215,8 @@
                 : '';
             return `${routeName(outcome.route)} · ${unitName(outcome)} ${decimalText(outcome.actual)}마리 출격${bonus}`;
         }
-        async function action(name, directRoute = null) {
-            if (name === 'research' || research?.mode === 'select') {
+        async function action(name, directRoute = null, chosenType = selectedType) {
+            if (name === 'research') {
                 researchAction(name);
                 return;
             }
@@ -246,8 +245,8 @@
                     : releasing
                       ? () => options.release(Number(name.slice(8)), route)
                       : name === 'hold'
-                        ? () => options.hold(state.root, otherCosts())
-                        : () => options.produce(state.root, otherCosts(), route);
+                        ? () => options.hold(state.root, otherCosts(), chosenType)
+                        : () => options.produce(state.root, otherCosts(), route, chosenType);
                 let outcome = fn();
                 if (outcome && typeof outcome.then === 'function') {
                     awaitingHost = true;
@@ -267,6 +266,7 @@
                     hint(outcome?.reason || outcome?.error || '지금은 출격할 수 없어요.');
                     return;
                 }
+                if (!releasing && !allReleasing && options.freeUnits) selectedType = chosenType;
                 if (name !== 'hold') {
                     haptic(outcome.matched ? 25 : 16);
                     if (!reducedMotion.matches) {
@@ -375,16 +375,11 @@
             researchPrompt = key;
             return advanced;
         }
-        function researchAction(name, value) {
+        function researchAction(name) {
             if (awaitingHost || options.active?.() === false || research?.busy) return;
             if (name === 'research') {
-                options.onResearchAction?.('toggle');
-                return;
-            }
-            if (research?.mode === 'select') {
-                if (name === 'produce' && research.plan?.affordable)
-                    options.onResearchAction?.('start');
-                else if (name === 'select') options.onResearchAction?.('select', value);
+                if (research) options.onResearchAction?.('cancel');
+                else openPicker(find('#researchOpen'), 'research', true);
                 return;
             }
             if (
@@ -436,7 +431,6 @@
                   ? 'mismatch'
                   : 'editing';
             find('.ne-rhs').hidden = false;
-            find('.ne-upgrade').hidden = true;
             find('.ne-actual').hidden = !complete || matched;
             find('.ne-not-equal').hidden = !hasTarget;
             find('.ne-correct-mark').hidden = !matched;
@@ -446,21 +440,6 @@
             find('.ne-result').title = actual;
             find('.ne-result').setAttribute('aria-label', '계산 결과 ' + actual);
             find('.ne-goal').setAttribute('aria-label', '목표 ' + (hasTarget ? target : '없음'));
-        }
-        function renderCost(plan) {
-            const cost = find('.ne-research-cost');
-            cost.hidden = !plan;
-            if (!plan) return;
-            const entry = (name, available, required) => {
-                const missing = Math.max(0, required - available);
-                const label = missing ? missing + ' 부족' : '충족 ✓';
-                return `<div class="ne-cost-item" data-ready="${!missing}"><span>${name} <b>${available}/${required}</b></span><span>${label}</span><div class="ne-cost-track" aria-hidden="true"><i style="width:${Math.min(100, (100 * available) / required)}%"></i></div></div>`;
-            };
-            write(
-                '.ne-research-cost',
-                entry('숫자', plan.availableDigits, plan.digits) +
-                    entry('연산', plan.availableOperators, plan.operators),
-            );
         }
         function renderDraft(result, heldCount, valid, blocked = false) {
             const bankCandidate = completedForBank(state.root);
@@ -550,180 +529,119 @@
             }
         }
         function renderResearch(view, advanced) {
-            const solving = view.mode === 'challenge';
             const blocked =
-                awaitingHost ||
-                view.busy ||
-                options.active?.() === false ||
-                (solving && view.remainingMs <= 0);
+                awaitingHost || view.busy || options.active?.() === false || view.remainingMs <= 0;
             const score = find('.ne-score');
             score.dataset.state = 'research';
             score.classList.remove('is-qualified');
             find('.ne-hint').hidden = true;
             find('.ne-unit').hidden = true;
-            find('.ne-combo').hidden = !solving;
-            find('.ne-research-title').hidden = !solving;
-            find('.ne-status').hidden = !solving;
-            renderCost(solving ? null : view.plan);
+            find('.ne-combo').hidden = false;
+            find('.ne-research-title').hidden = false;
+            find('.ne-status').hidden = false;
             find('.ne-hold-actions').hidden = true;
-            write('.ne-notice', escapeHtml(view.notice || (solving ? notice : '')));
+            write('.ne-notice', escapeHtml(view.notice || notice));
             const launch = find('.ne-produce');
             launch.dataset.destination = '';
             launch.dataset.charging = 'false';
-            launch.title = solving ? '연구 수식 제출 (Enter 또는 =)' : '선택한 병종 연구 시작';
+            launch.title = '연구 수식 제출 (Enter 또는 =)';
             launch.removeAttribute('aria-describedby');
             launch.removeAttribute('aria-label');
             const meter = find('.ne-equals-charge');
-            meter.hidden = !solving;
-            if (solving) {
-                const result = state.root && M.evaluate(state.root);
-                const complete = !!result?.ok;
-                const matched = Economy.researchMatches(result, view.question);
-                score.classList.toggle('is-qualified', matched);
-                renderEquation(result, view.question.target);
-                write('.ne-research-title', escapeHtml(view.unitName + ' Lv.' + view.level));
-                write(
-                    '.ne-combo',
-                    '<span class="ne-combo-short">' +
-                        view.correct +
-                        '/' +
-                        view.streak +
-                        '</span><span class="ne-combo-bars" aria-hidden="true">' +
-                        Array.from(
-                            { length: view.streak },
-                            (_, n) => '<i class="' + (n < view.correct ? 'is-lit' : '') + '"></i>',
-                        ).join('') +
-                        '</span>',
-                );
-                find('.ne-combo').title = '연구 진행 ' + view.correct + '/' + view.streak;
-                find('.ne-combo').setAttribute('aria-label', find('.ne-combo').title);
-                const gap = complete ? view.question.target - result.value : 0;
-                const difference = matched
-                    ? '✓ 정답'
-                    : complete
-                      ? gap === 0
-                          ? '정확한 목표와 다름'
-                          : decimalText(Math.abs(gap)) + (gap > 0 ? ' 부족' : ' 초과')
-                      : state.root && nextHole(state.root) === null
-                        ? result.error
-                        : '수식 완성하기';
-                write('.ne-rule', '');
-                write('.ne-delta', escapeHtml(difference));
-                renderDraft(result, 0, false, blocked);
-                write('.ne-produce-arrow', '=');
-                write('.ne-produce-label', '연구 제출');
-                write(
-                    '.ne-produce-detail',
-                    view.busy
-                        ? '확인 중'
-                        : matched
-                          ? '✓ 목표 달성'
-                          : complete
-                            ? '오답 주의'
-                            : '수식 완성하기',
-                );
-                write('.ne-equals-label', (view.remainingMs / 1000).toFixed(1) + '초');
-                meter.querySelector('i').style.width =
-                    Math.min(100, (100 * view.remainingMs) / view.questionMs) + '%';
-                element.classList.toggle('research-urgent', view.remainingMs <= 1500);
-                launch.disabled = blocked || !complete;
-                if (advanced) {
-                    options.onResearchCorrect?.();
-                    researchEffect(true);
-                }
-            } else {
-                const plan = view.plan;
-                find('.ne-foot').hidden = true;
-                find('[data-action="new"]').disabled = true;
-                find('[data-action="undo"]').disabled = true;
-                find('[data-action="clear"]').disabled = true;
-                element.classList.remove('research-urgent');
-                find('.ne-sheet').dataset.equation = 'select';
-                find('.ne-rhs').hidden = true;
-                find('.ne-upgrade').hidden = false;
-                const detail = plan
-                    ? 'Lv.' + plan.next + ' · ' + plan.upgrade.detail
-                    : '최대 단계 연구 완료';
-                write(
-                    '.ne-upgrade',
-                    '<strong>' +
-                        escapeHtml(detail) +
-                        '</strong>' +
-                        (plan ? '<small>실패·취소 시 비용 소멸</small>' : ''),
-                );
-                find('.ne-upgrade').title = detail + ' · 실패·취소 시 비용 소멸 · 등호 무료';
-                find('.ne-status').hidden = !!plan;
-                write('.ne-rule', '');
-                write('.ne-delta', plan ? '' : '최대 단계 연구 완료');
-                write(
-                    '.ne-expression',
-                    '<select class="ne-research-select" aria-label="연구할 병종">' +
-                        view.choices
-                            .map(
-                                (choice) =>
-                                    '<option value="' +
-                                    escapeHtml(choice.type) +
-                                    '">' +
-                                    escapeHtml(choice.name + ' Lv.' + choice.level) +
-                                    '</option>',
-                            )
-                            .join('') +
-                        '</select>',
-                );
-                const select = find('.ne-research-select');
-                select.value = view.type;
-                select.disabled = blocked;
-                write('.ne-produce-arrow', '↑');
-                write('.ne-produce-label', plan?.affordable ? '연구 시작' : '연구 불가');
-                write(
-                    '.ne-produce-detail',
-                    view.busy
-                        ? '확인 중'
-                        : view.notice
-                          ? escapeHtml(view.notice)
-                          : !plan
-                            ? '최대 단계'
-                            : !plan.affordable
-                              ? '여유 블록 부족'
-                              : view.questionMs / 1000 + '초 × ' + view.streak + '연속',
-                );
-                launch.disabled = blocked || !plan?.affordable;
-            }
-            updateKeys('.ne-numbers', M.numbers, false, {}, {}, true, blocked || !solving);
-            updateKeys(
-                '.ne-basic-operators',
-                Object.keys(M.ops),
-                true,
-                {},
-                {},
-                true,
-                blocked || !solving,
+            meter.hidden = false;
+            const result = state.root && M.evaluate(state.root);
+            const complete = !!result?.ok;
+            const matched = Economy.researchMatches(result, view.question);
+            score.classList.toggle('is-qualified', matched);
+            renderEquation(result, view.question.target);
+            write('.ne-research-title', escapeHtml(view.unitName + ' Lv.' + view.level));
+            write(
+                '.ne-combo',
+                '<span class="ne-combo-short">' +
+                    view.correct +
+                    '/' +
+                    view.streak +
+                    '</span><span class="ne-combo-bars" aria-hidden="true">' +
+                    Array.from(
+                        { length: view.streak },
+                        (_, n) => '<i class="' + (n < view.correct ? 'is-lit' : '') + '"></i>',
+                    ).join('') +
+                    '</span>',
             );
+            find('.ne-combo').title = '연구 진행 ' + view.correct + '/' + view.streak;
+            find('.ne-combo').setAttribute('aria-label', find('.ne-combo').title);
+            const gap = complete ? view.question.target - result.value : 0;
+            const difference = matched
+                ? '✓ 정답'
+                : complete
+                  ? gap === 0
+                      ? '정확한 목표와 다름'
+                      : decimalText(Math.abs(gap)) + (gap > 0 ? ' 부족' : ' 초과')
+                  : state.root && nextHole(state.root) === null
+                    ? result.error
+                    : '수식 완성하기';
+            write('.ne-rule', '');
+            write('.ne-delta', escapeHtml(difference));
+            renderDraft(result, 0, false, blocked);
+            write('.ne-produce-arrow', '=');
+            write('.ne-produce-label', '연구 제출');
+            write(
+                '.ne-produce-detail',
+                view.busy
+                    ? '확인 중'
+                    : matched
+                      ? '✓ 목표 달성'
+                      : complete
+                        ? '오답 주의'
+                        : '수식 완성하기',
+            );
+            write('.ne-equals-label', (view.remainingMs / 1000).toFixed(1) + '초');
+            meter.querySelector('i').style.width =
+                Math.min(100, (100 * view.remainingMs) / view.questionMs) + '%';
+            element.classList.toggle('research-urgent', view.remainingMs <= 1500);
+            launch.disabled = blocked || !complete;
+            if (advanced) {
+                options.onResearchCorrect?.();
+                researchEffect(true);
+            }
+            updateKeys('.ne-numbers', M.numbers, false, {}, {}, true, blocked);
+            updateKeys('.ne-basic-operators', Object.keys(M.ops), true, {}, {}, true, blocked);
         }
         function researchKey(event) {
+            if (picker.visible) {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    picker.hide(true);
+                    gesture = null;
+                    routeCue('bridge', false);
+                }
+                return true;
+            }
             if (!research) return false;
             if (event.key === 'Escape') {
                 event.preventDefault();
                 researchAction('research');
                 return true;
             }
-            return research.mode === 'select';
+            return false;
         }
         function render() {
             const view = options.researchView?.(reservations());
             const toggle = find('#researchOpen');
             toggle.hidden = !view;
             toggle.disabled = awaitingHost || !!view?.busy || options.active?.() === false;
-            research = view && view.mode !== 'idle' ? view : null;
+            research = view?.mode === 'challenge' ? view : null;
             const advanced = syncResearchDraft(research);
-            toggle.setAttribute('aria-expanded', String(Boolean(research)));
-            toggle.textContent =
-                research?.mode === 'challenge' ? '연구 취소' : research ? '닫기' : '연구';
+            toggle.setAttribute(
+                'aria-expanded',
+                String(Boolean(research) || (picker.visible && picker.mode === 'research')),
+            );
+            toggle.textContent = research ? '연구 취소' : '연구';
             toggle.classList.toggle('research-ready', !!view?.ready);
             element.classList.toggle('has-research', Boolean(view));
             element.classList.toggle('is-research', Boolean(research));
-            element.classList.toggle('is-research-select', research?.mode === 'select');
             if (research) {
+                picker.hide();
                 renderResearch(research, advanced);
                 return;
             }
@@ -732,9 +650,12 @@
             find('.ne-combo').hidden = false;
             find('.ne-research-title').hidden = true;
             find('.ne-status').hidden = false;
-            renderCost(null);
             const normalLaunch = find('.ne-produce');
-            normalLaunch.title = dispatchHelp;
+            if (picker.visible && (awaitingHost || view?.busy || options.active?.() === false))
+                picker.hide();
+            normalLaunch.title = options.freeUnits
+                ? dispatchHelp
+                : '탭: 중앙 · 좌우 밀기: 상단/하단';
             normalLaunch.setAttribute('aria-describedby', 'numori-dispatch-help');
             normalLaunch.dataset.charging = 'false';
             const inventory = options.inventory() || {};
@@ -742,7 +663,9 @@
             const result = state.root && M.evaluate(state.root);
             const complete = !!result?.ok;
             const route = dispatchRoute();
-            const preview = complete ? options.preview(state.root, otherCosts(), route) : null;
+            const preview = complete
+                ? options.preview(state.root, otherCosts(), route, selectedType)
+                : null;
             const target = preview ? preview.target : options.targetGoal?.();
             const delta = complete && Number.isFinite(target) ? target - result.value : 0;
             const valid = !!preview?.ok;
@@ -837,18 +760,27 @@
             const enteringExact = qualified && !lastExact;
             lastExact = !!qualified;
             if (enteringExact) options.onExact?.();
-            const showUnit = !!preview?.unitType && complete && result.value > 0;
+            const showUnit =
+                options.freeUnits || (!!preview?.unitType && complete && result.value > 0);
             find('.ne-unit').hidden = !showUnit;
             if (showUnit) {
-                if (lastPortrait !== preview.unitType && globalThis.NumoriWorld?.portrait) {
-                    NumoriWorld.portrait(find('.ne-unit canvas'), preview.unitType, 0);
-                    lastPortrait = preview.unitType;
+                const type = selectedType ?? preview.unitType;
+                const unit = find('.ne-unit');
+                unit.disabled = !options.freeUnits || awaitingHost || options.active?.() === false;
+                unit.dataset.selectable = String(Boolean(options.freeUnits));
+                unit.setAttribute(
+                    'aria-label',
+                    Battle.types[type].name + (options.freeUnits ? ' · 병종 선택' : ''),
+                );
+                if (lastPortrait !== type && globalThis.NumoriWorld?.portrait) {
+                    NumoriWorld.portrait(find('.ne-unit canvas'), type, 0);
+                    lastPortrait = type;
                 }
-                write('.ne-unit-name', escapeHtml(unitName(preview)));
-                const matchup = options.unitMatchup?.(preview.unitType) || '';
+                write('.ne-unit-name', escapeHtml(Battle.types[type].name));
+                const matchup = options.unitMatchup?.(type) || '';
                 const context = find('.ne-unit-reason');
-                const reason = matchup || preview.unitReason;
-                context.title = matchup ? preview.unitReason + ' · ' + matchup : preview.unitReason;
+                const reason = matchup || (options.freeUnits ? '병종 변경' : preview.unitReason);
+                context.title = reason;
                 write('.ne-unit-reason', escapeHtml(reason));
             }
             write('.ne-rule', rule);
@@ -893,7 +825,7 @@
                     : charge?.count === 0
                       ? '식 준비 가능'
                       : valid
-                        ? `<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                        ? `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
                         : !state.root
                           ? '숫자로 시작'
                           : !complete
@@ -934,12 +866,19 @@
             holdButton.textContent = batchReady ? '함께 출격' : '병력 준비';
             holdButton.title = batchReady
                 ? '준비한 두 부대를 선택한 전선으로 함께 출격시켜요.'
-                : '블록과 등호를 지금 사용하고 병력을 준비해요.';
+                : options.freeUnits
+                  ? '누르고 위로 밀어 병종을 선택해 준비하세요.'
+                  : '블록과 등호를 지금 사용하고 병력을 준비해요.';
             holdButton.setAttribute('aria-label', holdButton.title);
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
             write('.ne-notice', escapeHtml(notice));
+            if (picker.visible)
+                picker.update(
+                    pickerItems(picker.mode),
+                    picker.mode === 'research' ? null : selectedType,
+                );
         }
         // One pointer gesture owns one action. A synthesized click after release
         // is ignored so a swipe can never deploy twice.
@@ -966,13 +905,110 @@
             }
             options.onAim?.(visible ? route : null);
         }
+        function pickerItems(mode) {
+            const researchChoices =
+                mode === 'research' ? (options.researchView?.(reservations())?.choices ?? []) : [];
+            return globalThis.NumoriUnitPicker.types.map((type) => {
+                const name = Battle.types[type].name;
+                if (mode === 'research') {
+                    const choice = researchChoices.find((entry) => entry.type === type);
+                    const plan = choice?.plan;
+                    if (!plan)
+                        return {
+                            type,
+                            ready: false,
+                            info: 'Lv.3 완료',
+                            detail: name + ' · 최대 단계',
+                        };
+                    const digits = Math.max(0, plan.digits - plan.availableDigits);
+                    const ops = Math.max(0, plan.operators - plan.availableOperators);
+                    return {
+                        type,
+                        ready: plan.affordable,
+                        info: '수 ' + plan.availableDigits + '/' + plan.digits,
+                        extra: '연 ' + plan.availableOperators + '/' + plan.operators,
+                        detail:
+                            name +
+                            ' Lv.' +
+                            plan.next +
+                            ' · ' +
+                            plan.upgrade.detail +
+                            ' · 숫자 ' +
+                            plan.availableDigits +
+                            '/' +
+                            plan.digits +
+                            (digits ? ' (' + digits + ' 부족)' : ' ✓') +
+                            ' · 연산 ' +
+                            plan.availableOperators +
+                            '/' +
+                            plan.operators +
+                            (ops ? ' (' + ops + ' 부족)' : ' ✓') +
+                            (plan.affordable ? ' · 실패/취소 시 비용 소멸' : ''),
+                    };
+                }
+                const p =
+                    state.root &&
+                    options.preview(
+                        state.root,
+                        otherCosts(),
+                        dispatchRoute(),
+                        type,
+                        mode === 'hold',
+                    );
+                const level = options.unitLevel?.(type) ?? 0;
+                return {
+                    type,
+                    ready: mode === 'select' || !!p?.ok,
+                    info: p?.ok
+                        ? p.actual + '마리'
+                        : '기본 ' + Economy.config.baseBatch[type] + '마리',
+                    extra: 'Lv.' + level,
+                    detail:
+                        name +
+                        ' · ' +
+                        (p?.ok ? p.actual + '마리 · ' : '') +
+                        (options.unitMatchup?.(type) || Battle.types[type].role || '병종 선택'),
+                };
+            });
+        }
+        function chooseUnit(type, mode, route = 'bridge') {
+            if (destroyed || awaitingHost || research || options.active?.() === false) return;
+            const item = pickerItems(mode).find((entry) => entry.type === type);
+            if (!item?.ready) {
+                hint(item?.detail || '지금 선택할 수 없어요.');
+                return;
+            }
+            if (mode === 'research') options.onResearchAction?.('start', type);
+            else if (mode === 'select') {
+                selectedType = type;
+                notice = '';
+                render();
+            } else void action(mode, route, type);
+        }
+        const picker = globalThis.NumoriUnitPicker.create({ onChoose: chooseUnit });
+        function openPicker(button, mode, focus = false) {
+            picker.show(
+                button,
+                mode,
+                pickerItems(mode),
+                mode === 'research' ? null : selectedType,
+                focus,
+            );
+        }
         function pointerStarted(event) {
             if (research || gesture || awaitingHost || options.active?.() === false) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             const button = event.target.closest('button[data-action]');
             if (!button || button.disabled || !element.contains(button)) return;
             const command = button.dataset.action;
+            const pickerMode =
+                command === 'research' && options.researchView
+                    ? 'research'
+                    : options.freeUnits && ['produce', 'hold'].includes(command)
+                      ? command
+                      : null;
             if (
+                !pickerMode &&
                 command !== 'produce' &&
                 command !== 'release-all' &&
                 !command.startsWith('release-')
@@ -986,7 +1022,10 @@
                 y: event.clientY,
                 route: 'bridge',
                 moved: false,
+                pickerMode,
+                unit: null,
             };
+            if (pickerMode) openPicker(button, pickerMode);
             const rect = button.getBoundingClientRect();
             const width = Math.min(254, Math.max(180, window.innerWidth - 16));
             flickCue.style.width = width + 'px';
@@ -1014,6 +1053,43 @@
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
+            if (gesture.pickerMode && picker.visible && gesture.moved) {
+                const route = gesture.unit && picker.routeAt(event.clientX, event.clientY);
+                const unit = route ? null : picker.hit(event.clientX, event.clientY);
+                if (unit) {
+                    if (unit !== gesture.unit || gesture.route !== 'bridge') {
+                        haptic(6);
+                        gesture.unit = unit;
+                        gesture.route = 'bridge';
+                        picker.highlight(unit);
+                        options.onAim?.(null);
+                    }
+                    return;
+                }
+                if (route) {
+                    if (route !== gesture.route) {
+                        gesture.route = route;
+                        haptic(6);
+                        picker.highlight(gesture.unit, route);
+                        options.onAim?.(route);
+                    }
+                    return;
+                }
+                if (Math.hypot(dx, dy) <= 13) {
+                    gesture.unit = null;
+                    picker.highlight(null);
+                }
+                if (
+                    gesture.pickerMode !== 'produce' ||
+                    gesture.unit ||
+                    Math.abs(dy) > 18 ||
+                    Math.abs(dx) < flickThresholdPx
+                )
+                    return;
+                // A horizontal first stroke retains the familiar three-lane gesture.
+                picker.hide();
+            }
+            if (gesture.pickerMode === 'research' || gesture.pickerMode === 'hold') return;
             const route = routeFromFlick(dx);
             if (gesture.moved && (route !== gesture.route || flickCue.hidden)) {
                 if (route !== gesture.route && route !== 'bridge') haptic(6);
@@ -1027,12 +1103,36 @@
             gesture = null;
             const dx = event.clientX - current.x;
             const dy = event.clientY - current.y;
-            const accidentalVerticalDrag = Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.5;
-            const route = routeFromFlick(dx);
-            routeCue(route, false);
+            const moved = current.moved || Math.hypot(dx, dy) > 13;
+            const route = current.unit && picker.routeAt(event.clientX, event.clientY);
+            const hit = picker.visible && moved && picker.hit(event.clientX, event.clientY);
+            const picked = route ? current.unit : hit;
+            const canCommit =
+                !research &&
+                !cancelled &&
+                !destroyed &&
+                !awaitingHost &&
+                options.active?.() !== false;
+            routeCue('bridge', false);
             suppressedPointerClick = current.button;
-            if (!research && !cancelled && !accidentalVerticalDrag && !destroyed && !awaitingHost)
-                void action(current.command, route);
+            if (current.pickerMode === 'research' && !moved && canCommit) {
+                // A tap opens the same menu for keyboard and two-tap accessibility.
+                event.preventDefault();
+                return;
+            }
+            picker.hide();
+            if (canCommit && picked && current.pickerMode) {
+                chooseUnit(picked, current.pickerMode, route || 'bridge');
+            } else if (
+                canCommit &&
+                current.pickerMode !== 'research' &&
+                !current.unit &&
+                !(moved && Math.hypot(dx, dy) <= 13)
+            ) {
+                const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
+                if (!vertical && (current.pickerMode !== 'hold' || !moved))
+                    void action(current.command, routeFromFlick(dx));
+            }
             event.preventDefault();
         }
         function pointerCancelled(event) {
@@ -1058,8 +1158,12 @@
             )
                 return;
             const data = b.dataset;
-            if (data.action === 'research' || research?.mode === 'select') {
-                if ('action' in data) researchAction(data.action);
+            if (data.action === 'research') {
+                researchAction(data.action);
+                return;
+            }
+            if (data.action === 'choose-unit') {
+                if (options.freeUnits && !research) openPicker(b, 'select', true);
                 return;
             }
             if (research?.mode === 'challenge' && (research.busy || research.remainingMs <= 0))
@@ -1094,11 +1198,6 @@
                 else options.onChange?.(state.root);
             }
         }
-        function changed(event) {
-            if (event.target.matches('.ne-research-select'))
-                researchAction('select', event.target.value);
-        }
-        element.addEventListener('change', changed);
         element.addEventListener('click', clicked);
         render();
         return {
@@ -1115,22 +1214,22 @@
             ast: () => dispatchState().root,
             otherCosts,
             reservations,
+            selectedType: () => selectedType,
             destroy() {
                 destroyed = true;
                 element.removeAttribute('aria-busy');
                 element.removeEventListener('click', clicked);
-                element.removeEventListener('change', changed);
                 element.removeEventListener('pointerdown', pointerStarted);
                 element.removeEventListener('pointermove', pointerMoved);
                 element.removeEventListener('pointerup', pointerFinished);
                 element.removeEventListener('pointercancel', pointerCancelled);
                 flickCue.remove();
+                picker.destroy();
                 element.replaceChildren();
                 element.classList.remove(
                     'numori-editor',
                     'has-research',
                     'is-research',
-                    'is-research-select',
                     'research-urgent',
                 );
             },
