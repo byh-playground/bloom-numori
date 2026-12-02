@@ -67,7 +67,23 @@ const result = await esbuild.build({
     },
 });
 const destination = new URL('../vendor/gamekit-core.js', import.meta.url);
-const generated = result.outputFiles[0].text.replaceAll('\r\n', '\n');
+// Keep the two official dist modules unchanged in the review directory; wrap their named
+// exports for the game's synchronous classic scripts and offline HTML pack.
+const wrap = (source) =>
+    source.replace(/export\\s*\\{([\\s\\S]*?)\\};\\s*$/, 'return {$1};').trimEnd();
+const physics = await Promise.all(
+    ['geometry.js', 'contact-solver.js'].map((file) =>
+        readFile(new URL('../vendor/preview-physics/' + file, import.meta.url), 'utf8'),
+    ),
+);
+const generated =
+    result.outputFiles[0].text.replaceAll('\\r\\n', '\\n') +
+    '\\n// Physics adapter generated from GameKit dist 10b27d8ea7f816586e41973d37d4bd2a01cc8755.\\n' +
+    'globalThis.NumoriPhysicsSDK = Object.freeze({\\n  ...(() => {\\n' +
+    wrap(physics[0]) +
+    '\\n  })(),\\n  ...(() => {\\n' +
+    wrap(physics[1]) +
+    '\\n  })(),\\n});\\n';
 if (checkOnly) {
     if ((await readFile(destination, 'utf8')).replaceAll('\r\n', '\n') !== generated) {
         throw new Error('vendor/gamekit-core.js differs from the pinned source.');

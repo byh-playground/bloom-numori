@@ -773,11 +773,12 @@
         return cachedActorSheet;
     }
     // Near actors evaluate the rig directly. Distant and dense groups share baked poses.
-    function drawArt(c, art, type, side, clip, phase, facing, x, y, scale) {
+    function drawArt(c, art, type, side, clip, phase, facing, x, y, scale, shadow = true) {
         c.save();
         c.translate(x, y);
         c.scale(facing * scale, scale);
-        oval(c, 1, 0.5, type === 'shield' || type === 'thrower' ? 18 : 13, 3.9, '#18382e36');
+        if (shadow)
+            oval(c, 1, 0.5, type === 'shield' || type === 'thrower' ? 18 : 13, 3.9, '#18382e36');
         c.scale(art.scale[type], art.scale[type]);
         c.translate(-art.data.foot[0], -art.data.foot[1]);
         art.rig.draw(c, type, clip, phase, art.materials[side]);
@@ -794,6 +795,7 @@
             walk: locomotionSamples,
             attack: NumoriActorRig.attackPhases,
             hurt: [0.15],
+            air: [0.15],
             ...extraLodSamples[type],
         }));
         const slots = samples.reduce(
@@ -818,7 +820,19 @@
                             context.beginPath();
                             context.rect(x, y, width, height);
                             context.clip();
-                            drawArt(context, art, type, side, clip, phase, 1, x + ox, y + oy, 1);
+                            drawArt(
+                                context,
+                                art,
+                                type,
+                                side,
+                                clip === 'air' ? 'hurt' : clip,
+                                phase,
+                                1,
+                                x + ox,
+                                y + oy,
+                                1,
+                                clip !== 'air',
+                            );
                             context.restore();
                             return {
                                 img: atlas,
@@ -2715,20 +2729,25 @@
             const facing = unit.facing === -1 ? -1 : 1;
             const x = unit.x,
                 y = unit.y * K;
+            const height = unit.z ?? 0;
+            const airY = y - height;
+            const alpha = fallenAlpha(unit, time);
             if (gpu) {
-                gpuSprite(actorShadow, x, y + 1, 2.8);
+                gpuSprite(actorShadow, x, y + 1, 2.8, 1, 0, alpha);
                 gpuSprite(
                     sprite,
                     x + lunge * facing,
-                    y - Math.abs(walk) * 6 + idle,
+                    airY - Math.abs(walk) * 6 + idle,
                     1,
                     facing,
                     walk * 0.045,
+                    alpha,
                 );
             } else {
                 blit(c, actorShadow, x, y + 1, 2.8);
                 c.save();
-                c.translate(x + lunge * facing, y - Math.abs(walk) * 6 + idle);
+                c.globalAlpha = alpha;
+                c.translate(x + lunge * facing, airY - Math.abs(walk) * 6 + idle);
                 c.rotate(walk * 0.045);
                 c.scale(facing, 1);
                 blit(c, sprite, 0, 0);
@@ -2742,7 +2761,34 @@
         // Only optional effects switch off at large populations, with hysteresis
         // to prevent visible effect flicker as casualties fluctuate near a cutoff.
         let crowdEffects = false;
+        function fallenAlpha(u, time) {
+            if (u.deathAt == null || u.z > 0) return 1;
+            return clamp(1 - (time - (u.landedAt ?? u.deathAt) - 0.25) / 0.4, 0, 1);
+        }
         function drawAnimated(u, type, facing, x, y, scale, time, near) {
+            const height = u.z ?? 0;
+            if (type !== 'worker' && (height > 0.25 || u.deathAt != null) && a.art) {
+                const side = relativeSide(u.side);
+                const sprite = a.poses[type][side].air[0];
+                const alpha = fallenAlpha(u, time);
+                const angle = reducedMotion.matches ? 0 : Math.sign(u.vx ?? 0) * 0.16;
+                if (gpu) {
+                    gpuSprite(actorShadow, x, y, scale * 0.9, 1, 0, alpha * 0.7);
+                    gpuSprite(sprite, x, y - height, scale, facing, angle, alpha);
+                } else {
+                    c.save();
+                    c.globalAlpha = alpha * 0.7;
+                    blit(c, actorShadow, x, y, scale * 0.9);
+                    c.globalAlpha = alpha;
+                    c.translate(x, y - height);
+                    c.rotate(angle);
+                    c.scale(facing, 1);
+                    blit(c, sprite, 0, 0, scale);
+                    c.restore();
+                }
+                rigStats.lod++;
+                return;
+            }
             const worker = type === 'worker',
                 moving = worker ? u.phase === 'out' || u.phase === 'back' : u.moving;
             let clip = 'idle',
@@ -2758,7 +2804,7 @@
             ) {
                 clip = 'block';
                 phase = (time - u.lastBlockTime) / 0.24;
-            } else if (u.recoil > 0.06 || u.hit > 0.05) {
+            } else if (u.recoil > 0.06 || (u.hit > 0.05 && !(u.windup > 0 || u.attack > 0))) {
                 clip = 'hurt';
                 phase = Math.max(0.15, 1 - Math.max(u.hit || 0, (u.recoil || 0) / 0.54));
             } else if (u.windup > 0 || u.attack > 0) {
@@ -3018,6 +3064,8 @@
             // Baked LOD poses and instanced GPU quads already handle large armies.
             for (const obj of soldiers)
                 if (visible(obj.x, obj.y)) drawables.push({ kind: 'unit', obj });
+            for (const obj of b?.fallen ?? [])
+                if (visible(obj.x, obj.y)) drawables.push({ kind: 'fallen', obj });
             if (soldiers.length >= 540) crowdEffects = true;
             else if (soldiers.length <= 380) crowdEffects = false;
             const dense = crowdEffects;
@@ -3061,6 +3109,10 @@
                 const { side, type } = u;
                 const facing = u.facing === -1 ? -1 : 1;
                 const scale = groupScale(type);
+                if (d.kind === 'fallen') {
+                    drawAnimated(u, type, facing, x, y, scale, t, false);
+                    continue;
+                }
                 if (
                     !dense &&
                     type === 'charger' &&
@@ -3116,7 +3168,7 @@
                     t,
                     zoom >= 0.5 && (articulateAll || focusActor),
                 );
-                if (!dense && u.hit > 0.1) {
+                if (!dense && u.hit > 0.1 && !(u.z > 0)) {
                     if (gpu) gpuDot(x + 3, y - 13, 5, 3, hitTint, 0.53);
                     else oval(c, x + 3, y - 13, 5, 3, '#fff5bd87');
                 }
@@ -3216,6 +3268,7 @@
                         continue;
                     drawEffect(f);
                 }
+            if (b?.damageFx) options.onDamage?.(b, visible);
             combatFx?.draw(c, b, {
                 gpu,
                 zoom,
