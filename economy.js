@@ -421,7 +421,7 @@
             }));
             if (this.strategyEnabled) {
                 for (const side of this.sides)
-                    side.inventory['='] = Math.min(this.config.equalsCap, side.inventory['='] || 0);
+                    this.#changeEquals(side, 0);
             }
             this.battle.reservedPopulation = (side) =>
                 this.sides[side].held.reduce((sum, order) => sum + order.raw, 0);
@@ -591,12 +591,8 @@
                     remainingMs -= travelMs;
                     if (w.cargo !== null) {
                         for (const token of w.cargoTokens) {
-                            if (
-                                token !== '=' ||
-                                !this.strategyEnabled ||
-                                (s.inventory['='] || 0) < this.config.equalsCap
-                            )
-                                increment(s.inventory, token);
+                            if (token === '=' && this.strategyEnabled) this.#changeEquals(s, 1);
+                            else increment(s.inventory, token);
                             increment(s.stats.gathered, token);
                         }
                         s.stats.deliveries++;
@@ -868,6 +864,29 @@
             if (globalThis.NumoriPerks)
                 this.routeHistory[side] = NumoriPerks.nextRoutes(this.routeHistory[side], route);
         }
+        #changeEquals(s, delta, chargedAt = null) {
+            const previous = s.inventory['='] || 0;
+            if (!this.strategyEnabled) {
+                s.inventory['='] = previous + delta;
+                return;
+            }
+            const count = Math.min(this.config.equalsCap, previous + delta);
+            s.inventory['='] = count;
+            // Zero is an inactive timer. Full inventory cannot bank charge time.
+            if (count >= this.config.equalsCap) s.equalsNextMs = 0;
+            else if (chargedAt !== null)
+                s.equalsNextMs = chargedAt + this.config.equalsChargeMs;
+            else if (previous >= this.config.equalsCap || !s.equalsNextMs)
+                s.equalsNextMs = Math.round(this.time * 1000) + this.config.equalsChargeMs;
+        }
+        #paySummon(s, cost) {
+            for (const [key, n] of Object.entries({ ...cost, '=': 1 })) {
+                if (key === '=') this.#changeEquals(s, -n);
+                else s.inventory[key] -= n;
+                increment(s.stats.spent, key, n);
+                if (globalThis.MathCore.ops[key]) increment(s.stats.operators, key, n);
+            }
+        }
         produce(side, type, ast, reserved = {}, route = 'bridge', unitType = null) {
             const p = this.preview(side, type, ast, reserved, route, false, unitType);
             if (!p.ok) return p;
@@ -875,11 +894,7 @@
                 return { ...p, ok: false, reason: '출격 경로를 확인하세요.' };
             const s = this.sides[side],
                 stats = s.stats;
-            for (const [key, n] of Object.entries({ ...p.cost, '=': 1 })) {
-                s.inventory[key] -= n;
-                increment(stats.spent, key, n);
-                if (globalThis.MathCore.ops[key]) increment(stats.operators, key, n);
-            }
+            this.#paySummon(s, p.cost);
             if (this.adultMode && side === 0) increment(stats.operators, s.kidOp);
             const opening = stats.firstProduction === null;
             const bonus = waveBonus(s, p.unitType, this.time, false);
@@ -917,11 +932,7 @@
                 return { ok: false, reason: '출격 대기 슬롯 2개가 모두 찼어요.' };
             const p = this.preview(side, type, ast, reserved, 'bridge', true, unitType);
             if (!p.ok) return p;
-            for (const [key, n] of Object.entries({ ...p.cost, '=': 1 })) {
-                s.inventory[key] -= n;
-                increment(s.stats.spent, key, n);
-                if (globalThis.MathCore.ops[key]) increment(s.stats.operators, key, n);
-            }
+            this.#paySummon(s, p.cost);
             const order = {
                 unitType: p.unitType,
                 unitReason: p.unitReason,
@@ -1041,13 +1052,18 @@
         equalsState(side) {
             if (!this.strategyEnabled) return null;
             const s = this.sides[side];
-            if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
-            const remainingMs = Math.max(0, s.equalsNextMs - Math.round(this.time * 1000));
+            const count = s.inventory['='] || 0;
+            const full = count >= this.config.equalsCap;
+            const remainingMs = full
+                ? 0
+                : Math.max(0, s.equalsNextMs - Math.round(this.time * 1000));
             return {
-                count: s.inventory['='] || 0,
+                count,
                 cap: this.config.equalsCap,
                 remainingMs,
-                progress: Math.max(0, Math.min(1, 1 - remainingMs / this.config.equalsChargeMs)),
+                progress: full
+                    ? 1
+                    : Math.max(0, Math.min(1, 1 - remainingMs / this.config.equalsChargeMs)),
             };
         }
         // Preserve the current solvable goal and any draft blocks. Only true surplus is spent.
@@ -1199,10 +1215,15 @@
             if (!this.strategyEnabled) return;
             const now = Math.round(this.time * 1000);
             for (const [side, s] of this.sides.entries()) {
-                while (now >= s.equalsNextMs) {
-                    s.equalsNextMs += this.config.equalsChargeMs;
-                    s.inventory['='] = Math.min(this.config.equalsCap, (s.inventory['='] || 0) + 1);
-                }
+                // Normal resource mutations synchronize the timer immediately. Normalize
+                // initial/debug stock changes too, before checking any scheduled charge.
+                if (
+                    ((s.inventory['='] || 0) >= this.config.equalsCap) ===
+                    Boolean(s.equalsNextMs)
+                )
+                    this.#changeEquals(s, 0);
+                while (s.equalsNextMs && now >= s.equalsNextMs)
+                    this.#changeEquals(s, 1, s.equalsNextMs);
                 if (s.research && now >= s.research.deadlineMs)
                     this.finishResearch(side, false, '시간 초과');
             }
