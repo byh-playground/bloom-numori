@@ -1496,7 +1496,7 @@ globalThis.Battle = (() => {
             if (!choices.length) return;
             const serial = ++camp.serial;
             const kind = choices[Math.floor(this.random(0x63ac0000 + serial) * choices.length)];
-            let route = 'upper';
+            let route;
             if (kind === 'bombard' || kind === 'shock') {
                 const x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
                 const y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
