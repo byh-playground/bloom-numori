@@ -1261,6 +1261,10 @@ globalThis.Battle = (() => {
                     'destroy',
                     'towerDestroy',
                     'tacticLightning',
+                    'specialBlast',
+                    'specialLeap',
+                    'specialSweep',
+                    'specialBowl',
                 ].includes(kind)
             )
                 return;

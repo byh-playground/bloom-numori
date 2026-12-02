@@ -1025,7 +1025,8 @@
             ['최대 동시 병력', st.maxArmy],
             [
                 '병종별 출격',
-                Object.keys(Battle.roles)
+                Object.keys(Battle.allTypes)
+                    .filter(k=>st.byType[k]>0)
                     .map((k) => Battle.allTypes[k].name + ' ' + st.byType[k])
                     .join(' · '),
             ],
