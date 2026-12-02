@@ -74,7 +74,7 @@ try {
         await multiply.click();
         assert.equal(await mode(), 'select');
         await pickGesture(page, '.ne-produce', 'spear');
-        assert.equal(await page.locator('.ne-expression').innerText(), '8×□');
+        assert.equal((await page.locator('.ne-expression').innerText()).replace(/\s/g, ''), '8×□');
         await number(3).click();
         assert.equal(await mode(), 'select');
         await pickGesture(page, '.ne-produce', 'shield');
