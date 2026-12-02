@@ -1,0 +1,46 @@
+name: Unit picker review
+on:
+    pull_request:
+        branches: [feature/shared-unit-picker]
+permissions:
+    contents: read
+jobs:
+    review:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        strategy:
+            fail-fast: false
+            matrix:
+                scenario: [gesture, regression, onboarding]
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Read-only format differences
+              if: matrix.scenario == 'gesture'
+              run: |
+                  for file in economy.js editor.js editor.css game.js match-session.js unit-picker.js unit-picker.css title-showcase.js title-showcase.css ftue.js index.html README.md version.js qa/unit-picker-gesture.mjs qa/unit-picker-playwright.mjs qa/strategy-playwright.mjs qa/tactical-ux-playwright.mjs qa/ftue-playwright.mjs qa/title-showcase-playwright.mjs qa/help-ux-playwright.mjs; do
+                      npx prettier "$file" > "$RUNNER_TEMP/formatted"
+                      diff -u "$file" "$RUNNER_TEMP/formatted" || true
+                  done
+                  npx eslint economy.js editor.js game.js match-session.js unit-picker.js title-showcase.js ftue.js index.html qa/unit-picker-gesture.mjs qa/unit-picker-playwright.mjs qa/strategy-playwright.mjs qa/tactical-ux-playwright.mjs qa/ftue-playwright.mjs qa/title-showcase-playwright.mjs qa/help-ux-playwright.mjs
+            - run: npx playwright install --with-deps chromium
+            - name: Browser scenarios
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  case "${{ matrix.scenario }}" in
+                      gesture) timeout 180s bash -c 'node qa/unit-picker-playwright.mjs && node qa/strategy-playwright.mjs' ;;
+                      regression) timeout 180s bash -c 'node qa/ui-polish-playwright.mjs && node qa/tactical-ux-playwright.mjs && node qa/partial-bank-ux-playwright.mjs' ;;
+                      onboarding) timeout 180s bash -c 'node qa/ftue-playwright.mjs && node qa/help-ux-playwright.mjs && node qa/title-showcase-playwright.mjs' ;;
+                  esac
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: unit-picker-${{ matrix.scenario }}
+                  path: qa-out/
+                  if-no-files-found: ignore
