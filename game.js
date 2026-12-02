@@ -1064,7 +1064,7 @@
                 correct: r.correct,
                 level: r.level,
                 question: { target: r.question.target },
-                questionMs: economy.researchDuration(r.level, localSide),
+                questionMs: economy.researchDuration(r.level),
                 unitName: Battle.types[r.type].name,
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
             };
