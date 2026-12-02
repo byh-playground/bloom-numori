@@ -1,8 +1,8 @@
-/* Real single-gesture choice of type and lane; shared research gesture is in strategy QA. */
+/* State-based selection: choose a type without cost, then solve and select only a lane. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { pickGesture } from './unit-picker-gesture.mjs';
+import { pickGesture, pickLane } from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 await mkdir('qa-out/unit-picker', { recursive: true });
@@ -32,36 +32,80 @@ try {
         await page.locator('[data-act="chooseAi"]').click();
         await page.locator('#aiDifficultyDialog [data-level="normal"]').click();
         await page.locator('.ne-key[data-number="8"]').waitFor();
-        const equation = async () => {
-            await page.evaluate(() => {
-                const { economy, editor } = globalThis.Numori;
-                const s = economy.sides[0];
-                for (const k of [
-                    ...globalThis.MathCore.numbers,
-                    ...Object.keys(globalThis.MathCore.ops),
-                ])
-                    s.inventory[k] = 100;
-                s.inventory['='] = 2;
-                s.targets.summon = 32;
-                editor.refresh();
-            });
-            await page.locator('.ne-key[data-number="8"]').click();
-            await page.locator('.ne-key[data-op="mul"]').click();
-            await page.locator('.ne-key[data-number="4"]').click();
+        await page.waitForFunction(() => globalThis.Numori?.loop);
+        const launch = page.locator('.ne-produce');
+        const mode = () => launch.getAttribute('data-mode');
+        const stock = async (goal = 32, equals = 2) => {
+            await page.evaluate(
+                ({ goal, equals }) => {
+                    const { economy, editor, loop } = globalThis.Numori;
+                    loop.stop();
+                    const s = economy.sides[0];
+                    for (const k of [
+                        ...globalThis.MathCore.numbers,
+                        ...Object.keys(globalThis.MathCore.ops),
+                    ])
+                        s.inventory[k] = 100;
+                    s.inventory['='] = equals;
+                    s.targets.summon = goal;
+                    editor.refresh();
+                },
+                { goal, equals },
+            );
         };
-        await equation();
-        const initial = await page.locator('.ne-key[data-number="8"]').boundingBox();
+        const number = (n) => page.locator('.ne-key[data-number="' + n + '"]');
+        const multiply = page.locator('.ne-key[data-op="mul"]');
+        const equation = async () => {
+            await stock();
+            await number(8).click();
+            await multiply.click();
+            await number(4).click();
+        };
+        await stock();
+        const initial = await number(8).boundingBox();
+        assert.equal(await mode(), 'select');
         assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
-        await pickGesture(page, '.ne-produce', 'shield', null, true);
+        const before = await page.evaluate(() => ({
+            ...globalThis.Numori.economy.sides[0].inventory,
+        }));
+        await pickGesture(page, '.ne-produce', 'shield', true);
+        assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
+        await pickGesture(page, '.ne-produce', 'shield');
+        assert.equal(await page.locator('.ne-unit-name').innerText(), '방패병');
+        await number(8).click();
+        await multiply.click();
+        assert.equal(await mode(), 'select');
+        await pickGesture(page, '.ne-produce', 'spear');
+        assert.equal((await page.locator('.ne-expression').innerText()).replace(/\s/g, ''), '8×□');
+        await number(3).click();
+        assert.equal(await mode(), 'select');
+        await pickGesture(page, '.ne-produce', 'shield');
+        assert.equal(await page.locator('.ne-result').textContent(), '24');
+        assert.deepEqual(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory),
+            before,
+        );
         assert.equal(
             await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
             0,
         );
+        await number(4).click();
+        assert.equal(await mode(), 'route');
+        for (const goal of [33, 34]) {
+            await stock(goal);
+            assert.equal(await mode(), 'route');
+            assert.equal(await launch.isEnabled(), true);
+        }
+        await stock(32, 0);
+        assert.equal(await mode(), 'route');
+        assert.equal(await launch.isDisabled(), true);
+        await stock();
+        await pickLane(page, '.ne-produce', 'upper', true);
         assert.equal(
-            await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory['=']),
-            2,
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
+            0,
         );
-        await pickGesture(page, '.ne-produce', 'shield', 'upper');
+        await pickLane(page, '.ne-produce', 'upper');
         const first = await page.evaluate(() => {
             const s = globalThis.Numori.economy.sides[0];
             return {
@@ -71,15 +115,17 @@ try {
             };
         });
         assert.deepEqual(first, { count: 15, route: 15, eq: 1 });
+        assert.equal(await mode(), 'select');
         assert.equal(await page.locator('.ne-unit-name').innerText(), '방패병');
         await equation();
-        await page.locator('.ne-produce').click();
+        await launch.click();
         assert.equal(
             await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.shield),
             30,
         );
+        await pickGesture(page, '.ne-produce', 'charger');
         await equation();
-        await pickGesture(page, '.ne-hold', 'charger');
+        await page.locator('.ne-hold').click();
         const held = await page.evaluate(() => globalThis.Numori.economy.sides[0].held[0]);
         assert.equal(held.unitType, 'charger');
         assert.equal(held.raw, 30);
@@ -98,6 +144,11 @@ try {
         await page.keyboard.press('Enter');
         await menu.waitFor({ state: 'hidden' });
         assert.equal(await page.locator('.ne-unit-name').innerText(), '창병');
+        await launch.click();
+        await menu.waitFor();
+        assert.equal(await page.locator('.ne-flick-cue:not([hidden])').count(), 0);
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'hidden' });
         const final = await page.locator('.ne-key[data-number="8"]').boundingBox();
         assert.ok(Math.abs(final.y - initial.y) <= 2, 'keypad moved');
         assert.deepEqual(errors, []);
@@ -107,6 +158,8 @@ try {
                     width,
                     height,
                     selectedAndUpper: first,
+                    exclusiveMenus: true,
+                    nearAndCharging: true,
                     retained: true,
                     held: held.raw,
                     cancelledFree: true,

@@ -87,9 +87,13 @@ async function review(testCase) {
         const demoToggle = page.locator('.title-demo-toggle');
         assert.ok(await demoToggle.isVisible(), 'demo controls should remain available');
     }
-    await page.locator('.up-mini[data-mode="produce"]:not([hidden])').waitFor({ timeout: 20000 });
+    await page.locator('.up-mini[data-mode="select"]:not([hidden])').waitFor({ timeout: 20000 });
     assert.equal(await page.locator('.up-mini [data-unit-choice]').count(), 5);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-picker.png' });
+    await page.locator('.title-demo-lanes:not([hidden])').waitFor({ timeout: 20000 });
+    assert.equal(await page.locator('.title-demo-lanes span').count(), 3);
+    assert.equal(await page.locator('.up-mini:not([hidden])').count(), 0);
+    await page.screenshot({ path: screenshots + '/' + testCase.name + '-lanes.png' });
     await page.waitForFunction(
         () =>
             globalThis.Numori.titleShowcase.chapter === 1 &&

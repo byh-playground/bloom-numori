@@ -6,14 +6,14 @@ globalThis.NumoriTitleShowcase = (() => {
     'use strict';
     const chapters = Object.freeze([
         {
-            title: '목표 숫자를 맞혀요',
-            detail: '숫자·연산 버튼으로 목표값을 만드세요.',
-            length: 3400,
+            title: '병종을 먼저 골라요',
+            detail: '수식 입력 전 병종 선택 · 누르고 밀어 놓기',
+            length: 4900,
             mode: 'formula',
         },
         {
-            title: '원하는 병종을 골라 출격',
-            detail: '출격을 누른 채 병종으로 밀어 놓아요.',
+            title: '식 완성! 전선만 고르면 돼요',
+            detail: '탭은 중앙 · 좌우로 밀면 상단/하단 출격',
             length: 3600,
             mode: 'launch',
         },
@@ -50,6 +50,12 @@ globalThis.NumoriTitleShowcase = (() => {
         const expression = card.querySelector('.title-demo-expression');
         const goal = card.querySelector('.title-demo-goal');
         const picker = globalThis.NumoriUnitPicker.mini(card.querySelector('.title-demo-math'));
+        const lanes = document.createElement('div');
+        lanes.className = 'title-demo-lanes';
+        lanes.hidden = true;
+        lanes.innerHTML =
+            '<span>← 상단</span><span class="selected">중앙</span><span>하단 →</span>';
+        card.querySelector('.title-demo-math').append(lanes);
         const amount = card.querySelector('.title-demo-wave');
         const progress = card.querySelector('.title-demo-progress i');
         const counter = card.querySelector('.title-demo-counter');
@@ -157,6 +163,7 @@ globalThis.NumoriTitleShowcase = (() => {
             }
             if (index === 4) resetScene(true, now);
             picker.hide();
+            lanes.hidden = true;
             expression.hidden = goal.hidden = amount.hidden = false;
             chapterIndex = index;
             card.dataset.chapter = chapters[index].mode;
@@ -170,18 +177,28 @@ globalThis.NumoriTitleShowcase = (() => {
         function updateCaption() {
             if (chapterIndex < 0) return;
             if (chapterIndex === 0) {
-                expression.textContent =
-                    chapterElapsed < 750
-                        ? '5'
-                        : chapterElapsed < 1550
-                          ? '5 +'
-                          : chapterElapsed < 2350
-                            ? MathCore.format(formula)
-                            : MathCore.format(formula) + ' = ' + answer.value;
+                if (chapterElapsed < 1500) {
+                    expression.hidden = goal.hidden = amount.hidden = true;
+                    picker.show(chapterElapsed >= 700 ? demoType : null, 'select');
+                } else {
+                    picker.hide();
+                    expression.hidden = goal.hidden = amount.hidden = false;
+                    title.textContent = '목표 숫자를 맞혀요';
+                    detail.textContent = '선택 병종: 궁병 · 정답을 만들면 출격 가능';
+                    const solveMs = chapterElapsed - 1500;
+                    expression.textContent =
+                        solveMs < 750
+                            ? '5'
+                            : solveMs < 1550
+                              ? '5 +'
+                              : solveMs < 2350
+                                ? MathCore.format(formula)
+                                : MathCore.format(formula) + ' = ' + answer.value;
+                }
             } else if (chapterIndex === 1) {
                 if (chapterElapsed < 1800) {
                     expression.hidden = goal.hidden = amount.hidden = true;
-                    picker.show(chapterElapsed >= 850 ? demoType : null, 'produce');
+                    lanes.hidden = false;
                 } else {
                     if (!demoLaunched) {
                         const outcome = economy.produce(
@@ -197,11 +214,11 @@ globalThis.NumoriTitleShowcase = (() => {
                         previewCount = outcome.actual;
                         demoLaunched = true;
                     }
-                    picker.hide();
+                    lanes.hidden = true;
                     expression.hidden = goal.hidden = amount.hidden = false;
                     expression.textContent = MathCore.format(formula) + ' = ' + answer.value;
                     amount.textContent = previewCount + '명 출격';
-                    detail.textContent = '궁병 선택! 정답 3배 · 24마리 출격';
+                    detail.textContent = '중앙 전선 · 궁병 24마리 출격 (정답 3배)';
                 }
             } else if (chapterIndex === 2) {
                 expression.textContent = '자동 이동 · 자동 전투';
@@ -337,6 +354,7 @@ globalThis.NumoriTitleShowcase = (() => {
             elapsed = lastFrame = accumulator = 0;
             chapterIndex = -1;
             picker.hide();
+            lanes.hidden = true;
             expression.hidden = goal.hidden = amount.hidden = false;
             titleScreen.classList.remove('has-live-showcase');
         }

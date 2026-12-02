@@ -301,3 +301,23 @@
 .title-demo-math [hidden] {
     display: none !important;
 }
+
+.title-demo-lanes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    width: 100%;
+    font-size: 11px;
+    font-weight: 800;
+    text-align: center;
+}
+.title-demo-lanes span {
+    padding: 6px 1px;
+    border-radius: 5px;
+    background: #dce9d4;
+    white-space: nowrap;
+}
+.title-demo-lanes .selected {
+    background: #326348;
+    color: #fff;
+}
