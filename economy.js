@@ -420,8 +420,7 @@
                 stats: stats(),
             }));
             if (this.strategyEnabled) {
-                for (const side of this.sides)
-                    this.#changeEquals(side, 0);
+                for (const side of this.sides) this.#changeEquals(side, 0);
             }
             this.battle.reservedPopulation = (side) =>
                 this.sides[side].held.reduce((sum, order) => sum + order.raw, 0);
@@ -874,8 +873,7 @@
             s.inventory['='] = count;
             // Zero is an inactive timer. Full inventory cannot bank charge time.
             if (count >= this.config.equalsCap) s.equalsNextMs = 0;
-            else if (chargedAt !== null)
-                s.equalsNextMs = chargedAt + this.config.equalsChargeMs;
+            else if (chargedAt !== null) s.equalsNextMs = chargedAt + this.config.equalsChargeMs;
             else if (previous >= this.config.equalsCap || !s.equalsNextMs)
                 s.equalsNextMs = Math.round(this.time * 1000) + this.config.equalsChargeMs;
         }
@@ -1217,10 +1215,7 @@
             for (const [side, s] of this.sides.entries()) {
                 // Normal resource mutations synchronize the timer immediately. Normalize
                 // initial/debug stock changes too, before checking any scheduled charge.
-                if (
-                    ((s.inventory['='] || 0) >= this.config.equalsCap) ===
-                    Boolean(s.equalsNextMs)
-                )
+                if ((s.inventory['='] || 0) >= this.config.equalsCap === Boolean(s.equalsNextMs))
                     this.#changeEquals(s, 0);
                 while (s.equalsNextMs && now >= s.equalsNextMs)
                     this.#changeEquals(s, 1, s.equalsNextMs);
