@@ -109,7 +109,8 @@ globalThis.NumoriUnitPicker = (() => {
                 'aria-label',
                 mode === 'research' ? '연구 병종 선택' : '소환 병종 선택',
             );
-            title.textContent = mode === 'research' ? '병종 연구 · 놓으면 시작' : '다음 출격 병종 · 놓으면 선택';
+            title.textContent =
+                mode === 'research' ? '병종 연구 · 놓으면 시작' : '다음 출격 병종 · 놓으면 선택';
             update(nextItems, nextCurrent);
             position();
             trigger.setAttribute('aria-expanded', 'true');
