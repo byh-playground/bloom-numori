@@ -3268,7 +3268,7 @@
                         continue;
                     drawEffect(f);
                 }
-            options.onDamage?.(b, visible);
+            if (b?.damageFx) options.onDamage?.(b, visible);
             combatFx?.draw(c, b, {
                 gpu,
                 zoom,
