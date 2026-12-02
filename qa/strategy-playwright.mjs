@@ -1,8 +1,10 @@
 /* Reusable strategy workbench flow on desktop and mobile. */
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { exitGesture, pickGesture, pressGesture } from './unit-picker-gesture.mjs';
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
+await mkdir('qa-out/research-picker', { recursive: true });
 const browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
@@ -68,44 +70,91 @@ try {
         const bank = await page.locator('.ne-bank').innerText();
         const originalKey = await number(8).elementHandle();
         const keypadY = (await number(8).boundingBox()).y;
+        await page.evaluate(() => globalThis.Numori.loop.stop());
         const researchPress = await pressGesture(page, '#researchOpen');
-        await page.locator('.up-picker[data-mode="research"]:not([hidden])').waitFor();
-        const scarcity = await page.evaluate(() => {
-            const { economy, editor } = globalThis.Numori;
-            const side = economy.sides[0];
-            const reserved = editor.reservations();
-            const protectedStock = globalThis.MathCore.evaluate(side.summonWitness).cost;
-            for (const key of [
-                ...globalThis.MathCore.numbers,
-                ...Object.keys(globalThis.MathCore.ops),
-            ])
-                side.inventory[key] = (reserved[key] || 0) + (protectedStock[key] || 0);
-            side.inventory['1'] += 7;
-            side.inventory.add += 3;
-            editor.refresh();
-            return {
-                costs: globalThis.document
-                    .querySelector('.up-picker [data-unit-choice="shield"]')
-                    .getAttribute('aria-label'),
-                ready: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]')
-                    .dataset.ready,
-            };
-        });
-        assert.match(scarcity.costs, /숫자 7\/10 \(3 부족\)/);
-        assert.match(scarcity.costs, /연산 3\/5 \(2 부족\)/);
-        assert.equal(scarcity.ready, 'false');
-        await page.evaluate(() => {
-            const stock = globalThis.Numori.economy.sides[0].inventory;
-            stock['1'] += 3;
-            stock.add += 2;
-        });
-        await page.waitForFunction(
-            () =>
-                globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset
-                    .ready === 'true',
+        const menu = page.locator('.up-picker[data-mode="research"]:not([hidden])');
+        await menu.waitFor();
+        const stock = async (digits, operators, levels) => {
+            await page.evaluate(({ digits, operators, levels }) => {
+                const { economy, editor, battle } = globalThis.Numori;
+                const side = economy.sides[0];
+                const reserved = editor.reservations();
+                const protectedStock = globalThis.MathCore.evaluate(side.summonWitness).cost;
+                for (const key of [
+                    ...globalThis.MathCore.numbers,
+                    ...Object.keys(globalThis.MathCore.ops),
+                ])
+                    side.inventory[key] = (reserved[key] || 0) + (protectedStock[key] || 0);
+                side.inventory['1'] += digits;
+                side.inventory.add += operators;
+                if (levels) Object.assign(battle.researchLevels[0], levels);
+                editor.refresh();
+            }, { digits, operators, levels });
+        };
+        const choice = (type) => menu.locator('[data-unit-choice="' + type + '"]');
+        const req = (type, kind) => choice(type).locator('[data-resource="' + kind + '"]');
+        const ready = async (type, digits, operators) => {
+            assert.equal(await req(type, 'digits').getAttribute('data-ready'), String(digits));
+            assert.equal(await req(type, 'operators').getAttribute('data-ready'), String(operators));
+        };
+        const header = menu.locator('.up-stock');
+        await stock(32, 12, { shield: 0, archer: 1, spear: 2, charger: 3, thrower: 0 });
+        assert.equal(await header.locator('.up-stock-digits').innerText(), '32');
+        assert.equal(await header.locator('.up-stock-operators').innerText(), '12');
+        assert.equal(await menu.locator('.up-stock:visible').count(), 1);
+        assert.equal(await choice('shield').locator('.up-info').innerText(), '0 → 1');
+        assert.equal(await choice('archer').locator('.up-info').innerText(), '1 → 2');
+        assert.equal(await choice('spear').locator('.up-info').innerText(), '2 → 3');
+        assert.equal(await req('spear', 'digits').textContent(), '30');
+        assert.equal(await req('spear', 'operators').textContent(), '15');
+        await ready('shield', true, true);
+        await ready('archer', true, true);
+        await ready('spear', true, false);
+        assert.equal(await choice('charger').locator('.up-info').innerText(), 'Lv.3 완료');
+        assert.equal(await choice('charger').locator('.up-requirements').isVisible(), false);
+        assert.equal(await choice('charger').getAttribute('aria-disabled'), 'true');
+        const headerBox = await header.boundingBox();
+        const titleBox = await menu.locator('.up-title').boundingBox();
+        const menuBox = await menu.boundingBox();
+        assert.ok(headerBox.x >= titleBox.x + titleBox.width, 'stock must be on the upper right');
+        assert.ok(headerBox.y < menuBox.y + 30 && headerBox.x + headerBox.width <= menuBox.x + menuBox.width);
+        for (const type of ['shield', 'archer', 'spear', 'charger', 'thrower']) {
+            const box = await choice(type).boundingBox();
+            assert.ok(box.width >= 44 && box.height >= 44);
+            assert.ok(box.x >= menuBox.x && box.x + box.width <= menuBox.x + menuBox.width);
+            assert.equal(await choice(type).locator('.up-extra').isVisible(), false);
+        }
+        await researchPress.move(await researchPress.center('.up-picker [data-unit-choice="spear"]'));
+        await choice('spear').and(page.locator('[data-selected="true"]')).waitFor({ timeout: 3000 });
+        assert.equal(await menu.locator('.up-detail').innerText(), '최대 3명 동시 찌르기');
+        const colors = await choice('spear').locator('.up-requirement').evaluateAll((nodes) =>
+            nodes.map((node) => globalThis.getComputedStyle(node).color),
         );
+        assert.notEqual(colors[0], colors[1], 'fulfilled and missing requirements must differ visually');
+        await page.screenshot({ path: 'qa-out/research-picker/' + width + '-' + height + '-mixed.png' });
+        await stock(27, 15);
+        await ready('spear', false, true);
+        assert.equal(await header.locator('.up-stock-digits').innerText(), '27');
+        assert.equal(await header.locator('.up-stock-operators').innerText(), '15');
+        assert.equal(await menu.locator('.up-detail').innerText(), '최대 3명 동시 찌르기');
+        await stock(27, 15, { shield: 3, archer: 3, spear: 3, charger: 3, thrower: 3 });
+        assert.equal(await header.locator('.up-stock-digits').innerText(), '27');
+        assert.equal(await menu.locator('.up-choice[data-max="true"]').count(), 5);
+        assert.equal(await menu.locator('.up-requirements:visible').count(), 0);
+        await researchPress.move(researchPress.start);
+        await stock(7, 3, { shield: 0, archer: 0, spear: 0, charger: 0, thrower: 0 });
+        assert.equal(await header.locator('.up-stock-digits').innerText(), '7');
+        assert.equal(await header.locator('.up-stock-operators').innerText(), '3');
+        await ready('shield', false, false);
+        assert.equal(await choice('shield').getAttribute('data-ready'), 'false');
+        assert.match(await choice('shield').getAttribute('aria-label'), /숫자 필요 10개, 3개 부족/);
+        assert.match(await choice('shield').getAttribute('aria-label'), /연산 필요 5개, 2개 부족/);
+        await stock(10, 5);
+        await ready('shield', true, true);
+        assert.equal(await choice('shield').getAttribute('data-ready'), 'true');
         await researchPress.finish();
-        await page.locator('.up-picker:not([hidden])').waitFor({ state: 'hidden' });
+        await menu.waitFor({ state: 'hidden' });
+        await page.evaluate(() => globalThis.Numori.loop.start());
         const beforeResearch = await page.evaluate(() => ({
             ...globalThis.Numori.economy.sides[0].inventory,
         }));
@@ -236,6 +285,7 @@ try {
                     ...result,
                     meterContained: true,
                     liveCost: true,
+                    compactResearch: true,
                     capRecharge: true,
                 }),
         );
