@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { pickGesture, pickLane } from './unit-picker-gesture.mjs';
+import { exitGesture, pickGesture, pickLane, pressGesture } from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 await mkdir('qa-out/unit-picker', { recursive: true });
@@ -68,6 +68,12 @@ try {
         const before = await page.evaluate(() => ({
             ...globalThis.Numori.economy.sides[0].inventory,
         }));
+        const plain = await pressGesture(page, '.ne-produce');
+        await page.locator('.up-picker:not([hidden])').waitFor();
+        await plain.finish();
+        await page.locator('.up-picker:not([hidden])').waitFor({ state: 'hidden' });
+        await exitGesture(page, '.ne-produce', '.up-picker', '.up-picker [data-unit-choice="shield"]');
+        assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
         await pickGesture(page, '.ne-produce', 'shield', true);
         assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
         await pickGesture(page, '.ne-produce', 'shield');
@@ -100,6 +106,7 @@ try {
         assert.equal(await mode(), 'route');
         assert.equal(await launch.isDisabled(), true);
         await stock();
+        await exitGesture(page, '.ne-produce', '.ne-flick-cue', '.ne-flick-cue [data-flick="upper"]');
         await pickLane(page, '.ne-produce', 'upper', true);
         assert.equal(
             await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
@@ -134,21 +141,26 @@ try {
             await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.charger),
             30,
         );
-        await page.locator('.ne-unit').click();
+        await page.locator('.ne-unit').focus();
         const menu = page.locator('.up-picker[data-mode="select"]:not([hidden])');
+        await page.keyboard.down('Enter');
         await menu.waitFor();
+        await page.keyboard.up('Enter');
+        await menu.waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('.ne-unit-name').innerText(), '돌격병');
+        await page.keyboard.down('Enter');
+        await menu.waitFor();
+        await page.keyboard.press('ArrowLeft');
         await page.screenshot({
             path: 'qa-out/unit-picker/' + width + '-' + height + '-picker.png',
         });
-        await menu.locator('[data-unit-choice="spear"]').focus();
-        await page.keyboard.press('Enter');
+        await page.keyboard.up('Enter');
         await menu.waitFor({ state: 'hidden' });
         assert.equal(await page.locator('.ne-unit-name').innerText(), '창병');
+        await exitGesture(page, '.ne-unit', '.up-picker', '.up-picker [data-unit-choice="shield"]');
+        assert.equal(await page.locator('.ne-unit-name').innerText(), '창병');
         await launch.click();
-        await menu.waitFor();
-        assert.equal(await page.locator('.ne-flick-cue:not([hidden])').count(), 0);
-        await page.keyboard.press('Escape');
-        await menu.waitFor({ state: 'hidden' });
+        assert.equal(await menu.isVisible(), false, 'tap left the menu latched');
         const final = await page.locator('.ne-key[data-number="8"]').boundingBox();
         assert.ok(Math.abs(final.y - initial.y) <= 2, 'keypad moved');
         assert.deepEqual(errors, []);
@@ -163,6 +175,8 @@ try {
                     retained: true,
                     held: held.raw,
                     cancelledFree: true,
+                    momentary: true,
+                    exitAndReentryCancelled: true,
                     keyboard: true,
                 }),
         );
