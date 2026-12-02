@@ -411,6 +411,7 @@
                 summonWitness: null,
                 held: [],
                 combinationSerial: 0,
+                pendingCombinations: [],
                 equalsNextMs: this.config.equalsChargeMs,
                 researchAttempt: 0,
                 research: null,
@@ -427,7 +428,7 @@
                 for (const side of this.sides) this.#changeEquals(side, 0);
             }
             this.battle.reservedPopulation = (side) =>
-                this.sides[side].held.reduce((sum, order) => sum + order.raw, 0);
+                this.sides[side].held.reduce((sum, order) => sum + order.raw, 0) + this.sides[side].pendingCombinations.reduce((sum, order) => sum + order.wave.actual, 0);
             if (this.learningMode) {
                 this.sides[0].kidStage = learningStage;
                 this.sides[0].kidOp = null;
@@ -730,7 +731,7 @@
                 room =
                     this.config.armyLimit -
                     this.battle.count(side) -
-                    s.held.reduce((n, order) => n + order.raw, 0);
+                    this.battle.reservedPopulation(side);
             const combination = this.strategyEnabled && !forHold && s.held.length === 1;
             const preview = {
                 combination,
@@ -941,7 +942,9 @@
             this.#paySummon(s,p.cost);
             s.held.length=0;s.combinationSerial++;stats.combinations++;
             const outcome={...p,unitType:type,materials:[material.unitType,p.unitType],raw:count,actual:count,primaryRaw:count,primaryActual:count,copyRaw:0,copyActual:0,waste:0,elite:false,overclock:false,combination:true};
-            this.#deploy(side,outcome,route,stats.firstProduction===null,1,1,MathCore.format(ast)+' = '+p.value);
+            outcome.route = route;
+            outcome.revealTick = this.battle.tick + Math.ceil(Battle.settings.tickRate * 0.8);
+            s.pendingCombinations.push({due:outcome.revealTick, wave:{...outcome}, route, opening:stats.firstProduction===null, equation:MathCore.format(ast)+' = '+p.value});
             this.#trackRoute(side,route);stats.firstProduction??=this.time;stats.firstRoute??=route;
             recordAccuracy(s,p.matched,this.time);if(p.matched){stats.hits++;this.refreshTarget(side,reserved);}stats.maxValue=Math.max(stats.maxValue,p.value);
             return outcome;
@@ -1001,7 +1004,7 @@
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
             const order = s.held[slot];
             const others = s.held.reduce((sum, held, i) => sum + (i === slot ? 0 : held.raw), 0);
-            const room = Math.max(0, this.config.armyLimit - this.battle.count(side) - others);
+            const room = Math.max(0, this.config.armyLimit - this.battle.count(side) - others - s.pendingCombinations.reduce((n, entry)=>n+entry.wave.actual,0));
             if (room <= 0) return { ok: false, reason: '병력 상한에 도달했어요.' };
             const eligible =
                 trackRoute &&
@@ -1627,6 +1630,13 @@
         tick(dt) {
             if (!(dt > 0) || !Number.isFinite(dt) || this.battle.winner !== -1) return;
             this.time += dt;
+            for(let side=0;side<this.sides.length;side++){
+                const pending=this.sides[side].pendingCombinations;
+                while(pending.length && pending[0].due<=this.battle.tick+1){
+                    const entry=pending.shift();
+                    this.#deploy(side,entry.wave,entry.route,entry.opening,1,1,entry.equation);
+                }
+            }
             this.updateStrategy();
             if (this.learningMode) this.#updateLearningTempo(dt);
             for (const side of this.sides)

@@ -148,6 +148,8 @@ globalThis.NumoriMatch = (() => {
             add(side.stats.overclockWaves);
             add(side.held.length);
             add(side.combinationSerial);
+            add(side.pendingCombinations.length);
+            for(const entry of side.pendingCombinations){add(entry.due);add(Battle.specialKeys.indexOf(entry.wave.unitType));add(entry.wave.actual);add(Object.keys(battle.layout.routes).indexOf(entry.route));add(Number(entry.opening));}
             add(side.lastHeldType ? side.lastHeldType.charCodeAt(0) : 0);
             add(Number.isFinite(side.lastHeldAt) ? Math.round(side.lastHeldAt * 10) : -1);
             for (const order of side.held) {

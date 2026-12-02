@@ -2081,7 +2081,7 @@ globalThis.Battle = (() => {
             }
             const progress = camp.progress + dt / settings.captureSeconds;
             camp.progress = progress >= 1 - 1e-8 ? 1 : progress;
-            if (camp.progress < 1 || this.count(leader) >= settings.armyLimit) return;
+            if (camp.progress < 1 || this.count(leader) + this.reservedPopulation(leader) >= settings.armyLimit) return;
 
             const giantKind = camp.giantKind,
                 spec = giants[giantKind];

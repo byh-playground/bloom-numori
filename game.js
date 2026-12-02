@@ -441,7 +441,7 @@
         el.querySelectorAll('canvas').forEach((c,i)=>world.portrait(c,keys[(middle+i-1+keys.length)%keys.length],0));
         el.classList.toggle('revealed',reveal || reduced);
         el.querySelector('strong').textContent = reveal ? Battle.allTypes[r.type].name+' '+r.count+'마리 출격!' : reduced ? Battle.allTypes[r.type].name+' '+r.count+'마리 확정' : '특수 병력 조합 중…';
-        if (reveal) audio.play('elite');
+        if (reveal) audio.play('bonus');
     }
     function showLaunchReceipt(outcome) {
         if (outcome.combination) {
@@ -1238,7 +1238,7 @@
             )
             .join('');
         const fieldCount = battle.count(localSide);
-        const heldCount = s.held.reduce((sum, order) => sum + order.raw, 0);
+        const heldCount = battle.reservedPopulation(localSide);
         const cap = Economy.config.armyLimit;
         $('#armyHud').innerHTML =
             '<span>병력 ' +
