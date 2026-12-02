@@ -70,6 +70,8 @@ async function test(view) {
     assert.equal(firstKey, 1, view.name + ': suggested starting digit must be visible');
 
     await page.screenshot({ path: captures + '/' + view.name + '-start.png' });
+    await pickGesture(page, '#gameScreen [data-action="produce"]', 'spear');
+    assert.equal(await banner.getAttribute('data-step'), 'start');
     await page.locator('#gameScreen [data-number="8"]').click();
     assert.equal(await banner.getAttribute('data-step'), 'solve');
     assert.equal(await page.locator('#gameScreen').getAttribute('data-ftue-need'), 'operator');
@@ -77,7 +79,8 @@ async function test(view) {
     assert.equal(await page.locator('#gameScreen').getAttribute('data-ftue-need'), 'number');
     await page.locator('#gameScreen [data-number="3"]').click();
     assert.equal(await banner.getAttribute('data-step'), 'solve', 'wrong formula must not advance');
-    assert.equal(await page.locator('[data-action="produce"]').isDisabled(), true);
+    assert.equal(await page.locator('[data-action="produce"]').getAttribute('data-mode'), 'select');
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 0);
 
     // Last-digit replacement corrects a near miss without entering the formula bank.
     await page.locator('#gameScreen [data-number="4"]').click();
@@ -87,8 +90,8 @@ async function test(view) {
     assert.equal(await page.locator('.ne-bank').count(), 0);
     await page.screenshot({ path: captures + '/' + view.name + '-ready.png' });
 
-    assert.match(await banner.innerText(), /병종/);
-    await pickGesture(page, '#gameScreen [data-action="produce"]', 'spear');
+    assert.match(await banner.innerText(), /전선/);
+    await page.locator('#gameScreen [data-action="produce"]').click();
     assert.equal(await banner.getAttribute('data-step'), 'success');
     assert.match(await banner.innerText(), /적 본진/);
     const produced = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced);
@@ -97,7 +100,7 @@ async function test(view) {
         await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.spear),
         24,
     );
-    const seen = await page.evaluate(() => localStorage.getItem('numori.first-deployment.v2'));
+    const seen = await page.evaluate(() => localStorage.getItem('numori.first-deployment.v3'));
     assert.equal(seen, 'done', 'successful launch should persist onboarding completion');
     await page.screenshot({ path: captures + '/' + view.name + '-success.png' });
 
@@ -136,7 +139,7 @@ async function skipAndReplay() {
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
     assert.equal(
-        await page.evaluate(() => localStorage.getItem('numori.first-deployment.v2')),
+        await page.evaluate(() => localStorage.getItem('numori.first-deployment.v3')),
         'done',
     );
 
