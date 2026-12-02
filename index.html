@@ -182,16 +182,6 @@
                             ><span class="labor-hint">−로 빼고 +로 배정</span>
                             <div id="mines"></div>
                         </section>
-                        <button
-                            class="unit-guide"
-                            id="researchOpen"
-                            data-act="research"
-                            aria-controls="researchPanel"
-                            aria-expanded="false"
-                            hidden
-                        >
-                            연구
-                        </button>
                         <button class="unit-guide" data-act="units" aria-label="병종 판정표">
                             병종표
                         </button>
@@ -210,42 +200,6 @@
                         <strong></strong><small></small>
                         <span class="learning-bar" aria-hidden="true"><i></i></span>
                     </div>
-                    <section
-                        id="researchPanel"
-                        class="research-panel"
-                        aria-label="병종 연구"
-                        hidden
-                    >
-                        <div class="research-heading">
-                            <strong>병종 연구</strong>
-                            <button type="button" data-research="back">출격으로 돌아가기</button>
-                        </div>
-                        <div id="researchChoices"></div>
-                        <div id="researchOffer"></div>
-                        <div id="researchChallenge" hidden>
-                            <div class="research-progress">
-                                <strong id="researchCount"></strong><span id="researchTime"></span>
-                            </div>
-                            <div class="research-track" aria-hidden="true"><i></i></div>
-                            <div id="researchProblem"></div>
-                            <div id="researchAnswer" aria-label="입력한 답">—</div>
-                            <div class="research-keys" role="group" aria-label="정답 입력">
-                                <button type="button" data-research-digit="1">1</button
-                                ><button type="button" data-research-digit="2">2</button
-                                ><button type="button" data-research-digit="3">3</button
-                                ><button type="button" data-research-digit="4">4</button
-                                ><button type="button" data-research-digit="5">5</button
-                                ><button type="button" data-research-digit="6">6</button
-                                ><button type="button" data-research-digit="7">7</button
-                                ><button type="button" data-research-digit="8">8</button
-                                ><button type="button" data-research-digit="9">9</button>
-                                <button type="button" data-research="erase">지우기</button
-                                ><button type="button" data-research-digit="0">0</button
-                                ><button type="button" data-research="submit">제출</button>
-                            </div>
-                        </div>
-                        <div id="researchNotice" role="status"></div>
-                    </section>
                     <div id="editor" tabindex="-1"></div>
                     <div id="fieldToolsDock"></div>
                 </aside>
