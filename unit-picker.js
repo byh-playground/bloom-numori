@@ -127,7 +127,10 @@ globalThis.NumoriUnitPicker = (() => {
                 for (const kind of resourceKinds) {
                     const cell = stock.querySelector('[data-resource="' + kind.key + '"]');
                     cell.querySelector('.up-resource-count').textContent = resources[kind.key];
-                    cell.setAttribute('aria-label', '사용 가능한 ' + kind.label + ' ' + resources[kind.key] + '개');
+                    cell.setAttribute(
+                        'aria-label',
+                        '사용 가능한 ' + kind.label + ' ' + resources[kind.key] + '개',
+                    );
                 }
             }
             for (const button of buttons) {
@@ -144,9 +147,16 @@ globalThis.NumoriUnitPicker = (() => {
                 let label = globalThis.Battle.types[item.type].name + ' · ' + item.detail;
                 if (researching) {
                     button.dataset.max = String(!!item.max);
-                    level.textContent = item.max ? 'Lv.' + item.level : item.level + ' → ' + item.next;
+                    level.textContent = item.max
+                        ? 'Lv.' + item.level
+                        : item.level + ' → ' + item.next;
                     costs.querySelector('.up-max').hidden = !item.max;
-                    label = globalThis.Battle.types[item.type].name + ' · ' + level.textContent + ' · ' + item.detail;
+                    label =
+                        globalThis.Battle.types[item.type].name +
+                        ' · ' +
+                        level.textContent +
+                        ' · ' +
+                        item.detail;
                     for (const kind of resourceKinds) {
                         const cell = costs.querySelector('[data-resource="' + kind.key + '"]');
                         cell.hidden = !!item.max;
@@ -154,8 +164,14 @@ globalThis.NumoriUnitPicker = (() => {
                         const requirement = item.requirements[kind.key];
                         cell.dataset.met = String(requirement.met);
                         cell.querySelector('.up-resource-count').textContent = requirement.count;
-                        cell.querySelector('.up-resource-mark').textContent = requirement.met ? '✓' : '!';
-                        const description = kind.label + ' ' + requirement.count + '개 필요 · ' +
+                        cell.querySelector('.up-resource-mark').textContent = requirement.met
+                            ? '✓'
+                            : '!';
+                        const description =
+                            kind.label +
+                            ' ' +
+                            requirement.count +
+                            '개 필요 · ' +
                             (requirement.met ? '충족' : '부족');
                         cell.setAttribute('aria-label', description);
                         label += ' · ' + description;
