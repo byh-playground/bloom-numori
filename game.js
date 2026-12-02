@@ -118,7 +118,8 @@
         lastSound = {},
         endShown = false;
     let hintGoal,
-        receiptUntil = 0;
+        receiptUntil = 0,
+        combinationReel = null;
     let researchBusy = false;
     let researchNotice = '',
         lastResearchResult = 0,
@@ -356,7 +357,7 @@
             if (giant) NumoriWorld.giantPortrait(canvas, type, 1);
             else NumoriWorld.portrait(canvas, type, 1);
         }
-        const name = giant ? Battle.giants[type].name : Battle.types[type].name;
+        const name = giant ? Battle.giants[type].name : Battle.allTypes[type].name;
         const count = giant ? battle.giantCounts[enemy][type] : battle.counts[enemy][type];
         view.querySelector('strong').textContent = name + ' ' + count + '마리';
     }
@@ -420,10 +421,42 @@
         receipt.hidden = false;
         receiptUntil = battle.time + (kind === 'capture' ? 1.8 : 2.4);
     }
+    function updateCombinationReceipt() {
+        if (!combinationReel) return;
+        const r = combinationReel, el = $('#combinationReceipt');
+        const tick = battle.tick;
+        if (tick >= r.end + Math.ceil(Battle.settings.tickRate * 1.8)) {
+            combinationReel = null;
+            el.hidden = true;
+            return;
+        }
+        const reveal = tick >= r.end;
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const frame = reveal || reduced ? -1 : Math.floor(Math.pow(Math.max(0, (tick-r.start)/(r.end-r.start)), 0.55)*15);
+        if (frame === r.shown && reveal === r.revealed) return;
+        r.shown = frame;
+        r.revealed = reveal;
+        const keys = Battle.specialKeys;
+        const middle = frame < 0 ? keys.indexOf(r.type) : frame % keys.length;
+        el.querySelectorAll('canvas').forEach((c,i)=>world.portrait(c,keys[(middle+i-1+keys.length)%keys.length],0));
+        el.classList.toggle('revealed',reveal || reduced);
+        el.querySelector('strong').textContent = reveal ? Battle.allTypes[r.type].name+' '+r.count+'마리 출격!' : reduced ? Battle.allTypes[r.type].name+' '+r.count+'마리 확정' : '특수 병력 조합 중…';
+        if (reveal) audio.play('elite');
+    }
     function showLaunchReceipt(outcome) {
+        if (outcome.combination) {
+            const el = $('#combinationReceipt');
+            const start = battle.tick;
+            combinationReel = {type:outcome.unitType,count:outcome.actual,start,end:outcome.revealTick ?? start+8,shown:null,revealed:false};
+            el.querySelector('.combination-materials').textContent = outcome.materials.map(type=>Battle.types[type].name).join(' + ');
+            el.hidden = false;
+            $('#launchReceipt').hidden = true;
+            updateCombinationReceipt();
+            return;
+        }
         showFieldReceipt(
             routeNames[outcome.route] + ' · 이동 중',
-            Battle.types[outcome.unitType].name +
+            Battle.allTypes[outcome.unitType].name +
                 ' ' +
                 outcome.actual +
                 '마리 출격' +
@@ -473,6 +506,8 @@
         $('#guide').hidden = true;
         closeHint();
         receiptUntil = 0;
+        combinationReel = null;
+        $('#combinationReceipt').hidden = true;
         frameIntervals.length = 0;
         meterAt = -Infinity;
         $('#frameMeter').hidden = true;
@@ -523,16 +558,19 @@
     async function loadArt() {
         const rigImage = $('#rigImage');
         const environmentImage = $('#environmentImage');
-        if (!rigImage.complete || !environmentImage.complete)
-            await Promise.all([rigImage.decode(), environmentImage.decode()]);
+        const specialRigImage = $('#specialRigImage');
+        if (!rigImage.complete || !environmentImage.complete || !specialRigImage.complete)
+            await Promise.all([rigImage.decode(), environmentImage.decode(), specialRigImage.decode()]);
         if (
             !rigImage.naturalWidth ||
             !globalThis.NumoriRigData ||
+            !specialRigImage.naturalWidth || !globalThis.NumoriSpecialRigData || !globalThis.NumoriSpecialMotion ||
             environmentImage.naturalWidth !== 1024 ||
             environmentImage.naturalHeight !== 512
         )
             throw new Error('전장 그림을 불러오지 못했습니다.');
         globalThis.NumoriRigImage = rigImage;
+        globalThis.NumoriSpecialRigImage = specialRigImage;
         globalThis.NumoriEnvironmentImage = environmentImage;
     }
     function failedMatch(reason) {
@@ -891,6 +929,7 @@
                     lastFrame ? Math.min(0.12, (t - lastFrame) / 1000) : 0,
                     t,
                 );
+                updateCombinationReceipt();
                 showMeter(t, lastFrame ? t - lastFrame : 0);
                 lastFrame = t;
                 if (battle.winner >= 0 && !endShown) result();
