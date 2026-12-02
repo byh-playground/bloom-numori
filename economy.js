@@ -1088,20 +1088,30 @@
             const a = 2 + roll(8),
                 b = 2 + roll(8),
                 c = 2 + roll(8);
-            if (level === 1) {
-                const op = roll(4);
-                if (op === 0) return { text: a + ' + ' + b, answer: a + b };
-                if (op === 1) return { text: a * b + ' ÷ ' + b, answer: a };
-                if (op === 2) return { text: a + ' × ' + b, answer: a * b };
-                return { text: a + b + ' − ' + b, answer: a };
+            const op = roll(level === 1 ? 4 : 2);
+            const problem = (a, b, c) => {
+                if (level === 1) {
+                    if (op === 0) return { text: a + ' + ' + b, answer: a + b };
+                    if (op === 1) return { text: a * b + ' ÷ ' + b, answer: a };
+                    if (op === 2) return { text: a + ' × ' + b, answer: a * b };
+                    return { text: a + b + ' − ' + b, answer: a };
+                }
+                if (level === 2)
+                    return op
+                        ? { text: a + ' × ' + b + ' + ' + c, answer: a * b + c }
+                        : { text: a * b + ' ÷ ' + b + ' + ' + c, answer: a + c };
+                return op
+                    ? { text: '(' + a + ' + ' + b + ') × ' + c, answer: (a + b) * c }
+                    : { text: '(' + a * b + ' ÷ ' + b + ') × ' + c, answer: a * c };
+            };
+            // Preserve the seeded operator and difficulty; rotate only the first
+            // operand when the answer requires a digit outside the 1–9 palette.
+            for (let offset = 0; offset < 8; offset++) {
+                const candidate = problem(2 + ((a - 2 + offset) % 8), b, c);
+                if (!String(candidate.answer).includes('0')) return candidate;
             }
-            if (level === 2)
-                return roll(2)
-                    ? { text: a + ' × ' + b + ' + ' + c, answer: a * b + c }
-                    : { text: a * b + ' ÷ ' + b + ' + ' + c, answer: a + c };
-            return roll(2)
-                ? { text: '(' + a + ' + ' + b + ') × ' + c, answer: (a + b) * c }
-                : { text: '(' + a * b + ' ÷ ' + b + ') × ' + c, answer: a * c };
+            // The allowed operand range always has a non-zero-digit answer.
+            throw new Error('연구 문제를 숫자 블록으로 표현할 수 없습니다.');
         }
         startResearch(side, type, reserved = {}) {
             const s = this.sides[side];
