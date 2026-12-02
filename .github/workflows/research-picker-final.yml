@@ -1,0 +1,33 @@
+name: Research picker final review
+on:
+    pull_request:
+        branches: [feature/research-picker-clarity]
+permissions:
+    contents: read
+jobs:
+    review:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: npx playwright install --with-deps chromium
+            - name: Final browser and visual comparison
+              run: |
+                  git worktree add --detach "$RUNNER_TEMP/baseline" 4b8b6ec25e640d9e77294153b02f1a0a31458cca
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  python3 -m http.server 8766 --bind 127.0.0.1 --directory "$RUNNER_TEMP/baseline" > "$RUNNER_TEMP/baseline.log" 2>&1 &
+                  timeout 180s bash -c 'node qa/strategy-playwright.mjs && node qa/research-visual-compare.mjs'
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: research-picker-final-comparison
+                  path: qa-out/
+                  if-no-files-found: ignore
