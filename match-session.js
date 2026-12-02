@@ -191,6 +191,7 @@ globalThis.NumoriMatch = (() => {
         kidsMode = false,
         learningStage = 1,
         learningProfile = {},
+        researchPractice = false,
     } = {}) {
         if (!['solo', 'host', 'guest'].includes(role)) throw new Error('알 수 없는 경기 방식');
         if (role !== 'solo' && typeof send !== 'function')
@@ -258,6 +259,7 @@ globalThis.NumoriMatch = (() => {
                 perks: role === 'solo' ? perks : [],
                 kidsMode: role === 'solo' && kidsMode,
                 learningStage,
+                researchPractice: role === 'solo' && !learningMode && researchPractice,
                 reservations: role === 'solo' ? reservations : (actor) => paidReservations[actor],
             });
         }
