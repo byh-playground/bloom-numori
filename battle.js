@@ -118,28 +118,28 @@ globalThis.Battle = (() => {
             ...combatStats(0.6, 0.9, 0.15),
             periodMs: 940,
             range: 145,
-            speed: 48,
+            speed: 43,
             push: 3,
             shot: 'arrow',
             shotSpeed: 350,
         },
         shield: {
             name: '방패병',
-            ...combatStats(2, 1.2),
+            ...combatStats(2.4, 1.2),
             periodMs: 1000,
             range: 21,
-            speed: 43,
+            speed: 50,
             push: 11,
-            resist: 0.75,
+            impactMass: 200,
             guard: 0.36,
-            arrowGuard: 0.1,
+            arrowGuard: 0.05,
         },
         charger: {
             name: '돌격병',
-            ...combatStats(0.8, 0.9, 0.35),
+            ...combatStats(1, 0.9, 0.35),
             periodMs: 930,
             range: 25,
-            speed: 85,
+            speed: 95,
             push: 10,
             charge: 33,
             artilleryDamageMultiplier: 1.75,
@@ -162,7 +162,8 @@ globalThis.Battle = (() => {
             push: 8,
             shot: 'stone',
             shotSpeed: 202,
-            blast: 18,
+            blast: 20,
+            shieldDamageMultiplier: 2.2,
         },
     };
     const giants = {
@@ -176,7 +177,7 @@ globalThis.Battle = (() => {
             range: 34,
             speed: 43,
             push: 24,
-            resist: 0.95,
+            impactMass: 800,
             guard: 0.5,
             blast: 56,
         },
@@ -190,7 +191,7 @@ globalThis.Battle = (() => {
             range: 45,
             speed: 52,
             push: 32,
-            resist: 0.82,
+            impactMass: 600,
             siegePower: 2.3,
             blast: 66,
         },
@@ -204,7 +205,7 @@ globalThis.Battle = (() => {
             range: 160,
             speed: 42,
             push: 21,
-            resist: 0.78,
+            impactMass: 600,
             shot: 'stone',
             shotSpeed: 250,
             blast: 80,
@@ -289,7 +290,7 @@ globalThis.Battle = (() => {
             this.stats = { airborne: 0, launches: 0, landings: 0, transfers: 0, maxHeight: 0 };
         }
         mass(u) {
-            return u.spec?.impactMass ?? (u.giantKind ? 600 : u.isStructure ? 700 : u.spec?.guard ? 200 : 100);
+            return u.spec?.impactMass ?? (u.isStructure ? 700 : 100);
         }
         driven(u) {
             return (u.z ?? 0) > 0.3 || (u.vz ?? 0) > 0 || Math.hypot(u.vx, u.vy) > 85;
@@ -319,10 +320,15 @@ globalThis.Battle = (() => {
             const grounded = !(target.z > 0) && !(target.vz > 0);
             const vertical = dead ? Math.max(100, Math.min(180, speed * 0.65)) :
                 Math.min(180, speed * (critical ? Math.max(lift, 0.32) : lift));
-            if (grounded && vertical >= 65) { target.vz = vertical; this.stats.launches++; }
+            if (grounded && vertical >= 65) {
+                target.vz = vertical;
+                target.landedAt = null;
+                this.stats.launches++;
+            }
         }
         retire(u) {
             u.deathAt = this.field.time;
+            u.landedAt = null;
             u.moving = false; u.attack = 0; u.hit = 1; u.timing.windup = 0;
             this.fallen.push(u);
         }
@@ -362,7 +368,16 @@ globalThis.Battle = (() => {
             let airborne = 0;
             for (let i = 0; i < this.bodies.length; i++) {
                 const u = this.bodies[i], oldZ = u.z ?? 0;
-                u.x = B.x[i] / fp; u.y = B.y[i] / fp + this.minY;
+                u.x = B.x[i] / fp;
+                u.y = B.y[i] / fp + this.minY;
+                const tower = F.towers[1 - u.side][u.route];
+                const dir = u.side === 0 ? 1 : -1;
+                const gate = tower.x - dir * tower.radius * 0.55;
+                if (u.hp > 0 && tower.hp > 0 && (u.impactStartX - tower.x) * dir < 0 && (u.x - gate) * dir > 0) {
+                    u.x = gate;
+                    B.ivx[i] = 0;
+                    B.rx[i] = 0;
+                }
                 u.impactRx = B.rx[i]; u.impactRy = B.ry[i];
                 u.vx = B.ivx[i] / fp; u.vy = B.ivy[i] / fp;
                 const vz = u.vz ?? 0;
@@ -697,11 +712,11 @@ globalThis.Battle = (() => {
             return target;
         }
         // One immutable visual record per actual HP loss, including each blast victim.
-        recordDamage(target, source, amount, style, critical = false) {
+        recordDamage(target, source, amount, style, critical = false, impact = source) {
             if (!(amount > 0)) return;
             const key = ++this.damageSerial;
-            const dx = target.x - source.x;
-            const dy = target.y - source.y;
+            const dx = target.x - impact.x;
+            const dy = target.y - impact.y;
             const distance = Math.hypot(dx, dy) || 1;
             this.damageFx.set(key, {
                 born: this.time,
@@ -736,7 +751,7 @@ globalThis.Battle = (() => {
                 criticalPower * siegePower * (target.isBase ? settings.siegeDamage : 1),
             );
             target.hp = Math.max(0, target.hp - damage);
-            this.recordDamage(target, impact === source ? source : { ...source, x: impact.x, y: impact.y }, previousHp - target.hp, style, critical);
+            this.recordDamage(target, source, previousHp - target.hp, style, critical, impact);
             if (target.kind === 'tower') {
                 if (!target.hp) {
                     this.stats.towerLosses[target.side]++;
@@ -966,7 +981,8 @@ globalThis.Battle = (() => {
                 const distance = distance2(impact, foe);
                 if (distance > radius * radius) continue;
                 const scale = radialFalloff ? 1 - (0.45 * Math.sqrt(distance)) / radius : 1;
-                this.damage(foe, source, spec.damage * scale, spec.push * scale, style, impact);
+                const armorScale = foe.spec.guard ? (spec.shieldDamageMultiplier ?? 1) : 1;
+                this.damage(foe, source, spec.damage * scale * armorScale, spec.push * scale, style, impact);
             }
             this.stats.blasts++;
             if (style === 'defenseBlast') this.stats.defenseBlasts++;
