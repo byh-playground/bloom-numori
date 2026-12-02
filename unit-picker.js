@@ -49,19 +49,28 @@ globalThis.NumoriUnitPicker = (() => {
         routeRow.append(...routeNodes);
         root.append(title, fan, detail, routeRow);
         document.body.append(root);
-        let anchor, mode = '', items = [], selected = null, current = null, route = 'bridge';
+        let anchor,
+            mode = '',
+            items = [],
+            selected = null,
+            current = null,
+            route = 'bridge';
         let signature = '';
         function position() {
             const rect = anchor.getBoundingClientRect();
             const width = Math.min(344, window.innerWidth - 12);
             root.style.width = width + 'px';
             root.style.left =
-                Math.max(6, Math.min(window.innerWidth - width - 6, rect.left + rect.width / 2 - width / 2)) + 'px';
+                Math.max(
+                    6,
+                    Math.min(window.innerWidth - width - 6, rect.left + rect.width / 2 - width / 2),
+                ) + 'px';
             const height = root.offsetHeight;
             root.style.top =
                 (rect.top >= height + 10
                     ? rect.top - height - 5
-                    : Math.max(5, Math.min(window.innerHeight - height - 5, rect.bottom + 5))) + 'px';
+                    : Math.max(5, Math.min(window.innerHeight - height - 5, rect.bottom + 5))) +
+                'px';
         }
         function highlight(type = null, nextRoute = 'bridge') {
             selected = type;
@@ -71,11 +80,13 @@ globalThis.NumoriUnitPicker = (() => {
                 button.dataset.current = String(button.dataset.unitChoice === current);
             }
             const item = items.find((entry) => entry.type === selected);
-            const message = item?.detail ?? (mode === 'research'
-                ? '병종을 고르면 강화 효과와 연구 비용을 확인해요.'
-                : mode === 'select'
-                  ? '다음 출격에 사용할 병종을 선택하세요.'
-                  : '병종 위에서 놓거나 전선까지 이동해 놓으세요.');
+            const message =
+                item?.detail ??
+                (mode === 'research'
+                    ? '병종을 고르면 강화 효과와 연구 비용을 확인해요.'
+                    : mode === 'select'
+                      ? '다음 출격에 사용할 병종을 선택하세요.'
+                      : '병종 위에서 놓거나 전선까지 이동해 놓으세요.');
             if (detail.textContent !== message) detail.textContent = message;
             routeRow.dataset.chosen = String(Boolean(type));
             for (const node of routeNodes)
@@ -92,7 +103,10 @@ globalThis.NumoriUnitPicker = (() => {
                 if (!item) continue;
                 button.dataset.ready = String(item.ready);
                 button.setAttribute('aria-disabled', String(!item.ready));
-                button.setAttribute('aria-label', globalThis.Battle.types[item.type].name + ' · ' + item.detail);
+                button.setAttribute(
+                    'aria-label',
+                    globalThis.Battle.types[item.type].name + ' · ' + item.detail,
+                );
                 button.querySelector('.up-info').textContent = item.info;
                 button.querySelector('.up-extra').textContent = item.extra || '';
                 paint(button);
@@ -108,14 +122,26 @@ globalThis.NumoriUnitPicker = (() => {
             signature = '';
             root.hidden = false;
             root.dataset.mode = mode;
-            root.setAttribute('aria-label', mode === 'research' ? '연구 병종 선택' : '소환 병종 선택');
-            title.textContent = mode === 'research' ? '병종 연구 · 놓으면 시작' : mode === 'hold' ? '병력 준비 · 병종 선택' : '병종 선택 · 놓으면 출격';
+            root.setAttribute(
+                'aria-label',
+                mode === 'research' ? '연구 병종 선택' : '소환 병종 선택',
+            );
+            title.textContent =
+                mode === 'research'
+                    ? '병종 연구 · 놓으면 시작'
+                    : mode === 'hold'
+                      ? '병력 준비 · 병종 선택'
+                      : '병종 선택 · 놓으면 출격';
             if (mode === 'select') title.textContent = '다음 출격 병종';
             routeRow.hidden = mode !== 'produce';
             update(nextItems, nextCurrent);
             position();
             trigger.setAttribute('aria-expanded', 'true');
-            if (focus) (buttons.find((button) => button.dataset.unitChoice === nextCurrent) ?? buttons[0]).focus({ preventScroll: true });
+            if (focus)
+                (
+                    buttons.find((button) => button.dataset.unitChoice === nextCurrent) ??
+                    buttons[0]
+                ).focus({ preventScroll: true });
         }
         function hide(restore = false) {
             if (root.hidden) return;
@@ -136,10 +162,14 @@ globalThis.NumoriUnitPicker = (() => {
             if (direct) return direct.dataset.unitChoice;
             // Small gaps between the five fan sectors are also selectable.
             if (!contains(x, y, fan)) return null;
-            let nearest = null, distance = 18;
+            let nearest = null,
+                distance = 18;
             for (const node of buttons) {
                 const r = node.getBoundingClientRect();
-                const d = Math.hypot(Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0));
+                const d = Math.hypot(
+                    Math.max(r.left - x, x - r.right, 0),
+                    Math.max(r.top - y, y - r.bottom, 0),
+                );
                 if (d < distance) {
                     nearest = node.dataset.unitChoice;
                     distance = d;
@@ -171,17 +201,29 @@ globalThis.NumoriUnitPicker = (() => {
             event.preventDefault();
             const index = buttons.indexOf(document.activeElement);
             const delta = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
-            buttons[(index + delta + buttons.length) % buttons.length].focus({ preventScroll: true });
+            buttons[(index + delta + buttons.length) % buttons.length].focus({
+                preventScroll: true,
+            });
         });
         function outside(event) {
-            if (!root.hidden && !root.contains(event.target) && !anchor?.contains(event.target)) hide();
+            if (!root.hidden && !root.contains(event.target) && !anchor?.contains(event.target))
+                hide();
         }
         document.addEventListener('pointerdown', outside);
         window.addEventListener('resize', hide);
         return {
-            show, hide, update, highlight, hit, routeAt,
-            get visible() { return !root.hidden; },
-            get mode() { return mode; },
+            show,
+            hide,
+            update,
+            highlight,
+            hit,
+            routeAt,
+            get visible() {
+                return !root.hidden;
+            },
+            get mode() {
+                return mode;
+            },
             destroy() {
                 document.removeEventListener('pointerdown', outside);
                 window.removeEventListener('resize', hide);
@@ -204,7 +246,9 @@ globalThis.NumoriUnitPicker = (() => {
                     paint(node);
                 }
             },
-            hide() { root.hidden = true; },
+            hide() {
+                root.hidden = true;
+            },
         };
     }
     return Object.freeze({ types, create, mini });
