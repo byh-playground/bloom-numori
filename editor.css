@@ -1536,7 +1536,7 @@
 .numori-editor.is-research .ne-produce {
     touch-action: manipulation;
 }
-.numori-editor.research-urgent .ne-result {
+.numori-editor.research-urgent .ne-dispatch-count {
     color: #a13b24;
 }
 .numori-editor.research-urgent .ne-equals-track i {
@@ -1545,13 +1545,6 @@
 .numori-editor.is-research .ne-delta {
     white-space: normal;
     overflow-wrap: anywhere;
-}
-.ne-research-formula {
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-}
-.ne-research-formula b {
-    color: #82551c;
 }
 .ne-research-select {
     width: 100%;
@@ -1580,17 +1573,17 @@
     .numori-editor.has-research .ne-expression {
         margin-right: 186px;
     }
-    .numori-editor.is-research .ne-kicker {
+    .numori-editor.is-research-select .ne-kicker {
         width: 94px;
     }
-    .numori-editor.is-research .ne-toolbar {
+    .numori-editor.is-research-select .ne-toolbar {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .numori-editor.is-research .ne-toolbar [data-action='new'],
-    .numori-editor.is-research .ne-toolbar [data-action='clear'] {
+    .numori-editor.is-research-select .ne-toolbar [data-action='new'],
+    .numori-editor.is-research-select .ne-toolbar [data-action='clear'] {
         display: none;
     }
-    .numori-editor.is-research .ne-expression {
+    .numori-editor.is-research-select .ne-expression {
         margin-right: 98px;
     }
     .numori-editor.is-research .ne-pair strong {
