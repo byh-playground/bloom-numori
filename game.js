@@ -1068,10 +1068,12 @@
             level: battle.researchLevels[localSide][type],
             plan: economy.researchCost(localSide, type, reserved),
         }));
+        const stock = choices.find((choice) => choice.plan)?.plan ?? economy.researchStock(localSide, reserved);
         return {
             ...common,
             mode: 'idle',
             choices,
+            stock: { digits: stock.availableDigits, operators: stock.availableOperators },
             ready: choices.some((choice) => choice.plan?.affordable),
         };
     }
