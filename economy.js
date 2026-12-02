@@ -324,6 +324,7 @@
             perks = [],
             kidsMode = false,
             learningStage = 1,
+            researchPractice = false,
         }) {
             const allowedWeights = (overrides, defaults) => {
                 const entries = Object.entries(overrides ?? {}).filter(
@@ -355,6 +356,7 @@
             });
             this.learningMode = !!kidsMode;
             this.strategyEnabled = !this.learningMode;
+            this.researchPractice = !!researchPractice && this.strategyEnabled && computerOpponent;
             this.researchSeed = seed >>> 0;
             this.curriculum = kidsMode === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids;
             const lesson = this.learningMode ? this.curriculum.stage(learningStage) : null;
@@ -1120,7 +1122,27 @@
                 upgrade: Battle.research[type][level],
             };
         }
-        researchDuration(level) {
+        // Explicit solo tutorial only. Top up the first lesson, not general-match income.
+        prepareResearchPractice(side, reserved = {}) {
+            const s = this.sides[side];
+            if (!this.researchPractice || side !== 0 || s.research ||
+                this.battle.winner >= 0 || Object.values(this.battle.researchLevels[side]).some(Boolean))
+                return false;
+            const { availableDigits, availableOperators } = this.researchStock(side, reserved);
+            const protectedStock = MathCore.evaluate(s.summonWitness)?.cost ?? {};
+            const topUp = (key, missing) => {
+                if (missing <= 0) return;
+                s.inventory[key] = Math.max(
+                    s.inventory[key] || 0,
+                    (reserved[key] || 0) + (protectedStock[key] || 0),
+                ) + missing;
+            };
+            topUp('1', this.config.researchCost.digits - availableDigits);
+            topUp('add', this.config.researchCost.operators - availableOperators);
+            return true;
+        }
+        researchDuration(level, side = 0) {
+            if (this.researchPractice && side === 0) return 20000;
             return level === 3
                 ? this.config.researchFinalQuestionMs
                 : this.config.researchQuestionMs;
@@ -1161,7 +1183,7 @@
                 level: plan.next,
                 attempt,
                 correct: 0,
-                deadlineMs: now + this.researchDuration(plan.next),
+                deadlineMs: now + this.researchDuration(plan.next, side),
                 question: this.researchQuestion(side, attempt, plan.next, 0),
             };
             s.researchResult = null;
@@ -1206,7 +1228,7 @@
                         active.correct,
                     );
                     active.deadlineMs =
-                        Math.round(this.time * 1000) + this.researchDuration(active.level);
+                        Math.round(this.time * 1000) + this.researchDuration(active.level, side);
                 }
             }
             // Wrong answers are valid commands which commit the failure on both peers.
@@ -1239,7 +1261,7 @@
                 const r = s.research;
                 const delay =
                     this.difficulty === 'hard' ? 1500 : this.difficulty === 'normal' ? 2500 : 3500;
-                if (now >= r.deadlineMs - this.researchDuration(r.level) + delay) {
+                if (now >= r.deadlineMs - this.researchDuration(r.level, side) + delay) {
                     const chance =
                         this.difficulty === 'hard'
                             ? 0.98
