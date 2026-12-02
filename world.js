@@ -1461,7 +1461,7 @@
             },
         );
         // Immutable spell art is prewarmed with the other battlefield sprites.
-        const tacticTiming = { burstMs: 1500, markerMs: 3000, healMs: 1000 };
+        const tacticTiming = { burstMs: 1500, markerMs: 3000 };
         const tacticStyles = {
             altar: ['#c6a6ff', 'M0 -16 11 0 0 16 -11 0Z'],
             bombard: [
@@ -1469,15 +1469,9 @@
                 'M0 -19 5 -6 17 -12 11 0 19 9 5 8 0 19 -6 8 -19 10 -11 0 -17 -12 -5 -6Z',
             ],
             shock: ['#f6d67e', 'M4 -19 -12 3 H-2 L-6 19 14 -5 H3Z'],
-            heal: ['#a4f584', 'M-5 -16 H5 V-5 H16 V5 H5 V16 H-5 V5 H-16 V-5 H-5Z'],
-            guard: ['#8adfff', 'M0 -18 15 -12 13 4 Q10 13 0 19 -10 13 -13 4 L-15 -12Z'],
             reinforce: [
                 '#c2d7ff',
                 'M-15 8 0 -8 15 8 9 14 0 4 -9 14Z M-15 -5 0 -21 15 -5 9 1 0 -9 -9 1Z',
-            ],
-            frenzy: [
-                '#ff8070',
-                'M1 -20 Q18 -5 14 9 Q9 20 0 19 Q-17 17 -14 3 Q-13 -3 -7 -9 Q-8 4 -2 5 Q4 -1 1 -20Z',
             ],
         };
         const tacticArt = Object.fromEntries(
@@ -2666,43 +2660,6 @@
                 );
             }
         }
-        function drawTacticUnit(unit, time, scale, dense) {
-            const detailed = zoom >= 0.42 && !dense;
-            const x = unit.x;
-            const y = unit.y * K - (unit.z ?? 0);
-            const height = unit.giantKind ? 136 : 42 * scale;
-            const shielded = unit.guardUntil > time;
-            const frenzied = unit.frenzyUntil > time;
-            const healAgeMs = unit.healedAt == null ? Infinity : (time - unit.healedAt) * 1000;
-            const healing = healAgeMs >= 0 && healAgeMs < tacticTiming.healMs;
-            if (shielded) {
-                stampTactic(
-                    tacticArt.guard.ring,
-                    x,
-                    y,
-                    unit.giantKind ? 0.6 : detailed ? 0.2 : 0.14,
-                    detailed ? 0.65 : 0.35,
-                );
-                if (detailed)
-                    stampTactic(tacticArt.guard.glyph, x - (frenzied ? 8 : 0), y - height, 0.34);
-            }
-            if (frenzied) {
-                if (detailed)
-                    stampTactic(tacticArt.frenzy.glyph, x + (shielded ? 8 : 0), y - height, 0.34);
-                else stampTactic(tacticArt.frenzy.ring, x, y, unit.giantKind ? 0.5 : 0.14, 0.35);
-            }
-            if (healing) {
-                const p = healAgeMs / tacticTiming.healMs;
-                const rise = detailed && !reducedMotion.matches ? p * 26 : 0;
-                stampTactic(
-                    tacticArt.heal.glyph,
-                    x,
-                    y - height - rise,
-                    detailed ? 0.45 : 0.26,
-                    1 - p,
-                );
-            }
-        }
         function siegeDamage(base, side, time) {
             const state = siegeState[side];
             if (state.hp !== null && base.hp < state.hp) state.last = time;
@@ -3367,7 +3324,6 @@
                 }
                 if (u.giantKind) {
                     drawGiant(u, t);
-                    if (d.kind === 'unit') drawTacticUnit(u, t, 1, dense);
                     continue;
                 }
                 if (d.kind === 'worker') {
@@ -3436,7 +3392,6 @@
                     t,
                     zoom >= 0.5 && (articulateAll || focusActor),
                 );
-                drawTacticUnit(u, t, scale, dense);
                 if (u.researchLevel > 0) {
                     const level = u.researchLevel;
                     const glow = u.researchAt != null && t - u.researchAt < 0.5;

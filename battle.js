@@ -22,7 +22,6 @@ globalThis.Battle = (() => {
         captureSeconds: 30,
         tacticCaptureSeconds: 30,
         tacticRespawnSeconds: 28,
-        tacticDuration: 8,
         tacticBlastRadius: 100,
         giantRespawn: 28,
         cellSize: 40,
@@ -246,11 +245,8 @@ globalThis.Battle = (() => {
     });
     const tactics = Object.freeze({
         bombard: { name: '포격', detail: '밀집한 적군에 폭발 피해' },
-        heal: { name: '회복', detail: '가장 많이 다친 전선 회복' },
-        guard: { name: '보호막', detail: '교전 전선 피해 절반' },
-        reinforce: { name: '증원', detail: '열세 전선에 창병 한 부대' },
-        frenzy: { name: '광폭화', detail: '교전 전선 공격 속도 2배' },
         shock: { name: '충격파', detail: '밀집한 적군을 멀리 밀어냄' },
+        reinforce: { name: '증원', detail: '열세 전선에 창병 한 부대' },
     });
     const blankResearch = () => Object.fromEntries(Object.keys(types).map((type) => [type, 0]));
     function researchedSpec(base, type, level) {
@@ -745,9 +741,6 @@ globalThis.Battle = (() => {
                 baseSpec,
                 researchLevel,
                 researchAt: null,
-                guardUntil: 0,
-                frenzyUntil: 0,
-                healedAt: null,
                 hp: spec.hp,
                 maxHp: spec.hp,
                 born: this.time,
@@ -951,9 +944,7 @@ globalThis.Battle = (() => {
                 power > 0 &&
                 chance > 0 &&
                 this.random(0x6c720000 + ++this.criticalRollSerial) < chance;
-            const criticalPower =
-                (critical ? power * settings.criticalMultiplier : power) *
-                (target.guardUntil > this.time ? 0.5 : 1);
+            const criticalPower = critical ? power * settings.criticalMultiplier : power;
             const siegePower = target.isStructure ? (source.spec?.siegePower ?? 1) : 1;
             // Quantize once at the HP boundary, after all attack and target multipliers.
             const damage = combatInteger(
@@ -1312,8 +1303,6 @@ globalThis.Battle = (() => {
                 timing.windup = 0;
                 timing.recoil = this.tickTime.advance(timing.recoil);
                 timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
-                if (u.frenzyUntil > this.time)
-                    timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
                 u.attack = 0;
                 u.moving = false;
                 u.braced = false;
@@ -1378,8 +1367,6 @@ globalThis.Battle = (() => {
             timing.recoil = this.tickTime.advance(timing.recoil);
             u.chargeReady = !!(s.charge && u.travel >= settings.chargeDistance && !timing.recoil);
             timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
-            if (u.frenzyUntil > this.time)
-                timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
             u.attack = Math.max(0, u.attack - dt * 3.8);
             u.hit = Math.max(0, u.hit - dt * 4.6);
             u.facing = Math.abs(dx) > 0.5 ? Math.sign(dx) : u.facing;
@@ -1452,32 +1439,7 @@ globalThis.Battle = (() => {
             }
             camp.progress = Math.min(1, camp.progress + dt / settings.tacticCaptureSeconds);
             if (camp.progress < 1 - 1e-8) return;
-            const allies = this.units.filter((u) => u.hp > 0 && u.side === side);
             const enemies = this.units.filter((u) => u.hp > 0 && u.side !== side);
-            const lanes = this.layout.activeRoutes.map((route) => {
-                const own = allies.filter((u) => u.route === route);
-                const foe = enemies.filter((u) => u.route === route);
-                const bounds = (list) =>
-                    list.reduce(
-                        (span, u) => [Math.min(span[0], u.x), Math.max(span[1], u.x)],
-                        [Infinity, -Infinity],
-                    );
-                const [a0, a1] = bounds(own);
-                const [b0, b1] = bounds(foe);
-                const fighting = own.length && foe.length && Math.max(0, a0 - b1, b0 - a1) <= 200;
-                return {
-                    route,
-                    own,
-                    foe,
-                    fighting,
-                    missing: own.reduce((n, u) => n + u.maxHp - u.hp, 0),
-                };
-            });
-            const most = (score) =>
-                lanes.reduce((best, lane) => (score(lane) > score(best) ? lane : best));
-            const engaged = most((l) => (l.fighting ? Math.min(l.own.length, l.foe.length) : 0));
-            const injured = most((l) => l.missing);
-            const weak = most((l) => l.foe.length - l.own.length);
             const room = settings.armyLimit - this.count(side) - this.reservedPopulation(side);
             // Choose a populated 100-unit cell, then apply at the center of its actual soldiers.
             const cells = new Map();
@@ -1492,14 +1454,11 @@ globalThis.Battle = (() => {
             );
             const choices = [];
             if (cluster.length) choices.push('bombard', 'shock');
-            if (injured.missing > 0) choices.push('heal');
-            if (engaged.fighting) choices.push('guard', 'frenzy');
             if (room > 0) choices.push('reinforce');
             if (!choices.length) return;
             const serial = ++camp.serial;
             const kind = choices[Math.floor(this.random(0x63ac0000 + serial) * choices.length)];
             let route, x, y;
-            let recipients = [];
             if (kind === 'bombard' || kind === 'shock') {
                 x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
                 y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
@@ -1510,27 +1469,17 @@ globalThis.Battle = (() => {
                     if (kind === 'bombard') this.damage(u, source, 25, 30, 'defenseBlast', source);
                     else this.impactPhysics.hit(u, source, 55, 'defenseBlast', false, source);
                 }
-            } else if (kind === 'heal') {
-                route = injured.route;
-                recipients = injured.own.filter((u) => u.hp < u.maxHp);
-                for (const u of recipients) {
-                    u.hp = Math.min(u.maxHp, u.hp + combatInteger(u.maxHp * 0.5));
-                    u.healedAt = this.time;
-                }
-            } else if (kind === 'guard' || kind === 'frenzy') {
-                route = engaged.route;
-                recipients = engaged.own;
-                for (const u of recipients)
-                    u[kind === 'guard' ? 'guardUntil' : 'frenzyUntil'] =
-                        this.time + settings.tacticDuration;
             } else {
-                route = weak.route;
+                // Reinforce the lane with the greatest enemy population advantage.
+                const balance = Object.fromEntries(this.layout.activeRoutes.map((key) => [key, 0]));
+                for (const u of this.units)
+                    if (u.hp > 0) balance[u.route] += u.side === side ? -1 : 1;
+                route = this.layout.activeRoutes.reduce((best, key) =>
+                    balance[key] > balance[best] ? key : best,
+                );
                 const before = this.units.length;
                 this.spawn(side, 'spear', Math.min(8, room), true, { route });
-                recipients = this.units.slice(before);
-            }
-            // Presentation reads the actual spell origin and affected group, never the camera focus.
-            if (recipients.length) {
+                const recipients = this.units.slice(before);
                 const meanX = recipients.reduce((n, u) => n + u.x, 0) / recipients.length;
                 const meanY = recipients.reduce((n, u) => n + u.y, 0) / recipients.length;
                 const center = { x: meanX, y: meanY };

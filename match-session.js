@@ -166,8 +166,6 @@ globalThis.NumoriMatch = (() => {
             add(unit.impactRx);
             add(unit.impactRy);
             add(unit.researchLevel);
-            add(Math.round(unit.guardUntil * 1000));
-            add(Math.round(unit.frenzyUntil * 1000));
             add(Math.round((unit.chainForce ?? 1) * 100));
             add(Math.round(unit.hp * 100));
             add(unit.timing.attackCharge);
