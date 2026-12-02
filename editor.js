@@ -893,7 +893,7 @@
             if (gesture && !gesture.cancelled && !gestureValid(gesture)) cancelGesture();
             if (picker.visible)
                 picker.update(
-                    pickerItems(picker.mode),
+                    pickerData(picker.mode),
                     picker.mode === 'research' ? null : selectedType,
                 );
         }
@@ -922,45 +922,39 @@
             }
             options.onAim?.(visible ? route : null);
         }
-        function pickerItems(mode) {
-            const researchChoices =
-                mode === 'research' ? (options.researchView?.(reservations())?.choices ?? []) : [];
-            return globalThis.NumoriUnitPicker.types.map((type) => {
+        function pickerData(mode) {
+            const view = mode === 'research' ? options.researchView?.(reservations()) : null;
+            const items = globalThis.NumoriUnitPicker.types.map((type) => {
                 const name = Battle.types[type].name;
                 if (mode === 'research') {
-                    const choice = researchChoices.find((entry) => entry.type === type);
+                    const choice = view?.choices?.find((entry) => entry.type === type);
                     const plan = choice?.plan;
                     if (!plan)
                         return {
                             type,
                             ready: false,
-                            info: 'Lv.3 완료',
-                            detail: name + ' · 최대 단계',
+                            max: true,
+                            info: 'Lv.' + (choice?.level ?? 3) + ' 완료',
+                            detail: '최대 연구 완료',
+                            aria: name + ' · 최대 연구 완료',
                         };
                     const digits = Math.max(0, plan.digits - plan.availableDigits);
                     const ops = Math.max(0, plan.operators - plan.availableOperators);
+                    const level = plan.level + ' → ' + plan.next;
+                    const shortage = [digits ? '숫자 ' + digits + '개 부족' : '', ops ? '연산 ' + ops + '개 부족' : ''].filter(Boolean).join(' · ');
                     return {
                         type,
                         ready: plan.affordable,
-                        info: '수 ' + plan.availableDigits + '/' + plan.digits,
-                        extra: '연 ' + plan.availableOperators + '/' + plan.operators,
-                        detail:
-                            name +
-                            ' Lv.' +
-                            plan.next +
-                            ' · ' +
-                            plan.upgrade.detail +
-                            ' · 숫자 ' +
-                            plan.availableDigits +
-                            '/' +
-                            plan.digits +
-                            (digits ? ' (' + digits + ' 부족)' : ' ✓') +
-                            ' · 연산 ' +
-                            plan.availableOperators +
-                            '/' +
-                            plan.operators +
-                            (ops ? ' (' + ops + ' 부족)' : ' ✓') +
-                            (plan.affordable ? ' · 실패/취소 시 비용 소멸' : ''),
+                        info: level,
+                        requirements: {
+                            digits: { count: plan.digits, ready: digits === 0 },
+                            operators: { count: plan.operators, ready: ops === 0 },
+                        },
+                        detail: plan.upgrade.detail,
+                        blockedReason: shortage,
+                        aria: name + ' · 연구 ' + level + ' · ' + plan.upgrade.detail +
+                            ' · 숫자 필요 ' + plan.digits + '개' + (digits ? ', ' + digits + '개 부족' : ', 충족') +
+                            ' · 연산 필요 ' + plan.operators + '개' + (ops ? ', ' + ops + '개 부족' : ', 충족'),
                     };
                 }
                 const p =
@@ -980,12 +974,13 @@
                         (options.unitMatchup?.(type) || Battle.types[type].role || '병종 선택'),
                 };
             });
+            return { items, stock: view?.stock ?? null };
         }
         function chooseUnit(type, mode) {
             if (destroyed || awaitingHost || research || options.active?.() === false) return;
-            const item = pickerItems(mode).find((entry) => entry.type === type);
+            const item = pickerData(mode).items.find((entry) => entry.type === type);
             if (!item?.ready) {
-                hint(item?.detail || '지금 선택할 수 없어요.');
+                hint(item?.blockedReason || item?.detail || '지금 선택할 수 없어요.');
                 return;
             }
             if (mode === 'research') options.onResearchAction?.('start', type);
@@ -1009,7 +1004,7 @@
             return null;
         }
         function openPicker(button, mode) {
-            picker.show(button, mode, pickerItems(mode), mode === 'research' ? null : selectedType);
+            picker.show(button, mode, pickerData(mode), mode === 'research' ? null : selectedType);
         }
         function gestureValid(current) {
             return (
