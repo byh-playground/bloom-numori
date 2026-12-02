@@ -683,9 +683,9 @@
                           ? escapeHtml(view.notice)
                           : !plan
                             ? '최대 단계'
-                          : !plan.affordable
-                            ? '여유 블록 부족'
-                            : view.questionMs / 1000 + '초 × ' + view.streak + '연속',
+                            : !plan.affordable
+                              ? '여유 블록 부족'
+                              : view.questionMs / 1000 + '초 × ' + view.streak + '연속',
                 );
                 launch.disabled = blocked || !plan?.affordable;
             }
