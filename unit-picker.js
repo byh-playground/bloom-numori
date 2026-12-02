@@ -8,6 +8,23 @@ globalThis.NumoriUnitPicker = (() => {
         node.textContent = text;
         return node;
     };
+    const resourceKinds = Object.freeze([
+        { key: 'digits', label: '숫자', symbol: '123' },
+        { key: 'operators', label: '연산자', symbol: '±' },
+    ]);
+    function resourceCell(kind, stock = false) {
+        const cell = make('span', stock ? 'up-stock-item' : 'up-requirement');
+        cell.dataset.resource = kind.key;
+        const symbol = make('span', 'up-resource-symbol', kind.symbol);
+        symbol.setAttribute('aria-hidden', 'true');
+        cell.append(symbol, make('b', 'up-resource-count'));
+        if (!stock) {
+            const mark = make('span', 'up-resource-mark');
+            mark.setAttribute('aria-hidden', 'true');
+            cell.append(mark);
+        }
+        return cell;
+    }
     function card(type, passive = false) {
         const node = make(passive ? 'span' : 'button', 'up-choice');
         if (!passive) {
@@ -24,6 +41,14 @@ globalThis.NumoriUnitPicker = (() => {
             make('small', 'up-info'),
             make('small', 'up-extra'),
         );
+        if (!passive) {
+            const level = make('b', 'up-research-level');
+            const costs = make('span', 'up-requirements');
+            costs.append(...resourceKinds.map((kind) => resourceCell(kind)));
+            costs.append(make('b', 'up-max', 'MAX'));
+            level.hidden = costs.hidden = true;
+            node.append(level, costs);
+        }
         return node;
     }
     function paint(node) {
@@ -35,19 +60,29 @@ globalThis.NumoriUnitPicker = (() => {
         const root = make('div', 'up-picker');
         root.hidden = true;
         root.setAttribute('role', 'group');
+        const head = make('div', 'up-head');
         const title = make('div', 'up-title');
+        const stock = make('div', 'up-stock');
+        stock.hidden = true;
+        stock.title = '작성 중인 식, 보관식, 현재 목표 풀이에 예약된 블록을 제외한 연구 가능 수량';
+        stock.append(
+            make('span', 'up-stock-label', '사용 가능'),
+            ...resourceKinds.map((kind) => resourceCell(kind, true)),
+        );
+        head.append(title, stock);
         const fan = make('div', 'up-fan');
         const buttons = types.map((type) => card(type));
         fan.append(...buttons);
         const detail = make('div', 'up-detail');
         detail.setAttribute('role', 'status');
-        root.append(title, fan, detail);
+        root.append(head, fan, detail);
         document.body.append(root);
         let anchor,
             mode = '',
             items = [],
             selected = null,
-            current = null;
+            current = null,
+            resources = null;
         let signature = '';
         function position() {
             const rect = anchor.getBoundingClientRect();
@@ -75,32 +110,83 @@ globalThis.NumoriUnitPicker = (() => {
             const message =
                 item?.detail ??
                 (mode === 'research'
-                    ? '병종을 고르면 강화 효과와 연구 비용을 확인해요.'
+                    ? '병종을 가리켜 강화 효과 확인'
                     : '다음 출격에 사용할 병종을 선택하세요.');
             if (detail.textContent !== message) detail.textContent = message;
         }
-        function update(nextItems, nextCurrent = current) {
+        function update(nextItems, nextCurrent = current, nextResources = resources) {
             items = nextItems;
             current = nextCurrent;
-            const key = JSON.stringify([items, current]);
+            resources = nextResources;
+            const key = JSON.stringify([items, current, resources]);
             if (signature === key) return;
             signature = key;
+            const researching = mode === 'research';
+            stock.hidden = !researching;
+            if (researching && resources) {
+                for (const kind of resourceKinds) {
+                    const cell = stock.querySelector('[data-resource="' + kind.key + '"]');
+                    cell.querySelector('.up-resource-count').textContent = resources[kind.key];
+                    cell.setAttribute(
+                        'aria-label',
+                        '사용 가능한 ' + kind.label + ' ' + resources[kind.key] + '개',
+                    );
+                }
+            }
             for (const button of buttons) {
                 const item = items.find((entry) => entry.type === button.dataset.unitChoice);
                 if (!item) continue;
                 button.dataset.ready = String(item.ready);
                 button.setAttribute('aria-disabled', String(!item.ready));
-                button.setAttribute(
-                    'aria-label',
-                    globalThis.Battle.types[item.type].name + ' · ' + item.detail,
-                );
-                button.querySelector('.up-info').textContent = item.info;
-                button.querySelector('.up-extra').textContent = item.extra || '';
+                const info = button.querySelector('.up-info');
+                const extra = button.querySelector('.up-extra');
+                const level = button.querySelector('.up-research-level');
+                const costs = button.querySelector('.up-requirements');
+                info.hidden = extra.hidden = researching;
+                level.hidden = costs.hidden = !researching;
+                let label = globalThis.Battle.types[item.type].name + ' · ' + item.detail;
+                if (researching) {
+                    button.dataset.max = String(!!item.max);
+                    level.textContent = item.max
+                        ? 'Lv.' + item.level
+                        : item.level + ' → ' + item.next;
+                    costs.querySelector('.up-max').hidden = !item.max;
+                    label =
+                        globalThis.Battle.types[item.type].name +
+                        ' · ' +
+                        level.textContent +
+                        ' · ' +
+                        item.detail;
+                    for (const kind of resourceKinds) {
+                        const cell = costs.querySelector('[data-resource="' + kind.key + '"]');
+                        cell.hidden = !!item.max;
+                        if (item.max) continue;
+                        const requirement = item.requirements[kind.key];
+                        cell.dataset.met = String(requirement.met);
+                        cell.querySelector('.up-resource-count').textContent = requirement.count;
+                        cell.querySelector('.up-resource-mark').textContent = requirement.met
+                            ? '✓'
+                            : '!';
+                        const description =
+                            kind.label +
+                            ' ' +
+                            requirement.count +
+                            '개 필요 · ' +
+                            (requirement.met ? '충족' : '부족');
+                        cell.setAttribute('aria-label', description);
+                        label += ' · ' + description;
+                    }
+                } else {
+                    delete button.dataset.max;
+                    info.textContent = item.info;
+                    extra.textContent = item.extra || '';
+                }
+                button.setAttribute('aria-label', label);
                 paint(button);
             }
             highlight(selected);
         }
-        function show(trigger, nextMode, nextItems, nextCurrent = null) {
+        function show(trigger, nextMode, nextItems, nextCurrent = null, nextResources = null) {
             if (!root.hidden) hide();
             anchor = trigger;
             mode = nextMode;
@@ -112,9 +198,8 @@ globalThis.NumoriUnitPicker = (() => {
                 'aria-label',
                 mode === 'research' ? '연구 병종 선택' : '소환 병종 선택',
             );
-            title.textContent =
-                mode === 'research' ? '병종 연구 · 놓으면 시작' : '다음 출격 병종 · 놓으면 선택';
-            update(nextItems, nextCurrent);
+            title.textContent = mode === 'research' ? '병종 연구' : '다음 출격 병종 · 놓으면 선택';
+            update(nextItems, nextCurrent, nextResources);
             position();
             trigger.setAttribute('aria-expanded', 'true');
         }
