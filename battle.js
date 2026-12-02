@@ -744,7 +744,7 @@ globalThis.Battle = (() => {
                 facing,
                 timing: {
                     attackCharge: this.tickTime.start(
-                        spec.periodMs - Math.round(this.random(id) * 600),
+                        Math.max(0, spec.periodMs - Math.round(this.random(id) * 600)),
                     ),
                     windup: 0,
                     recoil: 0,
