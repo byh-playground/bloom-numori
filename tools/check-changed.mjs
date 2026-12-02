@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -26,17 +26,6 @@ function check(command, flags, files) {
     execFileSync(process.execPath, [cli, ...flags, '--', ...files], { stdio: 'inherit' });
 }
 
-const diagnostic = prettier.filter((file) => file !== 'tools/check-changed.mjs');
-check('prettier', ['--write', '--ignore-unknown'], diagnostic);
-const patch = execFileSync('git', ['diff', '--', ...diagnostic], { encoding: 'utf8' });
-console.log('FORMAT_PATCH_START\n' + patch + 'FORMAT_PATCH_END');
-const server = spawn('python3', ['-m', 'http.server', '8765', '--bind', '127.0.0.1'], { stdio: 'ignore' });
-try {
-    execFileSync('npx', ['playwright', 'install', 'chromium', '--with-deps'], { stdio: 'inherit', timeout: 180000 });
-    execFileSync(process.execPath, ['qa/strategy-playwright.mjs'], { stdio: 'inherit', timeout: 180000 });
-} finally {
-    server.kill();
-}
-if (patch) throw new Error('Commit formatting patch');
+check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
 console.log(`Changed files: ${changed.length}`);
