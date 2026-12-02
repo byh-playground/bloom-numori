@@ -573,7 +573,8 @@
         const instance = NumoriMatch.create({
             role,
             seed,
-            difficulty: kids ? 'easy' : level,
+            difficulty: kids || tutorial ? 'easy' : level,
+            researchPractice: role === 'solo' && tutorial && !kids,
             kidsMode: role === 'solo' && kids,
             learningStage: stage,
             learningProfile: kids ? learningProfile() : {},
@@ -724,7 +725,11 @@
                   researchView,
                   unitLevel: (type) => battle.researchLevels[localSide][type],
                   onResearchAction: researchAction,
-                  onResearchInput: () => audio.play('pick'),
+                  onResearchInput: () => {
+                      audio.play('pick');
+                      ftue?.refresh();
+                  },
+                  onPickerOpen: () => ftue?.refresh(),
                   onResearchCorrect: () => audio.play('ready'),
                   inventory: () => economy.sides[localSide].inventory,
                   equalsState: () => economy.equalsState(localSide),
@@ -848,6 +853,7 @@
                   side: localSide,
                   route: () => aimRoute ?? selectedRoute,
                   guided: economy.freeCampaign,
+                  practice: economy.researchPractice,
               })
             : null;
         $('#guide').hidden = !ftue;
@@ -1058,7 +1064,7 @@
                 correct: r.correct,
                 level: r.level,
                 question: { target: r.question.target },
-                questionMs: economy.researchDuration(r.level),
+                questionMs: economy.researchDuration(r.level, localSide),
                 unitName: Battle.types[r.type].name,
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
             };
@@ -1099,6 +1105,7 @@
                 if (match !== instance) return;
                 researchBusy = false;
                 editor?.refresh();
+                ftue?.refresh();
                 lastHud = -Infinity;
             });
     }
@@ -1239,6 +1246,7 @@
         lastSound = sounds;
         strategyHud();
         editor.refresh();
+        ftue?.refresh();
     }
     document.addEventListener('click', (e) => {
         const b = e.target.closest('button');
@@ -1282,7 +1290,7 @@
                 break;
             case 'start':
             case 'restart':
-                start(false, adultMode ? 'adult' : kidsMode, match?.learning?.stage ?? 1);
+                start(economy?.researchPractice ?? false, adultMode ? 'adult' : kidsMode, match?.learning?.stage ?? 1);
                 break;
             case 'hint':
                 if ($('#targetHint').hidden) showHint();
