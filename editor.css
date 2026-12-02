@@ -519,9 +519,6 @@
     .ne-score:has(.ne-delta:not(:empty)) .ne-rule {
         display: none;
     }
-    .ne-score:has(.ne-unit:not([hidden])) .ne-delta {
-        margin-right: 41%;
-    }
     .ne-unit {
         grid-area: 2/1;
         justify-self: end;
@@ -739,9 +736,6 @@
     }
     .ne-score:has(.ne-delta:not(:empty)) .ne-rule {
         display: none;
-    }
-    .ne-score:has(.ne-unit:not([hidden])) .ne-delta {
-        margin-right: 42%;
     }
     .ne-unit {
         grid-area: 2/1;
@@ -1304,10 +1298,7 @@
         font-size: 11px;
     }
 }
-/* Short landscape: the secondary combo badge overlaps the calculator heading.
-   The primary target/result/count must stay unobstructed. */
 @media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-    .ne-combo,
     .ne-unit-reason {
         display: none;
     }
@@ -1372,13 +1363,6 @@
     border-color: #b78a3e;
     background: #f6e5bd;
 }
-.numori-editor.is-research .ne-score {
-    border-color: #b78a3e;
-}
-.numori-editor.is-research .ne-goal-cell {
-    background: #6c4e29;
-    color: #fffdf3;
-}
 
 .numori-editor.is-research .ne-produce:not(:disabled) {
     background: #805b2e;
@@ -1387,15 +1371,8 @@
 .numori-editor.is-research .ne-produce {
     touch-action: manipulation;
 }
-.numori-editor.research-urgent .ne-equals-label {
-    color: #a13b24;
-}
 .numori-editor.research-urgent .ne-equals-track i {
     background: #f59c79;
-}
-.numori-editor.is-research .ne-delta {
-    white-space: normal;
-    overflow-wrap: anywhere;
 }
 .ne-research-select {
     width: 100%;
@@ -1415,22 +1392,6 @@
 }
 @media (max-width: 680px) and (orientation: portrait),
     (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-    .numori-editor.has-research .ne-kicker {
-        width: 182px;
-    }
-    .numori-editor.has-research .ne-toolbar {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .numori-editor.is-research-select .ne-kicker {
-        width: 94px;
-    }
-    .numori-editor.is-research-select .ne-toolbar {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .numori-editor.is-research-select .ne-toolbar [data-action='new'],
-    .numori-editor.is-research-select .ne-toolbar [data-action='clear'] {
-        display: none;
-    }
 
     .ne-research-select {
         height: 38px;
@@ -1704,12 +1665,26 @@
     background: #5c8e59;
 }
 .ne-upgrade {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
     flex: 0 1 auto;
     max-width: 50%;
     color: #694a20;
     font-size: 12px;
     font-weight: 750;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ne-upgrade strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+}
+.ne-upgrade small {
+    font-size: 10px;
+    color: #785c42;
     overflow: hidden;
     text-overflow: ellipsis;
 }
