@@ -26,12 +26,6 @@ function check(command, flags, files) {
     execFileSync(process.execPath, [cli, ...flags, '--', ...files], { stdio: 'inherit' });
 }
 
-try {
-    check('prettier', ['--check', '--ignore-unknown'], prettier);
-} catch (error) {
-    check('prettier', ['--write', '--ignore-unknown'], prettier);
-    console.log(execFileSync('git', ['diff', '--', ...prettier], { encoding: 'utf8' }));
-    throw error;
-}
+check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
 console.log(`Changed files: ${changed.length}`);

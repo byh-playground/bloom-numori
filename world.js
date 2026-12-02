@@ -3431,14 +3431,7 @@
                                     tint,
                                 );
                     } else {
-                        oval(
-                            c,
-                            x,
-                            y + 1,
-                            radius,
-                            3.5,
-                            '#ffdb658a',
-                        );
+                        oval(c, x, y + 1, radius, 3.5, '#ffdb658a');
                         if (zoom >= 0.45)
                             for (let i = 0; i < level; i++)
                                 oval(
