@@ -28,13 +28,21 @@ globalThis.NumoriMatch = (() => {
         if (!command || typeof command !== 'object') return false;
         if (command.kind === 'surrender') return true;
         if (command.kind === 'researchStart')
-            return Object.hasOwn(Battle.research, command.type) &&
-                command.reserved && typeof command.reserved === 'object' &&
+            return (
+                Object.hasOwn(Battle.research, command.type) &&
+                command.reserved &&
+                typeof command.reserved === 'object' &&
                 !Array.isArray(command.reserved) &&
-                Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n));
+                Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n))
+            );
         if (command.kind === 'researchAnswer')
-            return whole(command.attempt) && whole(command.index) && command.index < 3 &&
-                whole(command.answer) && command.answer <= 9999;
+            return (
+                whole(command.attempt) &&
+                whole(command.index) &&
+                command.index < 3 &&
+                whole(command.answer) &&
+                command.answer <= 9999
+            );
         if (command.kind === 'researchCancel') return whole(command.attempt);
         if (command.kind === 'assign')
             return mines.includes(command.mine) && [1, -1].includes(command.delta);
@@ -324,7 +332,12 @@ globalThis.NumoriMatch = (() => {
                 return result;
             }
             if (command.kind === 'researchAnswer')
-                return economy.answerResearch(actor, command.attempt, command.index, command.answer);
+                return economy.answerResearch(
+                    actor,
+                    command.attempt,
+                    command.index,
+                    command.answer,
+                );
             if (command.kind === 'researchCancel')
                 return economy.cancelResearch(actor, command.attempt);
             if (command.kind === 'release')
@@ -577,8 +590,10 @@ globalThis.NumoriMatch = (() => {
             release: (slot, route = 'bridge') => submit({ kind: 'release', slot, route }),
             releaseAll: (route = 'bridge') => submit({ kind: 'releaseAll', route }),
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
-            researchStart: (type, reserved = {}) => submit({ kind: 'researchStart', type, reserved }),
-            researchAnswer: (attempt, index, answer) => submit({ kind: 'researchAnswer', attempt, index, answer }),
+            researchStart: (type, reserved = {}) =>
+                submit({ kind: 'researchStart', type, reserved }),
+            researchAnswer: (attempt, index, answer) =>
+                submit({ kind: 'researchAnswer', attempt, index, answer }),
             researchCancel: (attempt) => submit({ kind: 'researchCancel', attempt }),
             surrender: () => submit({ kind: 'surrender' }),
             get learning() {
