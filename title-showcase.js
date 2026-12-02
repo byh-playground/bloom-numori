@@ -146,8 +146,10 @@ globalThis.NumoriTitleShowcase = (() => {
                 resetScene(false, now);
                 demoLaunched = false;
                 demoResearchStep = -1;
+                demoResearchFormula = '';
             }
             if (index === 3) {
+                resetScene(false, now);
                 // Showcase-only stock; never reads or modifies a player's match.
                 const stock = economy.sides[0].inventory;
                 for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)]) stock[key] = 30;
@@ -203,7 +205,7 @@ globalThis.NumoriTitleShowcase = (() => {
                     expression.hidden = goal.hidden = amount.hidden = false;
                     if (demoResearchStep < 0) {
                         const outcome = economy.startResearch(0, demoType);
-                        demoResearchStep = outcome.ok ? 0 : 3;
+                        demoResearchStep = outcome.ok ? 0 : 4;
                     }
                     const r = economy.sides[0].research;
                     if (r && chapterElapsed >= 2100 + demoResearchStep * 850) {
@@ -213,7 +215,7 @@ globalThis.NumoriTitleShowcase = (() => {
                     }
                     goal.textContent = '연구';
                     expression.textContent = demoResearchFormula || '목표 ' + (r?.question.target ?? '—');
-                    amount.textContent = demoResearchStep + '/3';
+                    amount.textContent = demoResearchStep <= 3 ? demoResearchStep + '/3' : '준비 중';
                     if (economy.sides[0].researchResult?.success) {
                         expression.textContent = '궁병 Lv.1';
                         amount.textContent = '완료 ✓';
