@@ -119,6 +119,12 @@ globalThis.NumoriMatch = (() => {
             add(unit.waypoint);
             add(Math.round(unit.x * 100));
             add(Math.round(unit.y * 100));
+            add(Math.round(unit.z * 100));
+            add(Math.round(unit.vx * 100));
+            add(Math.round(unit.vy * 100));
+            add(Math.round(unit.vz * 100));
+            add(unit.impactRx);
+            add(unit.impactRy);
             add(Math.round(unit.hp * 100));
             add(unit.timing.attackCharge);
             add(unit.timing.windup);
