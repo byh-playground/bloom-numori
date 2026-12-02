@@ -7,6 +7,12 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 
 const base = '427d7fab59663032378c792b75da42d50460f149';
+try {
+    if (!execFileSync('fc-list',[':lang=ko'],{encoding:'utf8'}).trim()) {
+        execFileSync('sudo',['apt-get','install','-y','fonts-noto-cjk'],{stdio:'inherit',timeout:45000});
+    }
+} catch (error) { console.log('ALTAR_FONT_WARNING '+error.message); }
+console.log('ALTAR_FONT '+execFileSync('fc-list',[':lang=ko'],{encoding:'utf8'}).trim().split('\n').length);
 const before = await mkdtemp(join(tmpdir(), 'numori-before-'));
 execFileSync('git', ['worktree', 'add', '--detach', before, base], {stdio: 'ignore'});
 const mime = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.webmanifest':'application/manifest+json'};
@@ -69,7 +75,7 @@ async function scene(view,seed,phase,opts={}) {
             b.captureTactics(1/api.settings.tickRate);
         }
         const last=camp.last;
-        const target=last?.kind==='reinforce'?{x:side===0?475:2525,y:900}:last?.kind==='bombard'||last?.kind==='shock'?{x:1545,y:900}:{x:1435,y:900};
+        const target=last?.kind==='reinforce'?{x:side===0?475:2525,y:900}:last?.kind==='bombard'||last?.kind==='shock'?{x:1543,y:880.5}:{x:1435,y:900};
         if(last && Number.isFinite(last.x)){target.x=last.x;target.y=last.y;}
         let focus=phase==='charge'||phase==='cast-source'?camp:target;
         if(phase==='cast'||phase==='cast-source'){b.tick=302;b.time=30.2;}
@@ -142,6 +148,7 @@ try {
     const newBomb=await scene(afterView,8,'cast',{capture:'after bombard'});
     assert.equal(oldCharge.gameplay,newCharge.gameplay);
     assert.equal(oldBomb.gameplay,newBomb.gameplay);
+    assert.deepEqual(oldBomb.focus,newBomb.focus,'identical camera focus');
     await scene(afterView,8,'cast-source',{capture:'altar release'});
     for(const seed of [2,4,13,1,5])await scene(afterView,seed,'cast',{capture:expected[seed]});
     await scene(afterView,13,'held',{capture:'guard held'});
