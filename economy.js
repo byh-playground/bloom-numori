@@ -1150,8 +1150,7 @@
             topUp('add', this.config.researchCost.operators - availableOperators);
             return supported;
         }
-        researchDuration(level, side = 0) {
-            if (this.researchPractice && side === 0) return 20000;
+        researchDuration(level) {
             return level === 3
                 ? this.config.researchFinalQuestionMs
                 : this.config.researchQuestionMs;
@@ -1192,7 +1191,7 @@
                 level: plan.next,
                 attempt,
                 correct: 0,
-                deadlineMs: now + this.researchDuration(plan.next, side),
+                deadlineMs: now + this.researchDuration(plan.next),
                 question: this.researchQuestion(side, attempt, plan.next, 0),
             };
             s.researchResult = null;
@@ -1237,7 +1236,7 @@
                         active.correct,
                     );
                     active.deadlineMs =
-                        Math.round(this.time * 1000) + this.researchDuration(active.level, side);
+                        Math.round(this.time * 1000) + this.researchDuration(active.level);
                 }
             }
             // Wrong answers are valid commands which commit the failure on both peers.
@@ -1270,7 +1269,7 @@
                 const r = s.research;
                 const delay =
                     this.difficulty === 'hard' ? 1500 : this.difficulty === 'normal' ? 2500 : 3500;
-                if (now >= r.deadlineMs - this.researchDuration(r.level, side) + delay) {
+                if (now >= r.deadlineMs - this.researchDuration(r.level) + delay) {
                     const chance =
                         this.difficulty === 'hard'
                             ? 0.98
