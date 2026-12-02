@@ -38,11 +38,12 @@ export async function pickGesture(page, trigger, type, route = null, cancel = fa
         const targetBox = await page.locator(target).boundingBox();
         assert.ok(targetBox.width >= 44 && targetBox.height >= 44, 'small picker hit area');
         await move(await center(target));
-        assert.equal(await page.locator(target).getAttribute('data-selected'), 'true');
+        await page.locator(target + '[data-selected="true"]').waitFor({ timeout: 3000 });
         if (route) {
             const routeSelector = '.up-picker [data-unit-route="' + route + '"]';
             await move(await center(routeSelector));
-            assert.equal(await page.locator(routeSelector).getAttribute('data-selected'), 'true');
+            // Chromium coalesces touchmove/pointermove until the next animation frame.
+            await page.locator(routeSelector + '[data-selected="true"]').waitFor({ timeout: 3000 });
         }
         if (cancel) await move(start);
         if (touch) await send('touchEnd', null);
