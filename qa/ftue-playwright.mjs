@@ -46,7 +46,7 @@ async function test(view) {
     });
     await startAI(page);
     assert.equal(await page.evaluate(() => globalThis.Numori.economy.researchPractice), false);
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.researchDuration(1, 0)), 5000);
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.researchDuration(1)), 5000);
     const banner = page.locator('#guide');
     assert.equal(await banner.isVisible(), true, view.name + ': first AI match must guide once');
     assert.equal(await banner.getAttribute('data-step'), 'start');
@@ -153,11 +153,14 @@ async function tutorialResearch(view) {
         const { economy, editor } = globalThis.Numori;
         return economy.researchCost(0, 'shield', editor.reservations()).affordable;
     });
-    assert.match(await banner.innerText(), /20초/);
+    assert.match(await banner.innerText(), /5초/);
     assert.ok(await page.locator('#researchOpen.is-ftue-suggested').count());
     assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 15);
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 0);
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.researchDuration(1, 1)), 5000);
+    assert.deepEqual(
+        await page.evaluate(() => [1, 2, 3].map((lv) => globalThis.Numori.economy.researchDuration(lv))),
+        [5000, 5000, 4000],
+    );
     const prompt = async () => page.evaluate(() => globalThis.Numori.economy.sides[0].research);
     const beginResearch = async () => {
         await page.waitForFunction(() => {
@@ -181,7 +184,7 @@ async function tutorialResearch(view) {
             const { economy } = globalThis.Numori;
             return economy.sides[0].research.deadlineMs - Math.round(economy.time * 1000);
         });
-        assert.ok(time <= 20000 && time >= 18000);
+        assert.ok(time <= 5000 && time >= 3000);
     };
     await beginResearch();
     if (view.name === 'pc') {
@@ -260,7 +263,7 @@ async function tutorialResearch(view) {
                 view: view.name,
                 level: 1,
                 threeRealAnswers: true,
-                practiceClock: 20,
+                practiceClock: 5,
                 retry: view.name === 'pc',
                 highlighted: true,
             }),
