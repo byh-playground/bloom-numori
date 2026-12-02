@@ -297,7 +297,10 @@ async function regular(page) {
     assert.ok(await page.locator('[data-action="produce"]').isEnabled());
     await page.locator('[data-action="produce"]').click();
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
-    assert.match(await page.locator('#armyHud').textContent(), /24\/1,000/);
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 24);
+    await page.waitForFunction(() =>
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('24/1,000'),
+    );
     results.push({ baseline: 'ordinary production', clicks: 4 });
 }
 
