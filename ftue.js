@@ -122,7 +122,7 @@ globalThis.NumoriFTUE = (() => {
             );
             paintResearch(
                 'research-ready',
-                '연구 연습 · 문제당 ' + economy.researchDuration(1, side) / 1000 + '초',
+                '연구 연습 · 문제당 ' + economy.researchDuration(1) / 1000 + '초',
                 retry
                     ? retry + ' · 연습 블록 보충! 다시 연구해요.'
                     : '연습 블록 지원! 연구를 누른 채 병종에서 놓아요.',
