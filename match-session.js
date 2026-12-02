@@ -98,6 +98,8 @@ globalThis.NumoriMatch = (() => {
             add(Math.round(tactics.progress * 1000));
             add(tactics.nextSpawn == null ? -1 : Math.round(tactics.nextSpawn / dt));
             add(Object.keys(Battle.tactics).indexOf(tactics.last?.kind));
+            add(tactics.last?.side ?? -1);
+            add(routeKeys.indexOf(tactics.last?.route));
         }
         for (const levels of battle.researchLevels)
             for (const type of Object.keys(Battle.research)) add(levels[type]);
