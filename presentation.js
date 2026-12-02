@@ -325,7 +325,10 @@ globalThis.NumoriPresentation = (() => {
             }
             if (b.station) Object.assign(record(b.station, StationView, 'station'), b.station);
             if (b.tacticalStation)
-                Object.assign(record(b.tacticalStation, StationView, 'tacticalStation'), b.tacticalStation);
+                Object.assign(
+                    record(b.tacticalStation, StationView, 'tacticalStation'),
+                    b.tacticalStation,
+                );
             function captureShot(shot, inFlight) {
                 const isNew = !records.has(shot);
                 const target = record(shot, ProjectileView, 'projectile');
