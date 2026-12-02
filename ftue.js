@@ -1,6 +1,6 @@
-/* First-time experience is a thin player-facing coach on the real solo match.
- * It observes the editor and the authoritative production result; it never
- * changes goals, resources, the match clock or the battle simulation. */
+/* First-time experience observes authoritative solo-match actions.
+ * Only the explicit tutorial may request the Economy's first-research practice support.
+ * Normal AI and campaign coaching never modify match resources or rules. */
 globalThis.NumoriFTUE = (() => {
     'use strict';
     const completedKey = 'numori.first-deployment.v3';
@@ -61,7 +61,9 @@ globalThis.NumoriFTUE = (() => {
         return actions;
     }
 
-    function create({ screen, guide, economy, side, editor, route, guided = false }) {
+    function create({
+        screen, guide, economy, side, editor, route, guided = false, practice = false,
+    }) {
         const label = guide.querySelector('#guideCount');
         const message = guide.querySelector('#guideText');
         const skip = guide.querySelector('[data-act="guideEnd"]');
@@ -73,10 +75,129 @@ globalThis.NumoriFTUE = (() => {
         let guidedSample = null;
         let guidedGoal = null;
         let guidedActions = [];
+        let launched = false;
+        let lessonDone = false;
+        let recommendedType = null;
+        let lastResearchResult = null;
 
         function removeFocus() {
             suggested?.classList.remove('is-ftue-suggested');
             suggested = null;
+        }
+        function focus(node) {
+            if (suggested !== node) {
+                removeFocus();
+                suggested = node;
+            }
+            suggested?.classList.add('is-ftue-suggested');
+        }
+        function paintResearch(next, caption, copy, node) {
+            if (!active) return;
+            stage = next;
+            need = '';
+            screen.dataset.ftue = stage;
+            delete screen.dataset.ftueNeed;
+            guide.dataset.step = stage;
+            guide.hidden = false;
+            if (label.textContent !== caption) label.textContent = caption;
+            if (message.textContent !== copy) message.textContent = copy;
+            skip.textContent = '건너뛰기';
+            skip.setAttribute('aria-label', '연구 안내 건너뛰기');
+            focus(node);
+        }
+        function editorControl(selector) {
+            return screen.querySelector('#editor ' + selector);
+        }
+        function researchReady(retry = '') {
+            const unit = recommendedType ?? editor.selectedType?.() ?? 'archer';
+            const option = document.querySelector(
+                '.up-picker[data-mode="research"]:not([hidden]) [data-unit-choice="' + unit + '"]',
+            );
+            paintResearch(
+                'research-ready',
+                '연구 연습 · 문제당 20초',
+                retry
+                    ? retry + ' · 연구를 누른 채 병종에서 놓아 다시 도전!'
+                    : '연습 블록 지원! 연구를 누른 채 병종에서 놓아요.',
+                option ?? editorControl('#researchOpen'),
+            );
+        }
+        function researchQuestion(r) {
+            const ast = editor.researchAst?.();
+            const M = globalThis.MathCore;
+            const caption = '연구 연습 · ' + (r.correct + 1) + '/' + economy.config.researchStreak;
+            const sample = r.question.witness;
+            const formula = M.format(sample) + ' = ' + r.question.target;
+            const result = ast && M.evaluate(ast);
+            if (Economy.researchMatches(result, r.question)) {
+                paintResearch(
+                    'research-submit',
+                    caption,
+                    '정답! 연구 제출을 눌러요.',
+                    editorControl('[data-action="produce"]'),
+                );
+                return;
+            }
+            const step = guideActions(sample).find((action) => action.ast === JSON.stringify(ast));
+            const copy = step
+                ? step.label + ' 선택 · ' + formula
+                : '예: ' + formula + ' · 식을 고쳐봐요.';
+            paintResearch(
+                'research-solve',
+                caption,
+                copy,
+                step ? editorControl(step.selector) : editorControl('[data-action="clear"]:enabled'),
+            );
+        }
+        function complete() {
+            if (!guided) remember();
+            show('success');
+            if (practice) {
+                const result = economy.sides[side].researchResult;
+                const detail = result && Battle.research[result.type][result.level - 1]?.detail;
+                label.textContent = '연구 완료!';
+                message.textContent = detail
+                    ? Battle.types[result.type].name + ' · ' + detail + ' 강화! 적 본진을 부숴요.'
+                    : '출격과 연구 연습 성공! 적 본진을 부숴요.';
+            }
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => dismiss(false), 4600);
+        }
+        function refresh() {
+            if (!active || !practice || stage === 'success') return;
+            const s = economy.sides[side];
+            if (s.research) {
+                researchQuestion(s.research);
+                return;
+            }
+            if (Object.values(economy.battle.researchLevels[side]).some(Boolean)) {
+                lessonDone = true;
+                if (launched) {
+                    complete();
+                    return;
+                }
+                // A player may learn research before deploying; resume the unfinished lesson.
+                if (stage.startsWith('research-')) {
+                    stage = '';
+                    onExpression(editor.ast());
+                }
+                return;
+            }
+            if (!launched) {
+                if (stage.startsWith('research-')) {
+                    stage = '';
+                    onExpression(editor.ast());
+                }
+                return;
+            }
+            const result = s.researchResult;
+            if (result && !result.success && result.attempt !== lastResearchResult?.attempt)
+                lastResearchResult = result;
+            // Wait until the dispatch draft is restored/cleared by the real editor before
+            // computing the protected stock. Retry support only fills the actual shortage.
+            if (economy.prepareResearchPractice(side, editor.reservations()))
+                editor.refresh();
+            researchReady(lastResearchResult?.reason ?? '');
         }
 
         function show(next, nextNeed = '') {
@@ -156,13 +277,13 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function onExpression(ast) {
-            if (!active || stage === 'success') return;
+            if (!active || stage === 'success' || (practice && (launched || economy.sides[side].research))) return;
             if (!ast) {
                 show('start', 'number');
                 return;
             }
             const routeKey = route();
-            const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey);
+            const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey, false, editor.selectedType?.() ?? null);
             show(
                 result.ok && (!guided || result.matched) ? 'launch' : 'solve',
                 result.ok && (!guided || result.matched)
@@ -174,11 +295,17 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function onLaunch(outcome) {
-            if (!active || !outcome?.ok) return;
-            if (!guided) remember();
-            show('success');
-            window.clearTimeout(timer);
-            timer = window.setTimeout(() => dismiss(false), 4600);
+            if (!active || !outcome?.ok || stage === 'success') return;
+            if (practice) {
+                if (launched) return;
+                launched = true;
+                recommendedType = outcome.unitType ?? editor.selectedType?.() ?? 'archer';
+                if (!lessonDone && !Object.values(economy.battle.researchLevels[side]).some(Boolean)) {
+                    researchReady();
+                    return;
+                }
+            }
+            complete();
         }
 
         function dismiss(save = true) {
@@ -198,10 +325,11 @@ globalThis.NumoriFTUE = (() => {
         return {
             onExpression,
             onLaunch,
+            refresh,
             dismiss,
             destroy: () => dismiss(false),
             get diagnostics() {
-                return { active, stage, goal: economy.sides[side].targets.summon };
+                return { active, stage, goal: economy.sides[side].targets.summon, practice, launched, lessonDone };
             },
         };
     }
