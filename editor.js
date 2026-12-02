@@ -99,7 +99,7 @@
         const cache = new Map();
         const M = globalThis.MathCore;
         const dispatchHelp =
-            '탭: 현재 병종 중앙 출격 · 좌우 밀기: 전선 · 위로 밀기: 병종 선택 (Enter: 중앙)';
+            '병종 선택 후 수식을 완성하세요. 출격 가능하면 탭: 중앙 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
@@ -642,6 +642,7 @@
             element.classList.toggle('is-research', Boolean(research));
             if (research) {
                 picker.hide();
+                find('.ne-produce').dataset.mode = 'research';
                 renderResearch(research, advanced);
                 return;
             }
@@ -669,6 +670,7 @@
             const target = preview ? preview.target : options.targetGoal?.();
             const delta = complete && Number.isFinite(target) ? target - result.value : 0;
             const valid = !!preview?.ok;
+            const choosingUnit = options.freeUnits && !valid;
             const held = options.held?.() ?? [];
             const accuracy = options.accuracy?.() ?? 0;
             const eliteReady = options.eliteReady?.() ?? false;
@@ -789,8 +791,13 @@
             updateKeys('.ne-numbers', M.numbers, false, inventory, used);
             updateKeys('.ne-basic-operators', Object.keys(M.ops), true, inventory, used);
             const launch = find('[data-action="produce"]');
-            launch.disabled = !valid || awaitingHost || options.active?.() === false;
+            launch.dataset.mode = choosingUnit ? 'select' : 'route';
+            launch.disabled = (!valid && !choosingUnit) || awaitingHost || !!view?.busy || options.active?.() === false;
             launch.dataset.destination = valid ? route : '';
+            launch.title = choosingUnit
+                ? '누르고 병종으로 밀어 놓거나 탭하여 다음 출격 병종 선택'
+                : '탭: 중앙 출격 · 좌우 밀기: 상단/하단';
+            launch.setAttribute('aria-expanded', String(picker.visible && picker.mode === 'select' && picker.trigger === launch));
             const charge = options.equalsState?.();
             const meter = find('.ne-equals-charge');
             meter.hidden = !charge;
@@ -807,38 +814,44 @@
                 meter.querySelector('i').style.width = (full ? 100 : charge.progress * 100) + '%';
                 launch.dataset.charging = charge.count === 0 ? 'true' : 'false';
             }
-            write('.ne-produce-arrow', route === 'supply' ? '→' : route === 'upper' ? '←' : '↑');
+            write('.ne-produce-arrow', choosingUnit ? '▾' : route === 'supply' ? '→' : route === 'upper' ? '←' : '↑');
             write(
                 '.ne-produce-label',
-                charge?.count === 0
-                    ? '충전 중'
-                    : valid
-                      ? `출격 · ${escapeHtml(destination)}`
-                      : complete && hasTarget
-                        ? '조건 미달'
-                        : '출격',
+                choosingUnit
+                    ? '병종 선택'
+                    : charge?.count === 0
+                      ? '충전 중'
+                      : valid
+                        ? `출격 · ${escapeHtml(destination)}`
+                        : complete && hasTarget
+                          ? '조건 미달'
+                          : '출격',
             );
             write(
                 '.ne-produce-detail',
                 awaitingHost
                     ? '출격 확인 중'
-                    : charge?.count === 0
-                      ? '식 준비 가능'
-                      : valid
-                        ? `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
-                        : !state.root
-                          ? '숫자로 시작'
-                          : !complete
-                            ? '식 완성하기'
-                            : !valid && hasTarget
-                              ? '목표 숫자 맞히기'
-                              : `등호: ${decimalText(inventory['='] || 0)}`,
+                    : choosingUnit
+                      ? escapeHtml(Battle.types[selectedType].name) + (charge?.count === 0 ? ' · 충전 중' : '')
+                      : charge?.count === 0
+                        ? '식 준비 가능'
+                        : valid
+                          ? `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                          : !state.root
+                            ? '숫자로 시작'
+                            : !complete
+                              ? '식 완성하기'
+                              : !valid && hasTarget
+                                ? '목표 숫자 맞히기'
+                                : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
                 launch.setAttribute(
                     'aria-label',
                     `${destination} · ${unitName(preview)} ${decimalText(actual)}마리 출격`,
                 );
+            } else if (choosingUnit) {
+                launch.setAttribute('aria-label', '병종 선택 · 현재 ' + Battle.types[selectedType].name);
             } else {
                 launch.removeAttribute('aria-label');
             }
@@ -866,14 +879,13 @@
             holdButton.textContent = batchReady ? '함께 출격' : '병력 준비';
             holdButton.title = batchReady
                 ? '준비한 두 부대를 선택한 전선으로 함께 출격시켜요.'
-                : options.freeUnits
-                  ? '누르고 위로 밀어 병종을 선택해 준비하세요.'
-                  : '블록과 등호를 지금 사용하고 병력을 준비해요.';
+                : '현재 병종을 준비해요. 블록과 등호는 지금 사용해요.';
             holdButton.setAttribute('aria-label', holdButton.title);
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
             write('.ne-notice', escapeHtml(notice));
+            if (picker.visible && picker.trigger === launch && !choosingUnit) picker.hide();
             if (picker.visible)
                 picker.update(
                     pickerItems(picker.mode),
@@ -971,7 +983,7 @@
                 };
             });
         }
-        function chooseUnit(type, mode, route = 'bridge') {
+        function chooseUnit(type, mode) {
             if (destroyed || awaitingHost || research || options.active?.() === false) return;
             const item = pickerItems(mode).find((entry) => entry.type === type);
             if (!item?.ready) {
@@ -983,7 +995,7 @@
                 selectedType = type;
                 notice = '';
                 render();
-            } else void action(mode, route, type);
+            }
         }
         const picker = globalThis.NumoriUnitPicker.create({ onChoose: chooseUnit });
         function openPicker(button, mode, focus = false) {
@@ -1004,8 +1016,10 @@
             const pickerMode =
                 command === 'research' && options.researchView
                     ? 'research'
-                    : options.freeUnits && ['produce', 'hold'].includes(command)
-                      ? command
+                    : options.freeUnits &&
+                        (command === 'choose-unit' ||
+                            (command === 'produce' && button.dataset.mode === 'select'))
+                      ? 'select'
                       : null;
             if (
                 !pickerMode &&
@@ -1026,25 +1040,28 @@
                 unit: null,
             };
             if (pickerMode) openPicker(button, pickerMode);
-            const rect = button.getBoundingClientRect();
-            const width = Math.min(254, Math.max(180, window.innerWidth - 16));
-            flickCue.style.width = width + 'px';
-            const desk = element.getBoundingClientRect();
-            flickCue.style.left =
-                Math.max(
-                    8,
-                    Math.min(
-                        window.innerWidth - width - 8,
-                        Math.max(
-                            desk.left + 4,
-                            Math.min(
-                                desk.right - width - 4,
-                                rect.left + rect.width / 2 - width / 2,
+            else {
+                const rect = button.getBoundingClientRect();
+                const width = Math.min(254, Math.max(180, window.innerWidth - 16));
+                flickCue.style.width = width + 'px';
+                const desk = element.getBoundingClientRect();
+                flickCue.style.left =
+                    Math.max(
+                        8,
+                        Math.min(
+                            window.innerWidth - width - 8,
+                            Math.max(
+                                desk.left + 4,
+                                Math.min(
+                                    desk.right - width - 4,
+                                    rect.left + rect.width / 2 - width / 2,
+                                ),
                             ),
                         ),
-                    ),
-                ) + 'px';
-            flickCue.style.top = Math.max(8, rect.top - 51) + 'px';
+                    ) + 'px';
+                flickCue.style.top = Math.max(8, rect.top - 51) + 'px';
+                routeCue('bridge', true);
+            }
             button.setPointerCapture(event.pointerId);
             event.preventDefault();
         }
@@ -1052,47 +1069,20 @@
             if (!gesture || gesture.id !== event.pointerId) return;
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
-            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
-            if (gesture.pickerMode && picker.visible && gesture.moved) {
-                const route = gesture.unit && picker.routeAt(event.clientX, event.clientY);
-                const unit = route ? null : picker.hit(event.clientX, event.clientY);
-                if (unit) {
-                    if (unit !== gesture.unit || gesture.route !== 'bridge') {
-                        haptic(6);
-                        gesture.unit = unit;
-                        gesture.route = 'bridge';
-                        picker.highlight(unit);
-                        options.onAim?.(null);
-                    }
-                    return;
+            if (Math.hypot(dx, dy) > 13) gesture.moved = true;
+            if (gesture.pickerMode) {
+                if (!picker.visible || !gesture.moved) return;
+                const unit = picker.hit(event.clientX, event.clientY);
+                if (unit !== gesture.unit) {
+                    if (unit) haptic(6);
+                    gesture.unit = unit;
+                    picker.highlight(unit);
                 }
-                if (route) {
-                    if (route !== gesture.route) {
-                        gesture.route = route;
-                        haptic(6);
-                        picker.highlight(gesture.unit, route);
-                        options.onAim?.(route);
-                    }
-                    return;
-                }
-                if (Math.hypot(dx, dy) <= 13) {
-                    gesture.unit = null;
-                    picker.highlight(null);
-                }
-                if (
-                    gesture.pickerMode !== 'produce' ||
-                    gesture.unit ||
-                    Math.abs(dy) > 18 ||
-                    Math.abs(dx) < flickThresholdPx
-                )
-                    return;
-                // A horizontal first stroke retains the familiar three-lane gesture.
-                picker.hide();
+                return;
             }
-            if (gesture.pickerMode === 'research' || gesture.pickerMode === 'hold') return;
             const route = routeFromFlick(dx);
-            if (gesture.moved && (route !== gesture.route || flickCue.hidden)) {
-                if (route !== gesture.route && route !== 'bridge') haptic(6);
+            if (route !== gesture.route) {
+                haptic(6);
                 gesture.route = route;
                 routeCue(route, true);
             }
@@ -1104,33 +1094,29 @@
             const dx = event.clientX - current.x;
             const dy = event.clientY - current.y;
             const moved = current.moved || Math.hypot(dx, dy) > 13;
-            const route = current.unit && picker.routeAt(event.clientX, event.clientY);
-            const hit = picker.visible && moved && picker.hit(event.clientX, event.clientY);
-            const picked = route ? current.unit : hit;
             const canCommit =
                 !research &&
                 !cancelled &&
                 !destroyed &&
                 !awaitingHost &&
                 options.active?.() !== false;
-            routeCue('bridge', false);
             suppressedPointerClick = current.button;
-            if (current.pickerMode === 'research' && !moved && canCommit) {
-                // A tap opens the same menu for keyboard and two-tap accessibility.
-                event.preventDefault();
-                return;
-            }
-            picker.hide();
-            if (canCommit && picked && current.pickerMode) {
-                chooseUnit(picked, current.pickerMode, route || 'bridge');
-            } else if (
-                canCommit &&
-                current.pickerMode !== 'research' &&
-                !current.unit &&
-                !(moved && Math.hypot(dx, dy) <= 13)
-            ) {
+            if (current.pickerMode) {
+                // A tap opens the menu; a drag chooses exactly one unit, never deploys.
+                if (canCommit && picker.visible && !moved) {
+                    event.preventDefault();
+                    return;
+                }
+                const picked = picker.visible && moved && picker.hit(event.clientX, event.clientY);
+                picker.hide();
+                if (canCommit && picked) chooseUnit(picked, current.pickerMode);
+            } else {
+                routeCue('bridge', false);
                 const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
-                if (!vertical && (current.pickerMode !== 'hold' || !moved))
+                const returned = moved && Math.hypot(dx, dy) <= 13;
+                const stillReady = current.command !== 'produce' ||
+                    (current.button.dataset.mode === 'route' && !current.button.disabled);
+                if (canCommit && stillReady && !vertical && !returned)
                     void action(current.command, routeFromFlick(dx));
             }
             event.preventDefault();
@@ -1142,6 +1128,7 @@
         element.addEventListener('pointermove', pointerMoved);
         element.addEventListener('pointerup', pointerFinished);
         element.addEventListener('pointercancel', pointerCancelled);
+        element.addEventListener('lostpointercapture', pointerCancelled);
         function clicked(event) {
             const b = event.target.closest('button');
             if (b && b === suppressedPointerClick && event.detail !== 0) {
@@ -1162,7 +1149,7 @@
                 researchAction(data.action);
                 return;
             }
-            if (data.action === 'choose-unit') {
+            if (data.action === 'choose-unit' || (data.action === 'produce' && b.dataset.mode === 'select')) {
                 if (options.freeUnits && !research) openPicker(b, 'select', true);
                 return;
             }
@@ -1223,6 +1210,7 @@
                 element.removeEventListener('pointermove', pointerMoved);
                 element.removeEventListener('pointerup', pointerFinished);
                 element.removeEventListener('pointercancel', pointerCancelled);
+                element.removeEventListener('lostpointercapture', pointerCancelled);
                 flickCue.remove();
                 picker.destroy();
                 element.replaceChildren();
