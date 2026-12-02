@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { pickGesture } from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 const screenshots = process.env.NUMORI_UX_CAPTURES ?? 'qa-out/tactical-ux';
@@ -114,11 +115,11 @@ async function prepareTwo(page) {
     );
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
     await equation(page, '2', 'mul', '8');
-    await page.locator('.ne-hold').click();
+    await pickGesture(page, '.ne-hold', 'charger');
     assert.equal(await page.locator('.ne-queue-button').count(), 2);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
-    // Target 16 is a square, so the second order is 30 chargers (not 24 archers).
+    // The player selects chargers for the second order (30), independent of its value.
     await page.waitForFunction(() =>
         globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 54'),
     );
@@ -238,6 +239,7 @@ async function verticalDragCancels(page) {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y - 90, { steps: 4 });
+    await page.mouse.move(x, y, { steps: 4 });
     await page.mouse.up();
     assert.equal(
         await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0),
