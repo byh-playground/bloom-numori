@@ -29,7 +29,7 @@
 node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 ```
 
-갱신할 때는 스크립트의 `sourceCommit`과 이 문서의 기준 소스를 바꾸고 `--check` 없이 다시 생성한다. 현재 코어 번들의 SHA-256은 `a73ee8a2d49c6c202af38eef415d490d88c185c4b6e848ad8af809aecc6597ab`이다.
+갱신할 때는 스크립트의 `sourceCommit`과 이 문서의 기준 소스를 바꾸고 `--check` 없이 다시 생성한다. 물리 모듈을 덧붙이기 전 코어 본체의 SHA-256은 `a73ee8a2d49c6c202af38eef415d490d88c185c4b6e848ad8af809aecc6597ab`이다.
 
 표시 계층은 GameKit의 공개 스키마와 `capture`/`frame` 계약을 사용한다. 경기 규칙과 네트워크 watermark 정책은 넘모리가 소유하며, 공통 모듈에 게임별 분기를 추가하지 않는다.
 
