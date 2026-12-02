@@ -1,6 +1,7 @@
 /* Reusable strategy workbench flow on desktop and mobile. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { pickGesture } from './unit-picker-gesture.mjs';
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 const browser = await chromium.launch({
     headless: true,
@@ -68,7 +69,7 @@ try {
         const originalKey = await number(8).elementHandle();
         const keypadY = (await number(8).boundingBox()).y;
         await page.locator('#researchOpen').click();
-        await page.locator('.ne-research-select').selectOption('shield');
+        await page.locator('.up-picker[data-mode="research"]:not([hidden])').waitFor();
         const scarcity = await page.evaluate(() => {
             const { economy, editor } = globalThis.Numori;
             const side = economy.sides[0];
@@ -83,15 +84,13 @@ try {
             side.inventory.add += 3;
             editor.refresh();
             return {
-                costs: [...globalThis.document.querySelectorAll('.ne-cost-item')].map(
-                    (item) => item.textContent,
-                ),
-                disabled: globalThis.document.querySelector('.ne-produce').disabled,
+                costs: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').getAttribute('aria-label'),
+                ready: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset.ready,
             };
         });
-        assert.match(scarcity.costs[0], /숫자 7\/103 부족/);
-        assert.match(scarcity.costs[1], /연산 3\/52 부족/);
-        assert.equal(scarcity.disabled, true);
+        assert.match(scarcity.costs, /숫자 7\/10 \(3 부족\)/);
+        assert.match(scarcity.costs, /연산 3\/5 \(2 부족\)/);
+        assert.equal(scarcity.ready, 'false');
         await page.evaluate(() => {
             const stock = globalThis.Numori.economy.sides[0].inventory;
             stock['1'] += 3;
@@ -99,14 +98,12 @@ try {
         });
         await page.waitForFunction(
             () =>
-                !globalThis.document.querySelector('.ne-produce').disabled &&
-                [...globalThis.document.querySelectorAll('.ne-cost-item')].every(
-                    (item) => item.dataset.ready === 'true',
-                ),
+                globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset.ready === 'true',
         );
-        await button.click();
-        await page.locator('#editor.is-research:not(.is-research-select)').waitFor();
-        assert.equal(await page.locator('#researchPanel, .research-keys').count(), 0);
+        await page.keyboard.press('Escape');
+        await pickGesture(page, '#researchOpen', 'shield');
+        await page.locator('#editor.is-research').waitFor();
+        assert.equal(await page.locator('#researchPanel, .research-keys, .ne-research-select').count(), 0);
         assert.equal(await number(0).count(), 0);
         assert.equal(await page.locator('.ne-key[data-number]').count(), 9);
         assert.equal(await page.locator('.ne-key[data-op]:enabled').count(), 4);
