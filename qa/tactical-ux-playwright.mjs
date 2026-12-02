@@ -114,8 +114,9 @@ async function prepareTwo(page) {
         globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'),
     );
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
+    await pickGesture(page, '.ne-produce', 'charger');
     await equation(page, '2', 'mul', '8');
-    await pickGesture(page, '.ne-hold', 'charger');
+    await hold.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 2);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
