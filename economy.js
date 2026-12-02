@@ -709,7 +709,15 @@
             }
             return null;
         }
-        preview(side, type, ast, reserved = {}, route = 'bridge', forHold = false, unitType = null) {
+        preview(
+            side,
+            type,
+            ast,
+            reserved = {},
+            route = 'bridge',
+            forHold = false,
+            unitType = null,
+        ) {
             const M = globalThis.MathCore,
                 s = this.sides[side];
             const adult = this.adultMode && side === 0;
@@ -776,14 +784,15 @@
             if (unitType !== null && (!this.strategyEnabled || !TYPES.includes(unitType)))
                 return fail('소환할 병종을 확인하세요.');
             const chosen = unitType ?? 'archer';
-            const classification = this.strategyEnabled && positiveInteger(result)
-                ? { unitType: chosen, unitReason: Battle.types[chosen].role || '선택한 병종' }
-                : adult
-                ? {
-                      unitType: classifyBasis(result.value),
-                      unitReason: unitReasons[classifyBasis(result.value)],
-                  }
-                : classify(result);
+            const classification =
+                this.strategyEnabled && positiveInteger(result)
+                    ? { unitType: chosen, unitReason: Battle.types[chosen].role || '선택한 병종' }
+                    : adult
+                      ? {
+                            unitType: classifyBasis(result.value),
+                            unitReason: unitReasons[classifyBasis(result.value)],
+                        }
+                      : classify(result);
             if (!classification) return fail('1 이상의 자연수로 만드세요.');
             const range = summonRange(target);
             Object.assign(preview, troopPlan(result, classification, target, range, this.config));
@@ -1353,9 +1362,14 @@
             const solver = globalThis.NumoriAISolver;
             let solution = solver.solve(stock, goal, { cards }, rank);
             if (!solution && cards < 3) solution = solver.solve(stock, goal, { cards: 3 }, rank);
-            return solution && {
-                type: 'summon', ast: solution.ast, points: solution.score, unitType: selectedType,
-            };
+            return (
+                solution && {
+                    type: 'summon',
+                    ast: solution.ast,
+                    points: solution.score,
+                    unitType: selectedType,
+                }
+            );
         }
         #waitAI(reason) {
             const target = this.sides[AI_SIDE].targets.summon ?? null;
@@ -1405,7 +1419,14 @@
             const sameGoal = this.sides[AI_SIDE].targets.summon === draft.target;
             const outcome =
                 sameGoal &&
-                this.produce(AI_SIDE, 'summon', draft.ast, this.reservations(AI_SIDE), draft.route, draft.unitType);
+                this.produce(
+                    AI_SIDE,
+                    'summon',
+                    draft.ast,
+                    this.reservations(AI_SIDE),
+                    draft.route,
+                    draft.unitType,
+                );
             if (!outcome?.ok) {
                 this.#waitAI(
                     this.battle.count(AI_SIDE) >= this.config.armyLimit ? 'space' : 'resources',
@@ -1481,7 +1502,17 @@
             }
             this.#lastAIInput = signature;
             const choice = this.decisions(AI_SIDE, stock);
-            const preview = choice && this.preview(AI_SIDE, 'summon', choice.ast, reserved, 'bridge', false, choice.unitType);
+            const preview =
+                choice &&
+                this.preview(
+                    AI_SIDE,
+                    'summon',
+                    choice.ast,
+                    reserved,
+                    'bridge',
+                    false,
+                    choice.unitType,
+                );
             if (!preview?.ok) {
                 this.#waitAI('resources');
                 return;
