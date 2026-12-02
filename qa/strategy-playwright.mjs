@@ -84,8 +84,11 @@ try {
             side.inventory.add += 3;
             editor.refresh();
             return {
-                costs: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').getAttribute('aria-label'),
-                ready: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset.ready,
+                costs: globalThis.document
+                    .querySelector('.up-picker [data-unit-choice="shield"]')
+                    .getAttribute('aria-label'),
+                ready: globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]')
+                    .dataset.ready,
             };
         });
         assert.match(scarcity.costs, /숫자 7\/10 \(3 부족\)/);
@@ -98,12 +101,16 @@ try {
         });
         await page.waitForFunction(
             () =>
-                globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset.ready === 'true',
+                globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset
+                    .ready === 'true',
         );
         await page.keyboard.press('Escape');
         await pickGesture(page, '#researchOpen', 'shield');
         await page.locator('#editor.is-research').waitFor();
-        assert.equal(await page.locator('#researchPanel, .research-keys, .ne-research-select').count(), 0);
+        assert.equal(
+            await page.locator('#researchPanel, .research-keys, .ne-research-select').count(),
+            0,
+        );
         assert.equal(await number(0).count(), 0);
         assert.equal(await page.locator('.ne-key[data-number]').count(), 9);
         assert.equal(await page.locator('.ne-key[data-op]:enabled').count(), 4);
