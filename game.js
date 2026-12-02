@@ -1290,7 +1290,11 @@
                 break;
             case 'start':
             case 'restart':
-                start(economy?.researchPractice ?? false, adultMode ? 'adult' : kidsMode, match?.learning?.stage ?? 1);
+                start(
+                    economy?.researchPractice ?? false,
+                    adultMode ? 'adult' : kidsMode,
+                    match?.learning?.stage ?? 1,
+                );
                 break;
             case 'hint':
                 if ($('#targetHint').hidden) showHint();
