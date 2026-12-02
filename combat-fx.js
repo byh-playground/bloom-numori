@@ -7,7 +7,7 @@ globalThis.NumoriCombatFx = (() => {
         { edge: '#753d39', accent: '#ffad7c', shadow: '#cf705b' },
     ];
     const largeImpacts = new Set(['defenseBlast', 'giantBlast']);
-    const owned = new Set(['hit', 'death', 'charge', 'brace', 'block', 'blast', ...largeImpacts]);
+    const owned = new Set(['hit', 'death', 'charge', 'brace', 'block', 'blast', 'landing', ...largeImpacts]);
     const glyphs = [
         'cut',
         'thrust',
@@ -266,7 +266,12 @@ globalThis.NumoriCombatFx = (() => {
                     y = f.y * v.heightScale;
                 if (!placed(accepted, x, y, 28 / v.zoom, f.kind)) continue;
                 const a = f.age / f.life;
-                if (largeImpacts.has(f.kind)) {
+                if (f.kind === 'landing') {
+                const spread = 5 + 15 * t;
+                for (const sign of [-1, 1]) {
+                    stamp(c, 'puff', side, x + sign * spread, y - 3, 12 + 6 * t, 0, fade * 0.75);
+                }
+            } else if (largeImpacts.has(f.kind)) {
                     const radius = f.radius * (v.reducedMotion ? 1 : 0.75 + 0.25 * Math.sqrt(a));
                     const shade =
                         f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
@@ -511,49 +516,38 @@ globalThis.NumoriCombatFx = (() => {
                 marks.push(f);
             }
             for (const f of marks) drawBurst(c, f, v);
-            accepted.length = 0;
+            let contacts = 0;
             for (const ev of b.damageFx.values()) {
                 if (!v.visible(ev.x, ev.y)) continue;
                 const age = b.time - ev.born;
                 if (age < 0) continue;
-                if (
-                    age < 0.19 &&
-                    accepted.length < cap &&
-                    !largeImpacts.has(ev.style) &&
-                    !['blast', 'brace', 'charge', 'blocked'].includes(ev.style) &&
-                    placed(accepted, ev.x, ev.y * k, (crowd ? 45 : 33) / z, 'contact')
-                ) {
-                    const dir = Math.atan2(ev.dy * k, ev.dx),
-                        x = ev.x - (ev.base ? 32 : 5) * Math.cos(dir);
-                    const y = ev.y * k - (ev.base ? 26 : 14) - Math.sin(dir) * 6;
-                    const t = v.reducedMotion ? 0.3 : age / 0.19,
-                        fade = 1 - age / 0.19;
-                    if (ev.style === 'melee')
-                        stamp(
-                            c,
-                            'cut',
-                            ev.side,
-                            x + 10 * Math.cos(dir),
-                            y - 3,
-                            47,
-                            dir + t * 0.35,
-                            fade,
-                        );
-                    if (ev.style === 'thrust')
-                        stamp(c, 'thrust', ev.side, x - 13 * Math.cos(dir), y, 43, dir, fade);
-                    if (ev.style === 'arrow') {
-                        stamp(
-                            c,
-                            'shard',
-                            ev.side,
-                            x + 8 * Math.cos(dir) + t * 7,
-                            y - 5 - 6 * t,
-                            6,
-                            dir + t,
-                            fade,
-                        );
-                        stamp(c, 'spark', ev.side, x, y, 14 + 5 * (1 - t), dir, fade);
-                    } else stamp(c, 'spark', ev.side, x, y, ev.base ? 21 : 15, dir, fade);
+                if (age < 0.17 && contacts < (crowd ? 56 : 72) && z >= 0.29) {
+                    contacts++;
+                    const dir = Math.atan2(ev.dy * k, ev.dx);
+                    const dx = Math.cos(dir), dy = Math.sin(dir);
+                    const x = ev.x - (ev.base ? 30 : 6) * dx;
+                    const y = ev.y * k - (ev.base ? 26 : 15) - (ev.height ?? 0) - 5 * dy;
+                    const t = age / 0.17;
+                    const motion = v.reducedMotion ? 0 : t;
+                    const weight = (ev.base ? 1.5 : 1) * (ev.critical ? 1.38 : 1) *
+                        (0.85 + Math.min(0.32, ev.amount / 60));
+                    const alpha = Math.max(0, 1 - t);
+                    if (ev.style === 'thrust') {
+                        stamp(c, 'thrust', ev.side, x - 9 * dx, y, 38 * weight, dir, alpha);
+                    } else if (ev.style === 'blocked' || ev.style === 'brace') {
+                        stamp(c, 'guard', ev.targetSide, x, y, 25 * weight, dir + Math.PI, alpha);
+                    } else {
+                        const size = ev.style === 'melee' || ev.style === 'charge' ? 19 : 13;
+                        stamp(c, 'spark', ev.side, x, y, size * weight, dir, alpha);
+                    }
+                    if (age < 0.055) stamp(c, 'spark', ev.side, x, y, 12 * weight, dir, 1 - age / 0.055);
+                    const reach = 7 + 15 * motion;
+                    stamp(c, 'shard', ev.side, x + dx * reach, y + dy * reach - 6 * motion,
+                        6 * weight, dir + motion, alpha * 0.85);
+                    if (ev.critical || ev.kills) {
+                        stamp(c, 'shard', ev.side, x - dy * reach, y + dx * reach - 6,
+                            8 * weight, dir - 0.6, alpha);
+                    }
                 }
                 const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
                 if (age < life) labels.push(ev);
@@ -571,7 +565,7 @@ globalThis.NumoriCombatFx = (() => {
                 const spread = ev.spread - 0.5;
                 const x = ev.x + (sign * (2 + 44 * s) + spread * (20 + 48 * s)) / z;
                 const lift = 8 + 150 * s - 180 * s * s + spread * 12;
-                const y = ev.y * k - (ev.base ? 54 : 20) - lift / z;
+                const y = ev.y * k - (ev.base ? 54 : 20) - (ev.height ?? 0) - lift / z;
                 const magnitude = 10 + Math.min(12, 3.2 * Math.log2(1 + ev.amount / 8));
                 const tier = ev.critical ? 1.32 : ev.kills ? 1.12 : 1;
                 const p = Math.min(1, t / 0.18) - 1;
