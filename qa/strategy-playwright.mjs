@@ -149,9 +149,7 @@ try {
                     step + 1,
                 );
                 await page.waitForFunction(
-                    () =>
-                        globalThis.document.querySelector('.ne-expression').textContent ===
-                        '□',
+                    () => globalThis.document.querySelector('.ne-expression').textContent === '□',
                 );
             }
         }
