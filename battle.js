@@ -169,6 +169,24 @@ globalThis.Battle = (() => {
             shieldDamageMultiplier: 2.2,
         },
     };
+    const specialTypes = Object.freeze({
+        blast: { name: '폭발병', description: '폭발 후 반동 이탈', count: 2, affinity: ['charger','thrower'], ...combatStats(3,4.5), radius: 12, impactMass: 250, range: 70, speed: 70, periodMs: 1000, push: 0, visualScale: 0.35, ability: { kind: 'blast', radius: 100, windupMs: 500, recoverMs: 1400, recoilSpeed: 220, lift: 260, push: 35 } },
+        flame: { name: '화염병', description: '부채꼴 지속 화염', count: 2, affinity: ['archer','thrower'], ...combatStats(2,1), radius: 10, impactMass: 150, range: 175, speed: 45, periodMs: 1000, push: 0, visualScale: 0.32, ability: { kind: 'flame', length: 175, arcDegrees: 30, turnDegreesPerSecond: 90, sustain: { durationMs: 1000, tickMs: 200, cooldownMs: 1000 } } },
+        electric: { name: '전격병', description: '최대 4명 지속 연쇄 전기', count: 2, affinity: ['archer','spear'], ...combatStats(1.8,0.8), radius: 10, impactMass: 150, range: 200, speed: 45, periodMs: 1000, push: 0, visualScale: 0.32, ability: { kind: 'electric', links: 4, bounceRange: 100, sustain: { durationMs: 1000, tickMs: 200, cooldownMs: 1000 } } },
+        gunner: { name: '기관총병', description: '7연사 후 재장전', count: 3, affinity: ['archer','charger'], ...combatStats(1.5,1.6), radius: 10, impactMass: 150, range: 220, speed: 40, periodMs: 1000, push: 0, visualScale: 0.32, ability: { kind: 'gunner', sustain: { windupMs: 100, durationMs: 1400, tickMs: 200, cooldownMs: 600 } } },
+        roller: { name: '철구병', description: '가속 구르기와 실제 충돌 피해', count: 1, affinity: ['shield','charger'], ...combatStats(5.5,0), radius: 21, impactMass: 650, range: 0, speed: 220, periodMs: 1000, push: 0, visualScale: 42/138, ability: { kind: 'roller', topSpeed: 220, launchSpeedRatio: 0.5, drag: 0.6, turnRateSlow: 180, turnRateTop: 45, wallRestitution: 0.6, damagePerImpulse: 0.002, rehitMs: 500, liftRatio: 0.5 } },
+        leaper: { name: '도약병', description: '물리 도약 후 착지 광역 타격', count: 2, affinity: ['spear','charger'], ...combatStats(3,4), radius: 12, impactMass: 240, range: 27, speed: 58, periodMs: 1000, push: 10, visualScale: 0.35, ability: { kind: 'leap', range: 160, windupMs: 400, lift: 300, radius: 80, damage: 40, push: 30, recoverMs: 500, cooldownMs: 1500 } },
+        sweeper: { name: '휩쓸기병', description: '평타 4회 후 양주먹 휩쓸기', count: 1, affinity: ['shield','spear'], ...combatStats(6.5,4.5), radius: 23, impactMass: 550, range: 40, speed: 48, periodMs: 650, push: 12, visualScale: 0.45, ability: { kind: 'sweep', every: 5, splashRadius: 25, splashRatio: 0.5, radius: 115, windupMs: 500, activeMs: 500, recoverMs: 300, push: 32 } },
+        bowler: { name: '볼링병', description: '평타 4회 후 볼링공 투구', count: 1, affinity: ['shield','thrower'], ...combatStats(5,4), radius: 21, impactMass: 500, range: 40, speed: 48, periodMs: 650, push: 12, visualScale: 0.42, ability: { kind: 'bowl', every: 5, splashRadius: 25, splashRatio: 0.5, windupMs: 300, swingMs: 200, followMs: 300, ball: { radius: 37*0.42, mass: 900, speed: 420, drag: 0.8, curve: 0.7, hookMs: 1100, wallRestitution: 0.72, damagePerImpulse: 0.002, damageCap: 60, rehitMs: 600, minHitSpeed: 50, lifeMs: 4800, liftRatio: 0.5 } } },
+    });
+    const allTypes = Object.freeze({ ...types, ...specialTypes });
+    const specialKeys = Object.keys(specialTypes);
+    const combinationWeights = (a,b) => specialKeys.map(type=>({type,weight:1+2*Number(specialTypes[type].affinity.includes(a))+2*Number(specialTypes[type].affinity.includes(b)),count:specialTypes[type].count}));
+    function drawCombination(a,b,value){
+        const pool=combinationWeights(a,b);
+        let ticket=Math.floor(value*pool.reduce((n,e)=>n+e.weight,0));
+        return pool.find(e=>(ticket-=e.weight)<0).type;
+    }
     const giants = {
         bulwark: {
             name: '방패 거인',
@@ -349,7 +367,7 @@ globalThis.Battle = (() => {
             dy = a.y - b.y;
         return dx * dx + dy * dy;
     }
-    const emptyCounts = () => Object.fromEntries(Object.keys(types).map((key) => [key, 0]));
+    const emptyCounts = () => Object.fromEntries(Object.keys(allTypes).map((key) => [key, 0]));
     function structure(tickTime, kind, id, x, y, side, route) {
         const spec = defense[kind];
         return {
@@ -653,6 +671,7 @@ globalThis.Battle = (() => {
             this.researchLevels = [blankResearch(), blankResearch()];
             this.reservedPopulation = () => 0;
             this.projectiles = [];
+            this.specialBalls = [];
             // Completed poses are presentation output for this tick only, outside gameplay/checkpoints.
             // The renderer can connect the final flight segment before hiding the shot at impact.
             this.finishedProjectiles = [];
@@ -887,7 +906,7 @@ globalThis.Battle = (() => {
         ) {
             if (
                 this.winner !== -1 ||
-                !Object.hasOwn(types, type) ||
+                !Object.hasOwn(allTypes, type) ||
                 !(side === 0 || side === 1) ||
                 !Number.isSafeInteger(count) ||
                 count < 1
@@ -897,7 +916,7 @@ globalThis.Battle = (() => {
             count = Math.min(count, settings.armyLimit - this.count(side));
             if (count <= 0) return 0;
             const base = this.bases[side],
-                archetype = types[type],
+                archetype = allTypes[type],
                 facing = side === 0 ? 1 : -1;
             const hp = archetype.hp * hpMultiplier,
                 damage = archetype.damage * attackMultiplier;
@@ -917,7 +936,7 @@ globalThis.Battle = (() => {
                     : { ...archetype, hp: combatInteger(hp), damage };
             const cols = Math.ceil(Math.sqrt(count * 0.72));
             const rows = Math.ceil(count / cols);
-            const spacing = Math.min(15, 390 / Math.max(cols, rows));
+            const spacing = Math.min(Math.max(15,(archetype.radius??6.5)*2+4), 390 / Math.max(cols, rows));
             const angle = this.random(this.nextId) * 0.28 - 0.14;
             const cos = Math.cos(angle),
                 sin = Math.sin(angle);
@@ -1738,6 +1757,11 @@ globalThis.Battle = (() => {
     }
     return {
         types,
+        allTypes,
+        specialTypes,
+        specialKeys,
+        combinationWeights,
+        drawCombination,
         giants,
         research,
         tactics,
