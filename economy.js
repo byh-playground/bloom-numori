@@ -935,6 +935,7 @@
         }
         release(side, slot, route = 'bridge', trackRoute = true) {
             const s = this.sides[side];
+            if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
             if (!Number.isSafeInteger(slot) || slot < 0 || slot >= s.held.length)
                 return { ok: false, reason: '출격 대기 슬롯을 확인하세요.' };
             if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
@@ -1016,6 +1017,7 @@
         equalsState(side) {
             if (!this.strategyEnabled) return null;
             const s = this.sides[side];
+            if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
             const remainingMs = Math.max(0, s.equalsNextMs - Math.round(this.time * 1000));
             return {
                 count: s.inventory['='] || 0,
