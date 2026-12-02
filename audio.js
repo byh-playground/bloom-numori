@@ -125,6 +125,45 @@ globalThis.NumoriAudio = (() => {
         if (key === 'spawn' || key === 'bonus') impact(0.23, 310, 0.22);
         if (key === 'destroy') impact(0.27, 240, 0.36);
     }
+    function combatFeedback() {
+        const seen = new Set();
+        let lastImpact = -Infinity;
+        return (battle, visible) => {
+            const groups = new Map();
+            for (const [id, event] of battle.damageFx) {
+                if (seen.has(id) || battle.time < event.born) continue;
+                seen.add(id);
+                if (!visible(event.x, event.y) || battle.time - event.born > 0.25) continue;
+                const key = event.critical ? 'critical' : event.style;
+                const group = groups.get(key);
+                if (!group) groups.set(key, { event, count: 1 });
+                else {
+                    group.count++;
+                    if (event.amount > group.event.amount) group.event = event;
+                }
+            }
+            for (const id of seen) if (!battle.damageFx.has(id)) seen.delete(id);
+            const now = performance.now();
+            if (!groups.size || now - lastImpact < 75) return;
+            lastImpact = now;
+            const priority = ({ event }) =>
+                event.amount + (event.critical ? 100 : 0) + (/blast/i.test(event.style) ? 20 : 0);
+            const sounds = [...groups.values()].sort((a, b) => priority(b) - priority(a));
+            for (const { event, count } of sounds.slice(0, 2)) {
+                const block = event.style === 'blocked' || event.style === 'brace';
+                const blast = /blast/i.test(event.style);
+                const arrow = event.style === 'arrow';
+                const hz = block ? 1350 : blast ? 240 : arrow ? 1850 : event.style === 'thrust' ? 1100 : 580;
+                const duration = blast ? 0.17 : arrow ? 0.055 : 0.085;
+                impact(duration, hz, Math.min(0.38, 0.17 + Math.log2(count + 1) * 0.035), block ? 2 : 1);
+                if (event.critical || blast || block) {
+                    const frequency = event.critical ? 920 : block ? 440 : 85;
+                    tone(frequency, 0.1, event.critical ? 'triangle' : 'sine', 0.1, 0,
+                        event.critical ? 1.4 : 0.55);
+                }
+            }
+        };
+    }
     function music(time) {
         const beat = Math.floor(time / 0.48);
         if (beat === lastBeat) return;
@@ -135,5 +174,5 @@ globalThis.NumoriAudio = (() => {
         if (i % 4 !== 3) tone(220 * 2 ** (melody[i] / 12), 0.43, 'sine', 0.036);
         if (!(i % 4)) tone(110 * 2 ** ([0, -3, -5, -7][i / 4] / 12), 1.2, 'triangle', 0.04);
     }
-    return { settings, update, unlock, play, music };
+    return { settings, update, unlock, play, music, combatFeedback };
 })();
