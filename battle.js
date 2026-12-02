@@ -1283,8 +1283,8 @@ globalThis.Battle = (() => {
                 timing.windup = 0;
                 timing.recoil = this.tickTime.advance(timing.recoil);
                 timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
-            if (u.frenzyUntil > this.time)
-                timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
+                if (u.frenzyUntil > this.time)
+                    timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
                 u.attack = 0;
                 u.moving = false;
                 u.braced = false;
@@ -1419,10 +1419,17 @@ globalThis.Battle = (() => {
             const lanes = this.layout.activeRoutes.map((route) => {
                 const own = allies.filter((u) => u.route === route);
                 const foe = enemies.filter((u) => u.route === route);
-                return { route, own, foe, missing: own.reduce((n, u) => n + u.maxHp - u.hp, 0) };
+                const bounds = (list) => list.reduce(
+                    (span, u) => [Math.min(span[0], u.x), Math.max(span[1], u.x)],
+                    [Infinity, -Infinity],
+                );
+                const [a0, a1] = bounds(own);
+                const [b0, b1] = bounds(foe);
+                const fighting = own.length && foe.length && Math.max(0, a0 - b1, b0 - a1) <= 200;
+                return { route, own, foe, fighting, missing: own.reduce((n, u) => n + u.maxHp - u.hp, 0) };
             });
             const most = (score) => lanes.reduce((best, lane) => score(lane) > score(best) ? lane : best);
-            const engaged = most((l) => Math.min(l.own.length, l.foe.length));
+            const engaged = most((l) => l.fighting ? Math.min(l.own.length, l.foe.length) : 0);
             const injured = most((l) => l.missing);
             const weak = most((l) => l.foe.length - l.own.length);
             const room = settings.armyLimit - this.count(side) - this.reservedPopulation(side);
@@ -1437,7 +1444,7 @@ globalThis.Battle = (() => {
             const choices = [];
             if (cluster.length) choices.push('bombard', 'shock');
             if (injured.missing > 0) choices.push('heal');
-            if (engaged.own.length && engaged.foe.length) choices.push('guard', 'frenzy');
+            if (engaged.fighting) choices.push('guard', 'frenzy');
             if (room > 0) choices.push('reinforce');
             if (!choices.length) return;
             const serial = ++camp.serial;
@@ -1544,7 +1551,7 @@ globalThis.Battle = (() => {
             this.fireDefenses();
             for (const u of this.units) if (u.hp > 0) this.advanceUnit(u, dt);
             this.impactPhysics.solve(dt);
-            this.captureTactics(dt);
+            if (this.winner < 0) this.captureTactics(dt);
             let keep = 0;
             for (const u of this.units) if (u.hp > 0) this.units[keep++] = u;
             this.units.length = keep;
