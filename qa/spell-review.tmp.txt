@@ -169,3 +169,32 @@ try{
     await sheet('mobile',['mobile meteor','mobile lightning','mobile blackhole','mobile laser','mobile tornado','reduced blackhole'],325);
     console.log('SPELL_PASS '+JSON.stringify({cases:rows.length,browser:browser.version(),version:rows[0].version}));
 } finally {await browser.close();server.close();}
+
+const sync = await import('node:module');
+const require = sync.createRequire(import.meta.url);
+for(const path of ['../vendor/gamekit-core.js','../math.js','../battle.js','../ai-solver.js','../economy.js','../match-session.js']) require(path);
+for(let seed=1;seed<=20;seed++){
+    const queue=[],errors=[];
+    const make=role=>globalThis.NumoriMatch.create({role,seed,send(packet){queue.push([role,structuredClone(packet)]);return true;},onFailure:reason=>errors.push([role,reason])});
+    const host=make('host'),guest=make('guest');
+    const flush=()=>{while(queue.length){const [role,packet]=queue.shift();(role==='host'?guest:host).receive(packet);}};
+    host.open();flush();guest.open();flush();
+    assert.ok(host.ready&&guest.ready);
+    for(const match of [host,guest]){
+        const b=match.battle,B=globalThis.Battle;
+        const pin=(side,type,x,y,route)=>{
+            b.deployUnit(side,type,B.types[type],x,y,{route,waypoint:route==='upper'?3:1,offset:0});
+            const u=b.units.at(-1);u.spec={...u.spec,speed:0,range:0,periodMs:1000000};
+        };
+        pin(0,'shield',1500,580,'upper');
+        for(let i=0;i<22;i++)pin(1,'shield',1480+i%8*18,860+Math.floor(i/8)*18,'bridge');
+    }
+    for(let i=0;i<150;i++){host.step();flush();guest.step();flush();}
+    const snap=m=>JSON.stringify({tick:m.battle.tick,last:m.battle.tacticalStation.last,active:m.battle.tacticalStation.active,units:m.battle.units.map(u=>[u.id,u.hp,u.x,u.y,u.vx,u.vy,u.z,u.vz]),fallen:m.battle.fallen.map(u=>[u.id,u.x,u.y,u.z])});
+    assert.deepEqual(errors,[]);
+    assert.equal(snap(host),snap(guest),'session drift seed '+seed);
+    assert.ok(host.battle.tacticalStation.last,'missing cast seed '+seed);
+    console.log('SPELL_SYNC '+JSON.stringify({seed,kind:host.battle.tacticalStation.last.kind,tick:host.battle.tick}));
+    host.close();guest.close();
+}
+console.log('SPELL_SYNC_PASS 20');

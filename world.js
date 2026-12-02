@@ -1471,10 +1471,7 @@
             lightning: ['#a3dcff', 'M4 -19 -12 3 H-2 L-6 19 14 -5 H3Z'],
             blackhole: ['#bf96ff', 'M0 -18 A18 18 0 1 1 -1 -18 L0 -9 A9 9 0 1 0 1 -9Z'],
             laser: ['#ffe27d', 'M-18 -5 H7 L7 -13 19 0 7 13 V5 H-18Z'],
-            tornado: [
-                '#ff9360',
-                'M-18 -14 H18 L13 -7 H-13Z M-12 -3 H12 L8 4 H-8Z M-7 8 H7 L0 18Z',
-            ],
+            tornado: ['#ff9360', 'M-18 -14 H18 L13 -7 H-13Z M-12 -3 H12 L8 4 H-8Z M-7 8 H7 L0 18Z'],
         };
         const tacticArt = Object.fromEntries(
             Object.entries(tacticStyles).map(([kind, [color, symbol]]) => [
@@ -1559,15 +1556,19 @@
             oval(g, 0, 0, 88, 88, glow);
             for (let i = 0; i < 4; i++) {
                 g.save();
-                g.rotate(i * Math.PI / 2);
-                path(g, 'M-83 -4 Q-50 -82 24 -56 Q60 -42 30 0 Q21 14 6 6 Q35 -41 -21 -42Z', '#c2a0ff');
+                g.rotate((i * Math.PI) / 2);
+                path(
+                    g,
+                    'M-83 -4 Q-50 -82 24 -56 Q60 -42 30 0 Q21 14 6 6 Q35 -41 -21 -42Z',
+                    '#c2a0ff',
+                );
                 g.restore();
             }
             oval(g, 0, 0, 27, 27, '#241c39', '#e0caff', 2);
         });
         const tornadoArt = bake(130, 170, 65, 145, (g) => {
             const glow = g.createLinearGradient(0, -130, 0, 5);
-            glow.addColorStop(0, '#ffad6575');
+            glow.addColorStop(0, '#ff9149b0');
             glow.addColorStop(1, '#e34e3b');
             path(g, 'M-59 -130 Q0 -153 59 -130 Q18 -65 13 0 Q0 15 -13 0 Q-18 -65 -59 -130Z', glow);
             for (let i = 0; i < 5; i++) {
@@ -1576,8 +1577,8 @@
                 g.save();
                 g.translate(0, y);
                 g.scale(width / 50, 1);
-                path(g, 'M-48 -8 Q12 22 48 -8 Q38 14 0 16 Q-38 14 -48 -8Z', '#fff0a7');
-                path(g, 'M-48 -8 Q0 -24 48 -8 Q0 -14 -48 -8Z', '#ff854c');
+                path(g, 'M-48 -8 Q12 22 48 -8 Q38 14 0 16 Q-38 14 -48 -8Z', '#ffcb62');
+                path(g, 'M-48 -8 Q0 -24 48 -8 Q0 -14 -48 -8Z', '#f76b37');
                 g.restore();
             }
         });
@@ -2328,8 +2329,9 @@
                 m.restore();
                 if (fresh && Number.isFinite(last.x) && Number.isFinite(last.y)) {
                     const color = tacticStyles[last.kind][0];
-                    const x = last.x * mx;
-                    const y = mapY(last.y);
+                    const target = Battle.tacticPosition(last, ageMs);
+                    const x = target.x * mx;
+                    const y = mapY(target.y);
                     oval(m, x, y, 8, 8, 'transparent', '#483b66', 4);
                     oval(m, x, y, 8, 8, 'transparent', color, 2);
                 }
@@ -2723,7 +2725,21 @@
             const alpha = hitAgeMs < 0 ? 0.24 : Math.max(0, 1 - hitAgeMs / 900);
             if (ground) {
                 if (gpu)
-                    gpu.part(linePixel, 1, 1, 1, 1, dx, dy, nx, ny, x - nx / 2, y - ny / 2, alpha * 0.65, [1, 0.79, 0.26, 1]);
+                    gpu.part(
+                        linePixel,
+                        1,
+                        1,
+                        1,
+                        1,
+                        dx,
+                        dy,
+                        nx,
+                        ny,
+                        x - nx / 2,
+                        y - ny / 2,
+                        alpha * 0.65,
+                        [1, 0.79, 0.26, 1],
+                    );
                 else {
                     c.save();
                     c.globalAlpha *= alpha * 0.65;
@@ -2743,17 +2759,24 @@
                 tacticStroke(x, y, dx, dy, 3, '#fff1ad', 0.9);
                 return;
             }
-            tacticStroke(x, y - 20, dx, dy, 38, '#ffc54f', alpha * 0.65);
-            tacticStroke(x, y - 20, dx, dy, 16, '#fff3ad', alpha);
-            tacticStroke(x, y - 20, dx, dy, 5, '#fffef2', alpha);
-            stampTactic(tacticArt.laser.glyph, last.x, last.y * K - 90, clamp(0.95 / zoom, 0.65, 1.5), alpha);
+            const core = Math.max(0, 1 - hitAgeMs / 350);
+            tacticStroke(x, y - 20, dx, dy, 38, '#ffc54f', core * 0.65);
+            tacticStroke(x, y - 20, dx, dy, 16, '#fff3ad', core);
+            tacticStroke(x, y - 20, dx, dy, 5, '#fffef2', core);
+            stampTactic(
+                tacticArt.laser.glyph,
+                last.x,
+                last.y * K - 90,
+                clamp(0.95 / zoom, 0.65, 1.5),
+                alpha,
+            );
         }
         function drawTacticLightning(f) {
             const alpha = clamp(1 - f.age / f.life, 0, 1);
             const x = f.x;
-            const y = f.y * K - 20;
+            const y = f.y * K - 48;
             const startX = f.count === 0 ? x : x + f.dx;
-            const startY = f.count === 0 ? y - 155 : y + f.dy * K;
+            const startY = f.count === 0 ? y - 140 : y + f.dy * K;
             const dx = x - startX;
             const dy = y - startY;
             const length = Math.hypot(dx, dy) || 1;
@@ -2762,14 +2785,17 @@
                 py = startY;
             for (let i = 1; i <= 5; i++) {
                 const shift = i === 5 ? 0 : Math.sin(f.seed + i * 2.4) * wiggle;
-                const sx = startX + dx * i / 5 - dy / length * shift;
-                const sy = startY + dy * i / 5 + dx / length * shift;
+                const sx = startX + (dx * i) / 5 - (dy / length) * shift;
+                const sy = startY + (dy * i) / 5 + (dx / length) * shift;
                 tacticStroke(px, py, sx - px, sy - py, 12, '#6cb5ff', alpha * 0.55);
                 tacticStroke(px, py, sx - px, sy - py, 4, '#e8f8ff', alpha);
                 px = sx;
                 py = sy;
             }
-            stampTactic(tacticSpark, x, y, 1.4, alpha);
+            tacticStroke(x, y, 0, 27, 9, '#6cb5ff', alpha * 0.6);
+            tacticStroke(x, y, 0, 27, 3, '#e8f8ff', alpha);
+            stampTactic(tacticSpark, x, y + 20, 1.4, alpha);
+            if (f.count === 0) stampTactic(tacticArt.lightning.glyph, x, y - 42, 0.8, alpha);
         }
         function drawTacticSpell(last, ageMs, ground) {
             if (ageMs < 0) return;
@@ -2791,11 +2817,18 @@
                 if (!fade) return;
                 if (ground) stampTactic(art.ring, x, y, spec.radius / 100, fade);
                 else {
-                    stampTactic(tornadoArt, x, y, 0.95, fade * 0.92);
+                    const sway = moving ? Math.sin(ageMs / 90) * 0.055 : 0;
+                    stampTactic(tornadoArt, x, y, 0.95, fade * 0.92, sway);
                     if (moving)
                         for (let i = 0; i < 8; i++) {
-                            const angle = i * Math.PI / 4 + ageMs / 90;
-                            stampTactic(tacticSpark, x + Math.cos(angle) * 44, y - 30 - (i % 4) * 22 + Math.sin(angle) * 13, 0.7, fade);
+                            const angle = (i * Math.PI) / 4 + ageMs / 90;
+                            stampTactic(
+                                tacticSpark,
+                                x + Math.cos(angle) * 44,
+                                y - 30 - (i % 4) * 22 + Math.sin(angle) * 13,
+                                0.7,
+                                fade,
+                            );
                         }
                 }
                 return;
@@ -2804,26 +2837,40 @@
                 const p = ageMs / spec.windupMs;
                 if (ground) {
                     stampTactic(art.ring, x, y, spec.radius / 100, 0.65 + p * 0.35);
+                    if (last.kind === 'blackhole')
+                        stampTactic(vortexArt, x, y - 8, 0.95 + p * 0.15, 0.88, moving ? p * 5 : 0);
                     return;
                 }
                 if (last.kind === 'meteor') {
                     const height = moving ? 240 * (1 - p * p) : 100;
                     stampTactic(meteorArt, x, y - height, 1, 1);
                 } else {
-                    stampTactic(vortexArt, x, y - 35, 0.9 + p * 0.25, 0.95, moving ? p * 5 : 0);
+                    stampTactic(art.glyph, x, y - 94, 0.85, 0.9);
                     if (moving)
                         for (let i = 0; i < 10; i++) {
-                            const a = i * Math.PI / 5 + p * 4;
+                            const a = (i * Math.PI) / 5 + p * 4;
                             const r = spec.radius * (1 - p * 0.8);
-                            stampTactic(tacticSpark, x + Math.cos(a) * r, y + Math.sin(a) * r * K - 20, 0.7, 0.85);
+                            stampTactic(
+                                tacticSpark,
+                                x + Math.cos(a) * r,
+                                y + Math.sin(a) * r * K - 20,
+                                0.7,
+                                0.85,
+                            );
                         }
                 }
                 return;
             }
             const impactAgeMs = ageMs - spec.windupMs;
             drawTacticBurst(last.kind, x, y, impactAgeMs, spec.radius, ground);
-            if (!ground && last.kind === 'blackhole' && impactAgeMs < 400)
-                stampTactic(vortexArt, x, y - 25, 1.2 + impactAgeMs / 500, (1 - impactAgeMs / 400) * 0.8);
+            if (ground && last.kind === 'blackhole' && impactAgeMs < 400)
+                stampTactic(
+                    vortexArt,
+                    x,
+                    y - 8,
+                    1.2 + impactAgeMs / 500,
+                    (1 - impactAgeMs / 400) * 0.8,
+                );
         }
         function drawTacticCast(station, time, visible, ground = false) {
             if (!station) return;
@@ -3686,7 +3733,10 @@
                 roleFx = 0;
             for (const f of b?.effects ?? [])
                 if (visible(f.x, f.y)) {
-                    if (['summon', 'bonus', 'tacticLightning'].includes(f.kind) || combatFx?.owns(f.kind))
+                    if (
+                        ['summon', 'bonus', 'tacticLightning'].includes(f.kind) ||
+                        combatFx?.owns(f.kind)
+                    )
                         continue;
                     if (f.kind === 'towerDestroy') {
                         drawTowerCollapse(f);
@@ -3793,7 +3843,12 @@
                         text += ' · ' + Math.ceil(Math.max(0, tactic.nextSpawn - t)) + '초';
                     else if (tactic.progress >= 1) text += ' · 대상 대기';
                     else if (tactic.claimant >= 0)
-                        text += ' · ' + Math.ceil(Battle.settings.tacticCaptureSeconds * (1 - tactic.progress)) + '초';
+                        text +=
+                            ' · ' +
+                            Math.ceil(
+                                Battle.settings.tacticCaptureSeconds * (1 - tactic.progress),
+                            ) +
+                            '초';
                     tag(
                         tactic.x,
                         upperY,

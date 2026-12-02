@@ -290,8 +290,16 @@ globalThis.Battle = (() => {
         if (spell.kind !== 'tornado') return { x: spell.x, y: spell.y };
         const spec = tactics.tornado;
         const p = clamp(ageMs / spec.durationMs, 0, 1);
-        const start = clamp(spell.x - (spell.side === 0 ? 1 : -1) * spec.distance / 2, 0, settings.width);
-        const end = clamp(spell.x + (spell.side === 0 ? 1 : -1) * spec.distance / 2, 0, settings.width);
+        const start = clamp(
+            spell.x - ((spell.side === 0 ? 1 : -1) * spec.distance) / 2,
+            0,
+            settings.width,
+        );
+        const end = clamp(
+            spell.x + ((spell.side === 0 ? 1 : -1) * spec.distance) / 2,
+            0,
+            settings.width,
+        );
         return { x: start + (end - start) * p, y: spell.y };
     }
     function inLaser(unit, spell) {
@@ -495,8 +503,8 @@ globalThis.Battle = (() => {
             if (distance < 1) return;
             const reach = Math.min(speed * Math.sqrt(100 / this.mass(target)), distance / dt);
             const blend = 1 - Math.exp(-12 * dt);
-            target.vx += (dx / distance * reach - target.vx) * blend;
-            target.vy += (dy / distance * reach - target.vy) * blend;
+            target.vx += ((dx / distance) * reach - target.vx) * blend;
+            target.vy += ((dy / distance) * reach - target.vy) * blend;
         }
         retire(u) {
             u.deathAt = this.field.time;
@@ -852,7 +860,14 @@ globalThis.Battle = (() => {
         effect(kind, x, y, side, life = 0.35, detail = {}) {
             if (
                 this.effects.length >= settings.maxEffects &&
-                !['summon', 'bonus', 'capture', 'destroy', 'towerDestroy', 'tacticLightning'].includes(kind)
+                ![
+                    'summon',
+                    'bonus',
+                    'capture',
+                    'destroy',
+                    'towerDestroy',
+                    'tacticLightning',
+                ].includes(kind)
             )
                 return;
             this.effects.push({ kind, x, y, side, born: this.time, age: 0, life, ...detail });
@@ -1531,19 +1546,30 @@ globalThis.Battle = (() => {
                 let best = -1;
                 for (let i = 0; i < 8; i++) {
                     const candidate = (i * Math.PI) / 8;
-                    const hits = enemies.filter((u) => inLaser(u, { x, y, angle: candidate })).length;
+                    const hits = enemies.filter((u) =>
+                        inLaser(u, { x, y, angle: candidate }),
+                    ).length;
                     if (hits > best) {
                         best = hits;
                         angle = candidate;
                     }
                 }
             }
-            camp.last = { side, kind, route: cluster[0].route, time: this.time, serial, x, y, angle };
+            camp.last = {
+                side,
+                kind,
+                route: cluster[0].route,
+                time: this.time,
+                serial,
+                x,
+                y,
+                angle,
+            };
             camp.active = { ...camp.last, step: 0, hits: [], fromX: x, fromY: y };
             camp.progress = 0;
             camp.claimant = -1;
             camp.nextSpawn = this.time + settings.tacticRespawnSeconds;
-            this.advanceTactic(dt);
+            if (kind !== 'blackhole') this.advanceTactic(dt);
         }
         advanceTactic(dt) {
             const camp = this.tacticalStation;
@@ -1553,7 +1579,11 @@ globalThis.Battle = (() => {
             const ageMs = Math.max(0, Math.round((this.time - spell.time) * 1000));
             const enemies = this.units.filter((u) => u.hp > 0 && u.side !== spell.side);
             const center = tacticPosition(spell, ageMs);
-            const source = { ...center, side: spell.side, spec: { impactMass: 240, criticalChance: 0 } };
+            const source = {
+                ...center,
+                side: spell.side,
+                spec: { impactMass: 240, criticalChance: 0 },
+            };
             const finish = () => {
                 camp.active = null;
             };
@@ -1584,11 +1614,13 @@ globalThis.Battle = (() => {
                 if (ageMs < spell.step * spec.intervalMs) return;
                 const from = { x: spell.fromX, y: spell.fromY };
                 let target = null;
-                let best = spec.jumpRadius ** 2;
+                const first = spell.step === 0;
+                let best = first ? Infinity : -1;
                 for (const u of enemies) {
                     if (spell.hits.includes(u.id)) continue;
                     const distance = distance2(u, from);
-                    if (distance > best) continue;
+                    if (distance > spec.jumpRadius ** 2) continue;
+                    if (first ? distance > best : distance < best) continue;
                     if (distance === best && target && u.id > target.id) continue;
                     best = distance;
                     target = u;
