@@ -1,9 +1,7 @@
-/* One picker, fixed type order, for research, summoning and prepared orders. */
+/* One picker, fixed type order, for research and non-consuming unit selection. */
 globalThis.NumoriUnitPicker = (() => {
     'use strict';
     const types = Object.freeze(['shield', 'archer', 'spear', 'charger', 'thrower']);
-    const routes = ['upper', 'bridge', 'supply'];
-    const routeLabels = ['← 상단', '중앙', '하단 →'];
     const make = (tag, className, text = '') => {
         const node = document.createElement(tag);
         node.className = className;
@@ -40,21 +38,13 @@ globalThis.NumoriUnitPicker = (() => {
         fan.append(...buttons);
         const detail = make('div', 'up-detail');
         detail.setAttribute('role', 'status');
-        const routeRow = make('div', 'up-routes');
-        const routeNodes = routes.map((route, i) => {
-            const node = make('span', 'up-route', routeLabels[i]);
-            node.dataset.unitRoute = route;
-            return node;
-        });
-        routeRow.append(...routeNodes);
-        root.append(title, fan, detail, routeRow);
+        root.append(title, fan, detail);
         document.body.append(root);
         let anchor,
             mode = '',
             items = [],
             selected = null,
-            current = null,
-            route = 'bridge';
+            current = null;
         let signature = '';
         function position() {
             const rect = anchor.getBoundingClientRect();
@@ -72,9 +62,8 @@ globalThis.NumoriUnitPicker = (() => {
                     : Math.max(5, Math.min(window.innerHeight - height - 5, rect.bottom + 5))) +
                 'px';
         }
-        function highlight(type = null, nextRoute = 'bridge') {
+        function highlight(type = null) {
             selected = type;
-            route = nextRoute;
             for (const button of buttons) {
                 button.dataset.selected = String(button.dataset.unitChoice === type);
                 button.dataset.current = String(button.dataset.unitChoice === current);
@@ -84,13 +73,8 @@ globalThis.NumoriUnitPicker = (() => {
                 item?.detail ??
                 (mode === 'research'
                     ? '병종을 고르면 강화 효과와 연구 비용을 확인해요.'
-                    : mode === 'select'
-                      ? '다음 출격에 사용할 병종을 선택하세요.'
-                      : '병종 위에서 놓거나 전선까지 이동해 놓으세요.');
+                    : '다음 출격에 사용할 병종을 선택하세요.');
             if (detail.textContent !== message) detail.textContent = message;
-            routeRow.dataset.chosen = String(Boolean(type));
-            for (const node of routeNodes)
-                node.dataset.selected = String(node.dataset.unitRoute === route && Boolean(type));
         }
         function update(nextItems, nextCurrent = current) {
             items = nextItems;
@@ -111,14 +95,13 @@ globalThis.NumoriUnitPicker = (() => {
                 button.querySelector('.up-extra').textContent = item.extra || '';
                 paint(button);
             }
-            highlight(selected, route);
+            highlight(selected);
         }
         function show(trigger, nextMode, nextItems, nextCurrent = null, focus = false) {
             if (!root.hidden) hide();
             anchor = trigger;
             mode = nextMode;
             selected = null;
-            route = 'bridge';
             signature = '';
             root.hidden = false;
             root.dataset.mode = mode;
@@ -126,14 +109,7 @@ globalThis.NumoriUnitPicker = (() => {
                 'aria-label',
                 mode === 'research' ? '연구 병종 선택' : '소환 병종 선택',
             );
-            title.textContent =
-                mode === 'research'
-                    ? '병종 연구 · 놓으면 시작'
-                    : mode === 'hold'
-                      ? '병력 준비 · 병종 선택'
-                      : '병종 선택 · 놓으면 출격';
-            if (mode === 'select') title.textContent = '다음 출격 병종';
-            routeRow.hidden = mode !== 'produce';
+            title.textContent = mode === 'research' ? '병종 연구 · 놓으면 시작' : '다음 출격 병종 · 놓으면 선택';
             update(nextItems, nextCurrent);
             position();
             trigger.setAttribute('aria-expanded', 'true');
@@ -177,17 +153,13 @@ globalThis.NumoriUnitPicker = (() => {
             }
             return nearest;
         }
-        function routeAt(x, y) {
-            if (routeRow.hidden || !selected) return null;
-            return routeNodes.find((node) => contains(x, y, node))?.dataset.unitRoute ?? null;
-        }
         root.addEventListener('click', (event) => {
             const button = event.target.closest('[data-unit-choice]');
             if (!button) return;
             const type = button.dataset.unitChoice;
             const chosenMode = mode;
             hide(true);
-            onChoose?.(type, chosenMode, 'bridge');
+            onChoose?.(type, chosenMode);
         });
         root.addEventListener('pointerover', (event) => {
             const button = event.target.closest('[data-unit-choice]');
@@ -217,7 +189,6 @@ globalThis.NumoriUnitPicker = (() => {
             update,
             highlight,
             hit,
-            routeAt,
             get visible() {
                 return !root.hidden;
             },
