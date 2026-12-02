@@ -275,21 +275,7 @@ globalThis.NumoriCombatFx = (() => {
                     y = f.y * v.heightScale;
                 if (!placed(accepted, x, y, 28 / v.zoom, f.kind)) continue;
                 const a = f.age / f.life;
-                if (f.kind === 'landing') {
-                    const spread = 5 + 15 * t;
-                    for (const sign of [-1, 1]) {
-                        stamp(
-                            c,
-                            'puff',
-                            side,
-                            x + sign * spread,
-                            y - 3,
-                            12 + 6 * t,
-                            0,
-                            fade * 0.75,
-                        );
-                    }
-                } else if (largeImpacts.has(f.kind)) {
+                if (largeImpacts.has(f.kind)) {
                     const radius = f.radius * (v.reducedMotion ? 1 : 0.75 + 0.25 * Math.sqrt(a));
                     const shade =
                         f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
@@ -340,7 +326,12 @@ globalThis.NumoriCombatFx = (() => {
                 fade = 1 - a;
             const dir = Math.atan2((f.dy || 0) * v.heightScale, f.dx ?? 1);
             const side = f.side;
-            if (largeImpacts.has(f.kind)) {
+            if (f.kind === 'landing') {
+                const spread = 5 + 15 * t;
+                for (const sign of [-1, 1]) {
+                    stamp(c, 'puff', side, x + sign * spread, y - 3, 12 + 6 * t, 0, fade * 0.75);
+                }
+            } else if (largeImpacts.has(f.kind)) {
                 const flare = Math.max(0, 1 - a * 2.1);
                 if (flare > 0) {
                     const sweep = f.giantKind === 'bulwark';
