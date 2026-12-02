@@ -62,7 +62,14 @@ globalThis.NumoriFTUE = (() => {
     }
 
     function create({
-        screen, guide, economy, side, editor, route, guided = false, practice = false,
+        screen,
+        guide,
+        economy,
+        side,
+        editor,
+        route,
+        guided = false,
+        practice = false,
     }) {
         const label = guide.querySelector('#guideCount');
         const message = guide.querySelector('#guideText');
@@ -133,7 +140,10 @@ globalThis.NumoriFTUE = (() => {
                 paintResearch(
                     'research-submit',
                     caption,
-                    '정답! 연구 제출을 눌러요. · ' + (r.correct + 1) + '/' + economy.config.researchStreak,
+                    '정답! 연구 제출을 눌러요. · ' +
+                        (r.correct + 1) +
+                        '/' +
+                        economy.config.researchStreak,
                     editorControl('[data-action="produce"]'),
                 );
                 return;
@@ -146,7 +156,9 @@ globalThis.NumoriFTUE = (() => {
                 'research-solve',
                 caption,
                 copy,
-                step ? editorControl(step.selector) : editorControl('[data-action="clear"]:enabled'),
+                step
+                    ? editorControl(step.selector)
+                    : editorControl('[data-action="clear"]:enabled'),
             );
         }
         function complete() {
@@ -195,8 +207,7 @@ globalThis.NumoriFTUE = (() => {
                 lastResearchResult = result;
             // Wait until the dispatch draft is restored/cleared by the real editor before
             // computing the protected stock. Retry support only fills the actual shortage.
-            if (economy.prepareResearchPractice(side, editor.reservations()))
-                editor.refresh();
+            if (economy.prepareResearchPractice(side, editor.reservations())) editor.refresh();
             researchReady(lastResearchResult?.reason ?? '');
         }
 
@@ -277,13 +288,26 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function onExpression(ast) {
-            if (!active || stage === 'success' || (practice && (launched || economy.sides[side].research))) return;
+            if (
+                !active ||
+                stage === 'success' ||
+                (practice && (launched || economy.sides[side].research))
+            )
+                return;
             if (!ast) {
                 show('start', 'number');
                 return;
             }
             const routeKey = route();
-            const result = economy.preview(side, 'summon', ast, editor.otherCosts(), routeKey, false, editor.selectedType?.() ?? null);
+            const result = economy.preview(
+                side,
+                'summon',
+                ast,
+                editor.otherCosts(),
+                routeKey,
+                false,
+                editor.selectedType?.() ?? null,
+            );
             show(
                 result.ok && (!guided || result.matched) ? 'launch' : 'solve',
                 result.ok && (!guided || result.matched)
@@ -300,7 +324,10 @@ globalThis.NumoriFTUE = (() => {
                 if (launched) return;
                 launched = true;
                 recommendedType = outcome.unitType ?? editor.selectedType?.() ?? 'archer';
-                if (!lessonDone && !Object.values(economy.battle.researchLevels[side]).some(Boolean)) {
+                if (
+                    !lessonDone &&
+                    !Object.values(economy.battle.researchLevels[side]).some(Boolean)
+                ) {
                     researchReady();
                     return;
                 }
@@ -329,7 +356,14 @@ globalThis.NumoriFTUE = (() => {
             dismiss,
             destroy: () => dismiss(false),
             get diagnostics() {
-                return { active, stage, goal: economy.sides[side].targets.summon, practice, launched, lessonDone };
+                return {
+                    active,
+                    stage,
+                    goal: economy.sides[side].targets.summon,
+                    practice,
+                    launched,
+                    lessonDone,
+                };
             },
         };
     }
