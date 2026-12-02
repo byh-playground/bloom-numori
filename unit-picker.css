@@ -119,27 +119,6 @@
     line-height: 1.25;
     word-break: keep-all;
 }
-.up-routes {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    padding-top: 2px;
-}
-.up-route {
-    padding: 8px 2px;
-    border: 1px solid #c6cec1;
-    border-radius: 5px;
-    text-align: center;
-    color: #5a6d58;
-    background: #edf1e9;
-}
-.up-routes[data-chosen='true'] .up-route {
-    border-color: #8aa386;
-}
-.up-route[data-selected='true'] {
-    background: #345e44;
-    color: white;
-}
 .up-mini {
     width: 100%;
     gap: 2px;
