@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { deflateRawSync, constants } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 
@@ -28,9 +29,28 @@ function check(command, flags, files) {
 
 // Temporary local-run formatter capture. Restored before merge.
 check('prettier', ['--write', '--ignore-unknown'], prettier);
-console.log('COMBO_FORMAT_START');
-console.log(execFileSync('git', ['diff', '--', ...prettier], {encoding:'utf8',maxBuffer: 8*1024*1024}));
-console.log('COMBO_FORMAT_END');
+// Capture only line edits, using a small compressed payload to avoid runner log truncation.
+const edits = {};
+let file, hunk;
+for (const line of execFileSync('git', ['diff', '--unified=0', '--', ...prettier], {
+    encoding: 'utf8',
+    maxBuffer: 8 * 1024 * 1024,
+}).split('\n')) {
+    if (line.startsWith('diff --git ')) {
+        file = line.split(' b/').at(-1);
+        edits[file] = [];
+        hunk = null;
+    } else if (line.startsWith('@@ ')) {
+        const match = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/.exec(line);
+        hunk = [Number(match[1]), match[2] === undefined ? 1 : Number(match[2]), []];
+        edits[file].push(hunk);
+    } else if (hunk && line.startsWith('+')) hunk[2].push(line.slice(1));
+}
+const packed = deflateRawSync(Buffer.from(JSON.stringify(edits)), { strategy: constants.Z_FIXED }).toString('base64');
+for (let i = 0; i < packed.length; i += 2000)
+    console.log('COMBO_FMT ' + (i / 2000) + ' ' + packed.slice(i, i + 2000));
+console.log('COMBO_FMT_END ' + packed.length);
+
 check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
 execFileSync(process.execPath,['--test','qa/tactical-hold.test.cjs','qa/perks.test.cjs'],{stdio:'inherit',timeout:60000});

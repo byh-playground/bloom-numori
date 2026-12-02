@@ -148,7 +148,7 @@ globalThis.NumoriSpecialMotion = (() => {
                         let bpos=rest;
                         if(t<backEnd){const p=smooth((t-basicEnd)/(backEnd-basicEnd));bpos=mix(rest,backswing,p);set('body',-6*p,-2*p,-.12*p);}
                         else if(t<release){const p=smooth((t-backEnd)/(release-backEnd));bpos=[lerp(backswing[0],releasePoint[0],p),lerp(backswing[1],releasePoint[1],p)+16*Math.sin(p*Math.PI)];set('body',lerp(-6,8,p),0,lerp(-.12,.11,p));}
-                        else{const p=smooth((t-release)/(followEnd-release));set('body',8*(1-p),0,.11*(1-p));bpos=releasePoint;}
+                        else{const p=smooth((t-release)/(followEnd-release));set('body',8*(1-p),0,.11*(1-p));}
                         if(t<release){
                             centerMove('weapon',bpos);
                             const grip=smooth((t-basicEnd)/140), a=clamp((t-backEnd)/(release-backEnd))*Math.PI;
