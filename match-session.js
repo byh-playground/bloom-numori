@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/6';
+    const scope = 'numori-match/7';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -35,13 +35,12 @@ globalThis.NumoriMatch = (() => {
                 !Array.isArray(command.reserved) &&
                 Object.entries(command.reserved).every(([key, n]) => blocks.has(key) && whole(n))
             );
-        if (command.kind === 'researchAnswer')
+        if (command.kind === 'researchSubmit')
             return (
                 whole(command.attempt) &&
                 whole(command.index) &&
                 command.index < 3 &&
-                whole(command.answer) &&
-                command.answer <= 9999
+                MathCore.evaluate(command.ast).ok
             );
         if (command.kind === 'researchCancel') return whole(command.attempt);
         if (command.kind === 'assign')
@@ -121,7 +120,8 @@ globalThis.NumoriMatch = (() => {
                 add(research.attempt);
                 add(research.correct);
                 add(research.deadlineMs);
-                add(research.question.answer);
+                add(research.question.target);
+                add(research.question.minOps);
             } else add(0);
             for (const key of blocks) add(side.inventory[key] || 0);
             add(side.inventory['='] || 0);
@@ -331,12 +331,12 @@ globalThis.NumoriMatch = (() => {
                 if (result.ok && role !== 'solo') paidReservations[actor] = { ...command.reserved };
                 return result;
             }
-            if (command.kind === 'researchAnswer')
-                return economy.answerResearch(
+            if (command.kind === 'researchSubmit')
+                return economy.submitResearch(
                     actor,
                     command.attempt,
                     command.index,
-                    command.answer,
+                    command.ast,
                 );
             if (command.kind === 'researchCancel')
                 return economy.cancelResearch(actor, command.attempt);
@@ -592,8 +592,8 @@ globalThis.NumoriMatch = (() => {
             assign: (mine, delta) => submit({ kind: 'assign', mine, delta }),
             researchStart: (type, reserved = {}) =>
                 submit({ kind: 'researchStart', type, reserved }),
-            researchAnswer: (attempt, index, answer) =>
-                submit({ kind: 'researchAnswer', attempt, index, answer }),
+            researchSubmit: (attempt, index, ast) =>
+                submit({ kind: 'researchSubmit', attempt, index, ast }),
             researchCancel: (attempt) => submit({ kind: 'researchCancel', attempt }),
             surrender: () => submit({ kind: 'surrender' }),
             get learning() {
