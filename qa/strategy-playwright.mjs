@@ -1,7 +1,7 @@
 /* Reusable strategy workbench flow on desktop and mobile. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { pickGesture } from './unit-picker-gesture.mjs';
+import { exitGesture, pickGesture, pressGesture } from './unit-picker-gesture.mjs';
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 const browser = await chromium.launch({
     headless: true,
@@ -68,7 +68,7 @@ try {
         const bank = await page.locator('.ne-bank').innerText();
         const originalKey = await number(8).elementHandle();
         const keypadY = (await number(8).boundingBox()).y;
-        await page.locator('#researchOpen').click();
+        const researchPress = await pressGesture(page, '#researchOpen');
         await page.locator('.up-picker[data-mode="research"]:not([hidden])').waitFor();
         const scarcity = await page.evaluate(() => {
             const { economy, editor } = globalThis.Numori;
@@ -104,7 +104,24 @@ try {
                 globalThis.document.querySelector('.up-picker [data-unit-choice="shield"]').dataset
                     .ready === 'true',
         );
-        await page.keyboard.press('Escape');
+        await researchPress.finish();
+        await page.locator('.up-picker:not([hidden])').waitFor({ state: 'hidden' });
+        const beforeResearch = await page.evaluate(() => ({
+            ...globalThis.Numori.economy.sides[0].inventory,
+        }));
+        await exitGesture(
+            page,
+            '#researchOpen',
+            '.up-picker',
+            '.up-picker [data-unit-choice="shield"]',
+        );
+        assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].research), null);
+        // No cost is committed by cancelling a held research menu.
+        const afterResearch = await page.evaluate(() => ({
+            ...globalThis.Numori.economy.sides[0].inventory,
+        }));
+        for (const key of Object.keys(beforeResearch))
+            assert.ok(afterResearch[key] >= beforeResearch[key]);
         await pickGesture(page, '#researchOpen', 'shield');
         await page.locator('#editor.is-research').waitFor();
         assert.equal(

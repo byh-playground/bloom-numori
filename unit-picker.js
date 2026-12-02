@@ -10,7 +10,10 @@ globalThis.NumoriUnitPicker = (() => {
     };
     function card(type, passive = false) {
         const node = make(passive ? 'span' : 'button', 'up-choice');
-        if (!passive) node.type = 'button';
+        if (!passive) {
+            node.type = 'button';
+            node.tabIndex = -1;
+        }
         node.dataset.unitChoice = type;
         const portrait = document.createElement('canvas');
         portrait.width = portrait.height = 48;
@@ -28,7 +31,7 @@ globalThis.NumoriUnitPicker = (() => {
         globalThis.NumoriWorld.portrait(node.querySelector('canvas'), node.dataset.unitChoice, 0);
         node.dataset.painted = 'true';
     }
-    function create({ onChoose, onClose } = {}) {
+    function create() {
         const root = make('div', 'up-picker');
         root.hidden = true;
         root.setAttribute('role', 'group');
@@ -97,7 +100,7 @@ globalThis.NumoriUnitPicker = (() => {
             }
             highlight(selected);
         }
-        function show(trigger, nextMode, nextItems, nextCurrent = null, focus = false) {
+        function show(trigger, nextMode, nextItems, nextCurrent = null) {
             if (!root.hidden) hide();
             anchor = trigger;
             mode = nextMode;
@@ -114,20 +117,13 @@ globalThis.NumoriUnitPicker = (() => {
             update(nextItems, nextCurrent);
             position();
             trigger.setAttribute('aria-expanded', 'true');
-            if (focus)
-                (
-                    buttons.find((button) => button.dataset.unitChoice === nextCurrent) ??
-                    buttons[0]
-                ).focus({ preventScroll: true });
         }
-        function hide(restore = false) {
+        function hide() {
             if (root.hidden) return;
             root.hidden = true;
             anchor?.setAttribute('aria-expanded', 'false');
-            if (restore) anchor?.focus({ preventScroll: true });
             mode = '';
             selected = null;
-            onClose?.();
         }
         function contains(x, y, node) {
             const r = node.getBoundingClientRect();
@@ -154,42 +150,13 @@ globalThis.NumoriUnitPicker = (() => {
             }
             return nearest;
         }
-        root.addEventListener('click', (event) => {
-            const button = event.target.closest('[data-unit-choice]');
-            if (!button) return;
-            const type = button.dataset.unitChoice;
-            const chosenMode = mode;
-            hide(true);
-            onChoose?.(type, chosenMode);
-        });
-        root.addEventListener('pointerover', (event) => {
-            const button = event.target.closest('[data-unit-choice]');
-            if (button) highlight(button.dataset.unitChoice);
-        });
-        root.addEventListener('focusin', (event) => {
-            if (event.target.dataset.unitChoice) highlight(event.target.dataset.unitChoice);
-        });
-        root.addEventListener('keydown', (event) => {
-            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-            event.preventDefault();
-            const index = buttons.indexOf(document.activeElement);
-            const delta = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
-            buttons[(index + delta + buttons.length) % buttons.length].focus({
-                preventScroll: true,
-            });
-        });
-        function outside(event) {
-            if (!root.hidden && !root.contains(event.target) && !anchor?.contains(event.target))
-                hide();
-        }
-        document.addEventListener('pointerdown', outside);
-        window.addEventListener('resize', hide);
         return {
             show,
             hide,
             update,
             highlight,
             hit,
+            bounds: () => (root.hidden ? null : root.getBoundingClientRect()),
             get visible() {
                 return !root.hidden;
             },
@@ -197,8 +164,7 @@ globalThis.NumoriUnitPicker = (() => {
                 return mode;
             },
             destroy() {
-                document.removeEventListener('pointerdown', outside);
-                window.removeEventListener('resize', hide);
+                hide();
                 root.remove();
             },
         };

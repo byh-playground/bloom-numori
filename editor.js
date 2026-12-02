@@ -99,7 +99,7 @@
         const cache = new Map();
         const M = globalThis.MathCore;
         const dispatchHelp = '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
-        const selectionHelp = '누르고 병종까지 밀어 놓기 · 탭으로 메뉴 열기 · 비용 없음';
+        const selectionHelp = '누른 채 병종으로 밀어 놓기 · 원위치/영역 밖 취소 · 비용 없음';
         element.classList.add('numori-editor');
         element.innerHTML = `
       <div class="ne-score">
@@ -220,10 +220,8 @@
                 researchAction(name);
                 return;
             }
-            if (name === 'produce' && !research && find('.ne-produce').dataset.mode === 'select') {
-                openPicker(find('.ne-produce'), 'select', true);
+            if (name === 'produce' && !research && find('.ne-produce').dataset.mode === 'select')
                 return;
-            }
             if (research?.mode === 'challenge') {
                 if (research.busy || research.remainingMs <= 0 || options.active?.() === false)
                     return;
@@ -383,7 +381,6 @@
             if (awaitingHost || options.active?.() === false || research?.busy) return;
             if (name === 'research') {
                 if (research) options.onResearchAction?.('cancel');
-                else openPicker(find('#researchOpen'), 'research', true);
                 return;
             }
             if (
@@ -613,13 +610,10 @@
             updateKeys('.ne-basic-operators', Object.keys(M.ops), true, {}, {}, true, blocked);
         }
         function researchKey(event) {
-            if (picker.visible || gesture) {
+            if (gesture) {
                 if (event.key === 'Escape') {
                     event.preventDefault();
-                    picker.hide(true);
-                    if (gesture) suppressedPointerClick = gesture.button;
-                    gesture = null;
-                    routeCue('bridge', false);
+                    cancelGesture();
                 }
                 return true;
             }
@@ -647,7 +641,7 @@
             element.classList.toggle('has-research', Boolean(view));
             element.classList.toggle('is-research', Boolean(research));
             if (research) {
-                picker.hide();
+                cancelGesture();
                 renderResearch(research, advanced);
                 return;
             }
@@ -657,8 +651,8 @@
             find('.ne-research-title').hidden = true;
             find('.ne-status').hidden = false;
             const normalLaunch = find('.ne-produce');
-            if (picker.visible && (awaitingHost || view?.busy || options.active?.() === false))
-                picker.hide();
+            if (gesture && (awaitingHost || view?.busy || options.active?.() === false))
+                cancelGesture();
             normalLaunch.setAttribute('aria-describedby', 'numori-dispatch-help');
             normalLaunch.dataset.charging = 'false';
             const inventory = options.inventory() || {};
@@ -896,6 +890,7 @@
                 button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
             write('.ne-notice', escapeHtml(notice));
+            if (gesture && !gesture.cancelled && !gestureValid(gesture)) cancelGesture();
             if (picker.visible)
                 picker.update(
                     pickerItems(picker.mode),
@@ -1000,30 +995,97 @@
                 render();
             }
         }
-        const picker = globalThis.NumoriUnitPicker.create({ onChoose: chooseUnit });
-        function openPicker(button, mode, focus = false) {
-            picker.show(
-                button,
-                mode,
-                pickerItems(mode),
-                mode === 'research' ? null : selectedType,
-                focus,
+        const picker = globalThis.NumoriUnitPicker.create();
+        function pickerModeFor(button) {
+            const command = button.dataset.action;
+            if (command === 'research' && options.researchView && !research) return 'research';
+            if (
+                options.freeUnits &&
+                !research &&
+                (command === 'choose-unit' ||
+                    (command === 'produce' && button.dataset.mode === 'select'))
+            )
+                return 'select';
+            return null;
+        }
+        function openPicker(button, mode) {
+            picker.show(button, mode, pickerItems(mode), mode === 'research' ? null : selectedType);
+        }
+        function gestureValid(current) {
+            return (
+                !research &&
+                !destroyed &&
+                !awaitingHost &&
+                !current.button.disabled &&
+                current.button.isConnected &&
+                current.root === state.root &&
+                current.mode === current.button.dataset.mode &&
+                options.active?.() !== false
             );
         }
+        function closeGestureVisuals(current) {
+            picker.hide();
+            current?.button.setAttribute('aria-expanded', 'false');
+            if (!flickCue.hidden) routeCue('bridge', false);
+        }
+        function cancelGesture() {
+            if (!gesture || gesture.cancelled) return;
+            gesture.cancelled = true;
+            suppressedPointerClick = gesture.button;
+            closeGestureVisuals(gesture);
+        }
+        function inRect(rect, x, y, pad = 0) {
+            return (
+                x >= rect.left - pad &&
+                x <= rect.right + pad &&
+                y >= rect.top - pad &&
+                y <= rect.bottom + pad
+            );
+        }
+        // The trigger, menu, and the short corridor between them form one gesture area.
+        // A bounded horizontal strip preserves the existing quick lane flick.
+        function withinArea(current, x, y) {
+            if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+            const anchor = current.anchor;
+            const menu = current.pickerMode ? picker.bounds() : flickCue.getBoundingClientRect();
+            const pad = 12;
+            if (!menu) return false;
+            if (inRect(anchor, x, y, pad) || inRect(menu, x, y, pad)) return true;
+            const top = anchor.top < menu.top ? anchor : menu;
+            const bottom = top === anchor ? menu : anchor;
+            if (top.bottom < bottom.top && y >= top.bottom && y <= bottom.top) {
+                const t = (y - top.bottom) / (bottom.top - top.bottom);
+                const left = top.left + (bottom.left - top.left) * t;
+                const right = top.right + (bottom.right - top.right) * t;
+                if (x >= left - pad && x <= right + pad) return true;
+            }
+            if (!current.pickerMode) {
+                return (
+                    Math.abs(y - current.y) <= Math.max(22, anchor.height / 2 + pad) &&
+                    Math.abs(x - current.x) <= Math.max(96, anchor.width / 2 + pad)
+                );
+            }
+            return false;
+        }
+        function gestureState(button, pickerMode) {
+            return {
+                button,
+                command: button.dataset.action,
+                pickerMode,
+                root: state.root,
+                mode: button.dataset.mode,
+                unit: null,
+                cancelled: false,
+            };
+        }
         function pointerStarted(event) {
+            if (!gesture) suppressedPointerClick = null;
             if (research || gesture || awaitingHost || options.active?.() === false) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             const button = event.target.closest('button[data-action]');
             if (!button || button.disabled || !element.contains(button)) return;
             const command = button.dataset.action;
-            const pickerMode =
-                command === 'research' && options.researchView
-                    ? 'research'
-                    : options.freeUnits &&
-                        (command === 'choose-unit' ||
-                            (command === 'produce' && button.dataset.mode === 'select'))
-                      ? 'select'
-                      : null;
+            const pickerMode = pickerModeFor(button);
             if (
                 !pickerMode &&
                 command !== 'produce' &&
@@ -1032,17 +1094,14 @@
             )
                 return;
             gesture = {
+                ...gestureState(button, pickerMode),
+                kind: 'pointer',
                 id: event.pointerId,
-                button,
-                command,
                 x: event.clientX,
                 y: event.clientY,
+                anchor: button.getBoundingClientRect(),
                 route: 'bridge',
                 moved: false,
-                pickerMode,
-                root: state.root,
-                mode: button.dataset.mode,
-                unit: null,
             };
             if (pickerMode) openPicker(button, pickerMode);
             const rect = button.getBoundingClientRect();
@@ -1066,6 +1125,7 @@
             button.setPointerCapture(event.pointerId);
             if (!pickerMode) {
                 picker.hide();
+                button.setAttribute('aria-expanded', 'true');
                 routeCue('bridge', true);
                 const height = flickCue.offsetHeight;
                 flickCue.style.top =
@@ -1086,13 +1146,18 @@
             return null;
         }
         function pointerMoved(event) {
-            if (!gesture || gesture.id !== event.pointerId) return;
+            if (gesture?.kind !== 'pointer' || gesture.id !== event.pointerId || gesture.cancelled)
+                return;
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
+            if (!gestureValid(gesture) || !withinArea(gesture, event.clientX, event.clientY)) {
+                cancelGesture();
+                return;
+            }
             if (gesture.pickerMode) {
                 const unit =
-                    picker.visible && gesture.moved
+                    gesture.moved && !inRect(gesture.anchor, event.clientX, event.clientY)
                         ? picker.hit(event.clientX, event.clientY)
                         : null;
                 if (unit !== gesture.unit) {
@@ -1103,47 +1168,39 @@
                 return;
             }
             const route = cueHit(event.clientX, event.clientY) ?? routeFromFlick(dx);
-            if (route !== gesture.route || flickCue.hidden) {
-                if (route !== gesture.route && route !== 'bridge') haptic(6);
+            if (route !== gesture.route) {
+                if (route !== 'bridge') haptic(6);
                 gesture.route = route;
                 routeCue(route, true);
             }
         }
         function pointerFinished(event, cancelled = false) {
-            if (!gesture || gesture.id !== event.pointerId) return;
+            if (gesture?.kind !== 'pointer' || gesture.id !== event.pointerId) return;
             const current = gesture;
             gesture = null;
-            const dx = event.clientX - current.x;
-            const dy = event.clientY - current.y;
+            const x = event.clientX,
+                y = event.clientY;
+            const dx = x - current.x,
+                dy = y - current.y;
             const moved = current.moved || Math.hypot(dx, dy) > 13;
             const returned = moved && Math.hypot(dx, dy) <= 13;
-            const picked =
-                current.pickerMode && picker.visible && moved
-                    ? picker.hit(event.clientX, event.clientY)
-                    : null;
-            const routeHit = !current.pickerMode ? cueHit(event.clientX, event.clientY) : null;
             const canCommit =
-                !research &&
                 !cancelled &&
-                !destroyed &&
-                !awaitingHost &&
-                !current.button.disabled &&
-                current.root === state.root &&
-                current.mode === current.button.dataset.mode &&
-                options.active?.() !== false;
-            routeCue('bridge', false);
+                !current.cancelled &&
+                gestureValid(current) &&
+                withinArea(current, x, y);
+            const picked =
+                canCommit && current.pickerMode && moved && !inRect(current.anchor, x, y)
+                    ? picker.hit(x, y)
+                    : null;
+            const routeHit = canCommit && !current.pickerMode ? cueHit(x, y) : null;
             suppressedPointerClick = current.button;
-            if (current.pickerMode && !moved && canCommit) {
-                // A simple tap leaves the menu open; drag-and-release selects in one gesture.
-                event.preventDefault();
-                return;
-            }
-            picker.hide();
+            closeGestureVisuals(current);
             if (canCommit && picked && !returned) {
                 chooseUnit(picked, current.pickerMode);
             } else if (canCommit && !current.pickerMode && !returned) {
                 const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
-                if (routeHit || !vertical)
+                if (routeHit || (!vertical && (!moved || Math.abs(dx) >= flickThresholdPx)))
                     void action(current.command, routeHit ?? routeFromFlick(dx));
             }
             event.preventDefault();
@@ -1151,20 +1208,91 @@
         function pointerCancelled(event) {
             pointerFinished(event, true);
         }
+        // Keyboard accessibility uses the same momentary semantics: hold Enter/Space,
+        // choose with arrows, release the activation key. No click-to-open fallback.
+        function keyboardStarted(event) {
+            if (gesture?.kind === 'keyboard') {
+                if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (gesture.cancelled) return;
+                    const types = globalThis.NumoriUnitPicker.types;
+                    const index = types.indexOf(
+                        gesture.unit ?? (gesture.pickerMode === 'select' ? selectedType : null),
+                    );
+                    const delta = ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
+                    gesture.unit =
+                        types[
+                            index < 0
+                                ? delta > 0
+                                    ? 0
+                                    : types.length - 1
+                                : (index + delta + types.length) % types.length
+                        ];
+                    picker.highlight(gesture.unit);
+                } else if (event.key === gesture.key) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                return;
+            }
+            if (gesture || event.repeat || !['Enter', ' '].includes(event.key)) return;
+            const button = event.target.closest('button[data-action]');
+            if (
+                !button ||
+                button.disabled ||
+                !element.contains(button) ||
+                options.active?.() === false
+            )
+                return;
+            const mode = pickerModeFor(button);
+            if (!mode) return;
+            event.preventDefault();
+            event.stopPropagation();
+            gesture = { ...gestureState(button, mode), kind: 'keyboard', key: event.key };
+            openPicker(button, mode);
+        }
+        function keyboardFinished(event) {
+            if (gesture?.kind !== 'keyboard' || event.key !== gesture.key) return;
+            const current = gesture;
+            gesture = null;
+            event.preventDefault();
+            closeGestureVisuals(current);
+            if (!current.cancelled && current.unit && gestureValid(current))
+                chooseUnit(current.unit, current.pickerMode);
+        }
+        function interruptGesture() {
+            cancelGesture();
+            gesture = null;
+        }
+        function foreignPointer(event) {
+            if (gesture && (gesture.kind === 'keyboard' || event.pointerId !== gesture.id))
+                cancelGesture();
+        }
+        function hiddenDocument() {
+            if (document.hidden) interruptGesture();
+        }
         element.addEventListener('pointerdown', pointerStarted);
         element.addEventListener('pointermove', pointerMoved);
         element.addEventListener('pointerup', pointerFinished);
         element.addEventListener('pointercancel', pointerCancelled);
         element.addEventListener('lostpointercapture', pointerCancelled);
+        element.addEventListener('keydown', keyboardStarted);
+        document.addEventListener('keyup', keyboardFinished);
+        document.addEventListener('pointerdown', foreignPointer, true);
+        document.addEventListener('visibilitychange', hiddenDocument);
+        window.addEventListener('blur', interruptGesture);
+        window.addEventListener('resize', cancelGesture);
         function clicked(event) {
             const b = event.target.closest('button');
-            if (b && b === suppressedPointerClick && event.detail !== 0) {
+            if (b && b === suppressedPointerClick && (event.detail !== 0 || event.pointerType)) {
                 suppressedPointerClick = null;
                 return;
             }
             suppressedPointerClick = null;
             if (
                 awaitingHost ||
+                gesture ||
                 !b ||
                 b.disabled ||
                 !element.contains(b) ||
@@ -1176,10 +1304,7 @@
                 researchAction(data.action);
                 return;
             }
-            if (data.action === 'choose-unit') {
-                if (options.freeUnits && !research) openPicker(b, 'select', true);
-                return;
-            }
+            if (data.action === 'choose-unit') return;
             if (research?.mode === 'challenge' && (research.busy || research.remainingMs <= 0))
                 return;
             notice = '';
@@ -1238,6 +1363,13 @@
                 element.removeEventListener('pointerup', pointerFinished);
                 element.removeEventListener('pointercancel', pointerCancelled);
                 element.removeEventListener('lostpointercapture', pointerCancelled);
+                element.removeEventListener('keydown', keyboardStarted);
+                document.removeEventListener('keyup', keyboardFinished);
+                document.removeEventListener('pointerdown', foreignPointer, true);
+                document.removeEventListener('visibilitychange', hiddenDocument);
+                window.removeEventListener('blur', interruptGesture);
+                window.removeEventListener('resize', cancelGesture);
+                interruptGesture();
                 flickCue.remove();
                 picker.destroy();
                 element.replaceChildren();
