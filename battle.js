@@ -350,7 +350,10 @@ globalThis.Battle = (() => {
                 len = 1;
             }
             // J/m, using the same mass-based momentum formula as Rally Frontier.
-            let speed = ((1.5 * push * 12 * M) / (M + m)) * gain * (critical ? 1.2 : 1);
+            const strength = 1.5 * push * 12 * gain * (critical ? 1.2 : 1);
+            const referenceSpeed = (strength * M) / (M + 100);
+            const limitedStrength = strength * Math.min(1, 320 / Math.max(1, referenceSpeed));
+            let speed = (limitedStrength * M) / (M + m);
             if (dead) speed = Math.max(70, speed);
             target.vx += (dx / len) * speed;
             target.vy += (dy / len) * speed;
