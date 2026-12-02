@@ -228,8 +228,7 @@
                     researchAction(name);
                     return;
                 }
-                if (name === 'hold' || name === 'release-all' || name.startsWith('release-'))
-                    return;
+                if (name === 'hold' || name === 'release-all' || name.startsWith('release-')) return;
             }
             if (
                 name === 'produce' ||
@@ -435,7 +434,8 @@
                 bankCandidate.type !== 'op' ||
                 !M.evaluate(bankCandidate).ok;
             find('[data-action="undo"]').disabled = blocked || !history.length;
-            find('[data-action="clear"]').disabled = blocked || (!state.root && !state.stored.length);
+            find('[data-action="clear"]').disabled =
+                blocked || (!state.root && !state.stored.length);
             write(
                 '.ne-expression',
                 state.root ? tile(state.root) : '<span class="ne-placeholder">숫자 선택</span>',
@@ -470,11 +470,7 @@
                 .join('');
             write('.ne-shelf', shelf ? '<span class="ne-bank-label">보관식</span>' + shelf : '');
             find('.ne-foot').hidden = !(
-                prompt ||
-                shelf ||
-                heldCount ||
-                valid ||
-                find('.ne-actions').childElementCount
+                prompt || shelf || heldCount || valid || find('.ne-actions').childElementCount
             );
             for (const button of element.querySelectorAll(
                 '.ne-expression button, .ne-shelf button, .ne-actions button',
