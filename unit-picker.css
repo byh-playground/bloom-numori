@@ -9,7 +9,9 @@
     background: #f9fbf1;
     box-shadow: 0 5px 18px #182e2a55;
     color: #273e2d;
-    font: 700 11px/1.25 system-ui, sans-serif;
+    font:
+        700 11px/1.25 system-ui,
+        sans-serif;
     touch-action: none;
     user-select: none;
 }
@@ -73,7 +75,9 @@
     line-height: 1.2;
 }
 .up-choice small {
-    font: 650 10px/1.25 system-ui, sans-serif;
+    font:
+        650 10px/1.25 system-ui,
+        sans-serif;
     font-variant-numeric: tabular-nums;
 }
 .up-choice small:empty {
