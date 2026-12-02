@@ -72,7 +72,12 @@ try {
         await page.locator('.up-picker:not([hidden])').waitFor();
         await plain.finish();
         await page.locator('.up-picker:not([hidden])').waitFor({ state: 'hidden' });
-        await exitGesture(page, '.ne-produce', '.up-picker', '.up-picker [data-unit-choice="shield"]');
+        await exitGesture(
+            page,
+            '.ne-produce',
+            '.up-picker',
+            '.up-picker [data-unit-choice="shield"]',
+        );
         assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
         await pickGesture(page, '.ne-produce', 'shield', true);
         assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
@@ -106,7 +111,12 @@ try {
         assert.equal(await mode(), 'route');
         assert.equal(await launch.isDisabled(), true);
         await stock();
-        await exitGesture(page, '.ne-produce', '.ne-flick-cue', '.ne-flick-cue [data-flick="upper"]');
+        await exitGesture(
+            page,
+            '.ne-produce',
+            '.ne-flick-cue',
+            '.ne-flick-cue [data-flick="upper"]',
+        );
         await pickLane(page, '.ne-produce', 'upper', true);
         assert.equal(
             await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
