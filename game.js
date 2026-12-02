@@ -602,6 +602,7 @@
         $('#campaignHud').hidden = !economy.freeCampaign;
         fieldFocus(false);
         world = NumoriWorld.mount($('#world'), {
+            onDamage: audio.combatFeedback(),
             localSide,
             role: instance.role,
             layout: battle.layout,
@@ -1081,8 +1082,6 @@
         }
         const sounds = {
             return: s.stats.deliveries,
-            attack: battle.stats.attacks,
-            hit: battle.stats.hits,
             capture: battle.stats.captures[0] + battle.stats.captures[1],
             destroy: battle.stats.towerLosses[0] + battle.stats.towerLosses[1],
         };
