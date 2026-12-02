@@ -118,8 +118,9 @@ async function prepareTwo(page) {
     assert.equal(await page.locator('.ne-queue-button').count(), 2);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
+    // Target 16 is a square, so the second order is 30 chargers (not 24 archers).
     await page.waitForFunction(() =>
-        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 48'),
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 54'),
     );
     assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
 }
@@ -179,9 +180,9 @@ async function view(page, label, type) {
     await flick(page, '[data-action="release-all"]', 'supply', type, label + '-flick');
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() =>
-        globalThis.document.querySelector('#armyHud')?.textContent.includes('48/1,000'),
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('54/1,000'),
     );
-    await expectWave(page, 'supply', 48);
+    await expectWave(page, 'supply', 54);
     await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
 
     // A prepared wave shares the same flick selection; no separate route card.
@@ -195,7 +196,7 @@ async function view(page, label, type) {
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.equal(
         await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byRoute.bridge),
-        24,
+        30,
     );
 
     assert.deepEqual(errors, [], 'page errors in ' + label);
