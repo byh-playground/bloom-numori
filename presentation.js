@@ -151,6 +151,7 @@ globalThis.NumoriPresentation = (() => {
             side: this.STEP,
             targetSide: this.STEP,
             targetId: this.STEP,
+            height: this.STEP,
             base: this.STEP,
             spread: this.STEP,
         };
@@ -289,6 +290,7 @@ globalThis.NumoriPresentation = (() => {
             entities.length = 0;
             for (const list of [b.units, b.fallen]) {
                 for (const unit of list) {
+                    if (list === b.units && unit.hp <= 0) continue;
                     const target = record(unit, UnitView, 'unit');
                     copy(unit, target, unitFields);
                     target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
