@@ -58,6 +58,9 @@ async function review(view) {
     const startY = (await number(page, 8).boundingBox()).y;
     const startScore = await page.locator('.ne-score').boundingBox();
     assert.equal(await state(page), 'empty');
+    assert.equal(await page.locator('.ne-expression').textContent(), '□');
+    assert.equal(await page.locator('.ne-goal').textContent(), '32');
+    assert.equal(await page.locator('.ne-actual').isVisible(), false);
     assert.equal((await status(page)).trim(), '');
     assert.match(await page.locator('.ne-rule').textContent(), /정답.*3배.*±1.*2배.*±2.*기본/);
     assert.equal(await page.locator('.ne-delta').getAttribute('aria-live'), 'polite');
@@ -70,16 +73,23 @@ async function review(view) {
 
     await number(page, 8).click();
     assert.equal(await state(page), 'off');
+    assert.equal(await page.locator('.ne-actual').isVisible(), true);
+    assert.equal(await page.locator('.ne-result').textContent(), '8');
+    assert.equal(await page.locator('.ne-not-equal').textContent(), '≠');
     assert.match(await status(page), /↑.*더하면 출격 가능/);
     assert.equal(await page.locator('.ne-rule').isVisible(), false);
     await op(page, 'mul').click();
     assert.equal(await state(page), 'editing');
+    assert.equal(await page.locator('.ne-actual').isVisible(), false);
     assert.match(await status(page), /□.*숫자 입력/);
     await number(page, 3).click();
     assert.equal(await state(page), 'off');
     assert.equal(await page.locator('[data-action="produce"]').isDisabled(), true);
     await number(page, 4).click();
     assert.equal(await state(page), 'exact');
+    assert.equal(await page.locator('.ne-actual').isVisible(), false);
+    assert.equal(await page.locator('.ne-correct-mark').isVisible(), true);
+    assert.equal(await page.locator('.ne-goal').textContent(), '32');
     assert.match(await status(page), /✓.*정답.*출격 가능/);
     assert.equal((await page.locator('.ne-dispatch-count').textContent()).trim(), '24마리');
     assert.equal(await page.evaluate(() => globalThis.__readyAudio), 1);
@@ -117,8 +127,8 @@ async function review(view) {
     if (view.name === 'landscape-780') {
         assert.equal(
             await page.locator('.ne-combo').isVisible(),
-            false,
-            'compact landscape must not cover the calculator label with a combo badge',
+            true,
+            'compact landscape must keep the combo in its separate feedback slot',
         );
         assert.equal(await page.locator('.ne-unit-reason').isVisible(), false);
     }
@@ -147,6 +157,7 @@ async function review(view) {
             page.locator('[data-action="new"]'),
             page.locator('[data-action="undo"]'),
             page.locator('[data-action="clear"]'),
+            page.locator('.ne-hint'),
         ]) {
             const rect = await locator.boundingBox();
             assert.ok(rect && rect.height >= 43, view.name + ': small touch target');

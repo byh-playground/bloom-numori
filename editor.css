@@ -53,42 +53,12 @@
     border-radius: 6px;
     overflow: hidden;
 }
-.ne-pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-}
-.ne-pair > div {
-    display: grid;
-    gap: 2px;
-    align-content: start;
-    min-width: 0;
-    padding: 8px 13px 6px;
-}
+
 .ne-goal-cell {
     background: var(--ne-green);
     color: white;
 }
-.ne-result-cell {
-    background: var(--ne-paper);
-    color: var(--ne-ink);
-}
-.ne-pair span {
-    font-size: 12px;
-    font-weight: 700;
-}
-.ne-pair strong {
-    display: block;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    font:
-        800 clamp(28px, 8cqw, 38px)/1.13 system-ui,
-        sans-serif;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.055em;
-}
-.ne-score.is-qualified .ne-result-cell {
-    background: #ddeed1;
-}
+
 .ne-rule {
     padding: 5px 13px;
     border-top: 1px solid var(--ne-line);
@@ -219,7 +189,6 @@
     min-width: 0;
 }
 .ne-context,
-.ne-preview,
 .ne-notice {
     font-size: 12px;
     line-height: 1.4;
@@ -303,9 +272,7 @@
     display: grid;
     gap: 5px;
 }
-.ne-preview {
-    color: #774014;
-}
+
 .numori-editor .ne-produce {
     display: flex;
     align-items: center;
@@ -335,8 +302,7 @@
 .ne-notice {
     color: #75401a;
 }
-.ne-notice:empty,
-.ne-preview:empty {
+.ne-notice:empty {
     display: none;
 }
 @container (max-width: 400px) {
@@ -365,12 +331,6 @@
     }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-    .ne-pair > div {
-        padding-block: 4px;
-    }
-    .ne-pair strong {
-        font-size: 25px;
-    }
     .ne-rule {
         padding-block: 3px;
     }
@@ -418,13 +378,7 @@
     color: #435b49;
     font-size: 12px;
 }
-.ne-unit-count {
-    white-space: nowrap;
-    margin-left: auto;
-    font:
-        750 16px/1.2 system-ui,
-        sans-serif;
-}
+
 @media (max-height: 500px) and (orientation: landscape) {
     .ne-unit {
         min-height: 30px;
@@ -434,35 +388,7 @@
         height: 27px;
     }
 }
-.ne-pair {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
-}
-.ne-pair .ne-dispatch-cell {
-    background: #f0eee6;
-    color: #504d43;
-    border-left: 2px solid #babaac;
-}
-.ne-pair .ne-dispatch-cell.ready {
-    background: #e9ece8;
-    color: #36483e;
-    border-color: #78917f;
-}
-.ne-pair .ne-dispatch-cell.ready[data-destination='bridge'] {
-    background: var(--route-bridge-soft, #def1ea);
-    color: var(--route-bridge, #206457);
-    border-color: var(--route-bridge, #206457);
-}
-.ne-pair .ne-dispatch-cell.ready[data-destination='supply'] {
-    background: var(--route-supply-soft, #ffedcb);
-    color: var(--route-supply, #7b511e);
-    border-color: var(--route-supply, #7b511e);
-}
-.ne-pair .ne-dispatch-count {
-    margin: 0;
-    font-weight: 850;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
+
 .ne-rule {
     display: flex;
     align-items: center;
@@ -524,7 +450,6 @@
     grid-column: 2;
     grid-row: 1;
 }
-.ne-preview,
 .ne-notice {
     grid-column: 1 / -1;
 }
@@ -574,35 +499,7 @@
         grid-template-columns: minmax(0, 1fr);
         align-items: center;
     }
-    .ne-pair {
-        grid-row: 1;
-        grid-column: 1;
-        align-self: stretch;
-    }
-    .ne-pair > div {
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-        gap: 2px;
-        padding: 1px 5px;
-    }
-    .ne-pair span {
-        font-size: 11px;
-        line-height: 1.12;
-        font-weight: 650;
-    }
-    .ne-pair strong {
-        font-size: 23px;
-        line-height: 1.04;
-        letter-spacing: -0.06em;
-        white-space: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-    .ne-pair .ne-dispatch-count {
-        font-size: 21px;
-    }
+
     .ne-rule,
     .ne-delta {
         grid-row: 2;
@@ -620,9 +517,6 @@
     }
     .ne-score:has(.ne-delta:not(:empty)) .ne-rule {
         display: none;
-    }
-    .ne-score:has(.ne-unit:not([hidden])) .ne-delta {
-        margin-right: 41%;
     }
     .ne-unit {
         grid-area: 2/1;
@@ -776,7 +670,6 @@
     .ne-produce small {
         font-size: 10px;
     }
-    .ne-preview,
     .ne-notice {
         grid-area: 1/1/2/-1;
         z-index: 2;
@@ -794,32 +687,12 @@
         font-size: 11px;
         line-height: 12px;
     }
-    .ne-preview:empty,
     .ne-notice:empty {
-        display: none;
-    }
-    .ne-deploy:has(.ne-preview:not(:empty)) .ne-notice {
         display: none;
     }
 }
 @media (max-width: 680px) and (orientation: portrait),
     (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-    .ne-pair > div {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 14px 22px;
-        align-content: center;
-        align-items: center;
-        justify-items: start;
-        gap: 0;
-        padding: 1px 6px;
-    }
-    .ne-pair span {
-        white-space: nowrap;
-    }
-    .ne-pair strong {
-        font-size: 21px;
-    }
     .ne-toolbar button {
         padding-inline: 0;
     }
@@ -851,10 +724,7 @@
         grid-template-rows: 64px 36px;
         align-items: center;
     }
-    .ne-pair {
-        grid-area: 1/1;
-        align-self: stretch;
-    }
+
     .ne-rule,
     .ne-delta {
         grid-area: 2/1;
@@ -863,9 +733,6 @@
     }
     .ne-score:has(.ne-delta:not(:empty)) .ne-rule {
         display: none;
-    }
-    .ne-score:has(.ne-unit:not([hidden])) .ne-delta {
-        margin-right: 42%;
     }
     .ne-unit {
         grid-area: 2/1;
@@ -1067,9 +934,7 @@
 }
 
 /* Compact accuracy feedback lives on the existing result panel, not a new HUD row. */
-.ne-result-cell {
-    position: relative;
-}
+
 .ne-combo {
     position: absolute;
     top: 8px;
@@ -1228,11 +1093,7 @@
     color: #fff;
     border-color: #194734;
 }
-.ne-pair .ne-dispatch-cell.ready[data-destination='upper'] {
-    background: #e5eff9;
-    color: #355e89;
-    border-color: #446e9b;
-}
+
 .numori-editor .ne-produce[data-destination='upper']:not(:disabled) {
     background: #446e9b;
     color: #fff;
@@ -1305,34 +1166,19 @@
 
 /* v0.23.7: task-driven score hierarchy. No new rows, so the portrait keypad
    keeps its position when a goal is matched or an expression is incomplete. */
-.ne-score[data-state='empty'] .ne-dispatch-cell,
-.ne-score[data-state='editing'] .ne-dispatch-cell,
-.ne-score[data-state='off'] .ne-dispatch-cell {
-    background: #f0f0ea;
-    color: #536054;
-}
+
 .ne-score[data-state='off'] .ne-delta {
     color: #8b3e1e;
 }
 .ne-score[data-state='editing'] .ne-delta {
     color: #5f5340;
 }
-.ne-score[data-state='near'] .ne-result-cell {
-    background: #ecf6ec;
-}
-.ne-score[data-state='exact'] .ne-result-cell {
-    background: #d5edda;
-}
-.ne-score[data-state='exact'] .ne-dispatch-cell.ready {
-    background: #d5f0dd;
-    color: #16472e;
-    border-color: #338355;
-}
+
 .ne-score[data-state='near'] .ne-delta,
 .ne-score[data-state='exact'] .ne-delta {
     color: #165b32;
 }
-.ne-score[data-state='exact'] .ne-dispatch-count {
+.numori-editor:has(.ne-score[data-state='exact']) .ne-dispatch-count {
     animation: ne-reward-punch 320ms cubic-bezier(0.2, 1.3, 0.28, 1) both;
 }
 .ne-rule b {
@@ -1432,9 +1278,7 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .ne-score[data-state='exact'] .ne-result-cell {
-        background: #d6edda;
-    }
+
     .numori-editor .ne-hint {
         min-height: 40px;
         padding: 3px 4px 9px;
@@ -1451,16 +1295,13 @@
         font-size: 11px;
     }
 }
-/* Short landscape: the secondary combo badge overlaps the calculator heading.
-   The primary target/result/count must stay unobstructed. */
 @media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-    .ne-combo,
     .ne-unit-reason {
         display: none;
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .ne-score[data-state='exact'] .ne-dispatch-count {
+    .numori-editor:has(.ne-score[data-state='exact']) .ne-dispatch-count {
         animation: none;
     }
     .numori-editor .ne-key:not(:disabled),
@@ -1519,16 +1360,7 @@
     border-color: #b78a3e;
     background: #f6e5bd;
 }
-.numori-editor.is-research .ne-score {
-    border-color: #b78a3e;
-}
-.numori-editor.is-research .ne-goal-cell {
-    background: #6c4e29;
-    color: #fffdf3;
-}
-.numori-editor.is-research .ne-pair strong {
-    font-size: clamp(19px, 6cqw, 30px);
-}
+
 .numori-editor.is-research .ne-produce:not(:disabled) {
     background: #805b2e;
     color: #fff;
@@ -1536,15 +1368,8 @@
 .numori-editor.is-research .ne-produce {
     touch-action: manipulation;
 }
-.numori-editor.research-urgent .ne-dispatch-count {
-    color: #a13b24;
-}
 .numori-editor.research-urgent .ne-equals-track i {
     background: #f59c79;
-}
-.numori-editor.is-research .ne-delta {
-    white-space: normal;
-    overflow-wrap: anywhere;
 }
 .ne-research-select {
     width: 100%;
@@ -1564,31 +1389,6 @@
 }
 @media (max-width: 680px) and (orientation: portrait),
     (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-    .numori-editor.has-research .ne-kicker {
-        width: 182px;
-    }
-    .numori-editor.has-research .ne-toolbar {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .numori-editor.has-research .ne-expression {
-        margin-right: 186px;
-    }
-    .numori-editor.is-research-select .ne-kicker {
-        width: 94px;
-    }
-    .numori-editor.is-research-select .ne-toolbar {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .numori-editor.is-research-select .ne-toolbar [data-action='new'],
-    .numori-editor.is-research-select .ne-toolbar [data-action='clear'] {
-        display: none;
-    }
-    .numori-editor.is-research-select .ne-expression {
-        margin-right: 98px;
-    }
-    .numori-editor.is-research .ne-pair strong {
-        font-size: clamp(17px, 5cqw, 23px);
-    }
     .ne-research-select {
         height: 38px;
     }
@@ -1623,9 +1423,6 @@
     text-overflow: ellipsis;
     font-size: 10px;
 }
-.ne-produce:has(.ne-equals-charge:not([hidden])) .ne-route-hint {
-    display: none;
-}
 .ne-equals-charge {
     grid-area: 3 / 1 / 4 / 3;
     gap: 1px;
@@ -1640,5 +1437,359 @@
     }
     .ne-produce:has(.ne-equals-charge:not([hidden])) .ne-produce-label {
         font-size: 14px;
+    }
+}
+
+/* The formula is the score: RHS stays visible while long expressions scroll. */
+.numori-editor .ne-score {
+    position: relative;
+    inset: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 52px 30px;
+    align-items: stretch;
+    overflow: hidden;
+}
+.numori-editor .ne-sheet {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    height: 100%;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 0;
+    background: var(--ne-paper);
+}
+.numori-editor .ne-expression {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+    font-size: 23px;
+    overflow: auto;
+}
+.numori-editor .ne-placeholder {
+    font-size: 24px;
+    padding-inline: 5px;
+}
+.ne-rhs,
+.ne-actual,
+.ne-goal-cell {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    min-width: 0;
+}
+.ne-rhs {
+    max-width: 67%;
+    font:
+        800 24px/1 system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+.ne-actual {
+    flex: 0 1 auto;
+    color: #a13b24;
+}
+.ne-actual .ne-result {
+    min-width: 0;
+    max-width: 10ch;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.ne-goal-cell {
+    position: static;
+    border-radius: 5px;
+    padding: 5px 7px;
+    color: #244c35;
+    background: #e3efdb;
+}
+.ne-goal-cell small {
+    font-size: 11px;
+    font-weight: 700;
+}
+.ne-correct-mark {
+    color: #236143;
+    font-size: 19px;
+}
+.ne-sheet[data-equation='exact'] {
+    background: #eaf4e4;
+}
+.ne-sheet[data-equation='exact'] .ne-goal-cell {
+    color: #fff;
+    background: #32704b;
+}
+.ne-score[data-state='near'] .ne-actual {
+    color: #805620;
+}
+.numori-editor.is-research .ne-score {
+    border-color: #b78a3e;
+}
+.numori-editor.is-research .ne-goal-cell {
+    background: #f2e4c7;
+    color: #694a20;
+}
+.numori-editor.is-research .ne-sheet[data-equation='exact'] .ne-goal-cell {
+    color: #fff;
+    background: #32704b;
+}
+.ne-feedback {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 2px 6px;
+    border-top: 1px solid var(--ne-line);
+    overflow: hidden;
+}
+.ne-status {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.numori-editor .ne-status .ne-rule,
+.numori-editor .ne-status .ne-delta,
+.numori-editor .ne-status .ne-notice {
+    position: static;
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-height: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: transparent;
+    font-size: 11px;
+    line-height: 1.2;
+}
+.numori-editor .ne-status > :empty,
+.numori-editor .ne-status:has(.ne-delta:not(:empty)) .ne-rule,
+.numori-editor .ne-status:has(.ne-notice:not(:empty)) .ne-rule,
+.numori-editor .ne-status:has(.ne-notice:not(:empty)) .ne-delta {
+    display: none;
+}
+.numori-editor .ne-unit {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 38%;
+    height: 100%;
+    min-height: 0;
+    padding: 0 3px;
+    border: 0;
+    gap: 3px;
+    border-radius: 4px;
+}
+.numori-editor .ne-unit canvas {
+    width: 22px;
+    height: 22px;
+}
+.numori-editor .ne-unit > div {
+    flex-wrap: nowrap;
+    min-width: 0;
+    align-items: center;
+}
+.ne-unit-name {
+    font-size: 12px;
+    white-space: nowrap;
+}
+.ne-unit-reason {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.numori-editor .ne-combo {
+    position: static;
+    display: inline-flex;
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+.ne-research-title {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 750;
+    color: #6c4e29;
+    white-space: nowrap;
+}
+.ne-research-cost {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    min-width: 0;
+    font-size: 10px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+.ne-cost-item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px 4px;
+    min-width: 0;
+    color: #99402e;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.ne-cost-item[data-ready='true'] {
+    color: #285b3c;
+}
+.ne-cost-track {
+    grid-column: 1 / -1;
+    height: 4px;
+    overflow: hidden;
+    background: #e2dfd3;
+    border-radius: 3px;
+}
+.ne-cost-track i {
+    display: block;
+    height: 100%;
+    background: #c2964c;
+}
+.ne-cost-item[data-ready='true'] .ne-cost-track i {
+    background: #5c8e59;
+}
+.ne-upgrade {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 0 1 auto;
+    max-width: 50%;
+    color: #694a20;
+    font-size: 12px;
+    font-weight: 750;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ne-upgrade strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+}
+.ne-upgrade small {
+    font-size: 10px;
+    color: #785c42;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.numori-editor .ne-kicker {
+    width: auto;
+}
+.numori-editor .ne-toolbar {
+    flex: 1 1 auto;
+}
+.numori-editor .ne-hint {
+    position: static;
+    min-width: 0;
+    min-height: 28px;
+    padding: 3px 7px;
+    color: #334e3c;
+    font-size: 12px;
+}
+.numori-editor .ne-hint:hover,
+.numori-editor .ne-hint[aria-expanded='true'] {
+    color: #704a18;
+    background: #f6e5bd;
+}
+.ne-dispatch-count {
+    display: inline-block;
+    font-weight: 850;
+}
+.numori-editor.research-urgent .ne-equals-label {
+    color: #ffe1c5;
+}
+@media (max-width: 680px) and (orientation: portrait),
+    (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    .numori-editor,
+    .numori-editor:has(.ne-foot:not([hidden])) {
+        grid-template-rows: 70px 44px 44px 90px 44px;
+    }
+    .numori-editor .ne-score {
+        grid-template-rows: 43px 25px;
+    }
+    .numori-editor .ne-sheet {
+        gap: 2px;
+        padding: 1px 4px;
+    }
+    .numori-editor .ne-expression {
+        font-size: 20px;
+    }
+    .ne-rhs {
+        gap: 3px;
+        font-size: 21px;
+    }
+    .ne-actual,
+    .ne-goal-cell {
+        gap: 3px;
+    }
+    .ne-goal-cell {
+        padding: 4px;
+    }
+    .ne-actual .ne-result {
+        max-width: 6ch;
+    }
+    .ne-goal-cell small {
+        font-size: 10px;
+    }
+    .ne-feedback {
+        gap: 4px;
+        padding-inline: 4px;
+    }
+    .numori-editor .ne-unit-reason {
+        display: none;
+    }
+    .numori-editor .ne-combo {
+        font-size: 10px;
+        gap: 3px;
+    }
+    .numori-editor .ne-kicker,
+    .numori-editor.has-research .ne-kicker,
+    .numori-editor.is-research-select .ne-kicker {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: stretch;
+        width: auto;
+    }
+    .numori-editor .ne-toolbar,
+    .numori-editor.has-research .ne-toolbar,
+    .numori-editor.is-research-select .ne-toolbar {
+        display: flex;
+        gap: 3px;
+    }
+    .numori-editor .ne-toolbar button {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 44px;
+        padding: 2px;
+        font-size: 11px;
+    }
+    .numori-editor .ne-foot,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-foot {
+        grid-row: 3;
+        grid-column: 1 / -1;
+        height: 44px;
+        min-height: 0;
+        margin: 0;
+    }
+    .numori-editor .ne-numbers,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-numbers {
+        grid-row: 4 / span 2;
+    }
+    .numori-editor .ne-basic-operators,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-basic-operators {
+        grid-row: 4;
+    }
+    .numori-editor .ne-deploy .ne-produce,
+    .numori-editor:has(.ne-foot:not([hidden])) .ne-produce {
+        grid-row: 5;
     }
 }

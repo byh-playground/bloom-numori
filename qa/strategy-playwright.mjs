@@ -69,6 +69,41 @@ try {
         const keypadY = (await number(8).boundingBox()).y;
         await page.locator('#researchOpen').click();
         await page.locator('.ne-research-select').selectOption('shield');
+        const scarcity = await page.evaluate(() => {
+            const { economy, editor } = globalThis.Numori;
+            const side = economy.sides[0];
+            const reserved = editor.reservations();
+            const protectedStock = globalThis.MathCore.evaluate(side.summonWitness).cost;
+            for (const key of [
+                ...globalThis.MathCore.numbers,
+                ...Object.keys(globalThis.MathCore.ops),
+            ])
+                side.inventory[key] = (reserved[key] || 0) + (protectedStock[key] || 0);
+            side.inventory['1'] += 7;
+            side.inventory.add += 3;
+            editor.refresh();
+            return {
+                costs: [...globalThis.document.querySelectorAll('.ne-cost-item')].map(
+                    (item) => item.textContent,
+                ),
+                disabled: globalThis.document.querySelector('.ne-produce').disabled,
+            };
+        });
+        assert.match(scarcity.costs[0], /숫자 7\/103 부족/);
+        assert.match(scarcity.costs[1], /연산 3\/52 부족/);
+        assert.equal(scarcity.disabled, true);
+        await page.evaluate(() => {
+            const stock = globalThis.Numori.economy.sides[0].inventory;
+            stock['1'] += 3;
+            stock.add += 2;
+        });
+        await page.waitForFunction(
+            () =>
+                !globalThis.document.querySelector('.ne-produce').disabled &&
+                [...globalThis.document.querySelectorAll('.ne-cost-item')].every(
+                    (item) => item.dataset.ready === 'true',
+                ),
+        );
         await button.click();
         await page.locator('#editor.is-research:not(.is-research-select)').waitFor();
         assert.equal(await page.locator('#researchPanel, .research-keys').count(), 0);
@@ -77,9 +112,7 @@ try {
         assert.equal(await page.locator('.ne-key[data-op]:enabled').count(), 4);
         assert.ok(await originalKey.evaluate((key) => key.isConnected), 'Number key was replaced');
         assert.ok(
-            height > 500 || width > 1000
-                ? Math.abs((await number(8).boundingBox()).y - keypadY) <= 2
-                : true,
+            Math.abs((await number(8).boundingBox()).y - keypadY) <= 2,
             'Keypad moved when entering research',
         );
         const before = await page.evaluate(() => ({
@@ -90,12 +123,25 @@ try {
             const r = await page.evaluate(() => globalThis.Numori.economy.sides[0].research);
             assert.equal(r.correct, step);
             assert.equal(Number(await page.locator('.ne-goal').innerText()), r.question.target);
+            const exprBox = await page.locator('.ne-expression').boundingBox();
+            const goalBox = await page.locator('.ne-goal').boundingBox();
+            assert.ok(
+                exprBox.x + exprBox.width <= goalBox.x && goalBox.x + goalBox.width <= width,
+                'Target is not on the same line to the right of the formula',
+            );
+            assert.ok(
+                goalBox.y >= exprBox.y && goalBox.y + goalBox.height <= exprBox.y + exprBox.height,
+                'Target vertically separated from formula',
+            );
             const ast = r.question.witness;
             // Lv.1 uses a single binary operation, so the real input path is three taps.
             await number(ast.args[0].key).click();
             await operator(ast.id).click();
             await number(ast.args[1].key).click();
-            assert.equal(Number(await page.locator('.ne-result').innerText()), r.question.target);
+            assert.equal(Number(await page.locator('.ne-result').textContent()), r.question.target);
+            assert.equal(await page.locator('.ne-actual').isVisible(), false);
+            assert.equal(await page.locator('.ne-correct-mark').isVisible(), true);
+            assert.equal(await page.locator('.ne-sheet').getAttribute('data-equation'), 'exact');
             await button.click();
             if (step < 2) {
                 await page.waitForFunction(
@@ -103,9 +149,7 @@ try {
                     step + 1,
                 );
                 await page.waitForFunction(
-                    () =>
-                        globalThis.document.querySelector('.ne-expression').textContent ===
-                        '숫자 선택',
+                    () => globalThis.document.querySelector('.ne-expression').textContent === '□',
                 );
             }
         }
@@ -134,7 +178,7 @@ try {
         assert.deepEqual(errors, []);
         console.log(
             'STRATEGY_BROWSER_PASS ' +
-                JSON.stringify({ width, height, ...result, meterContained: true }),
+                JSON.stringify({ width, height, ...result, meterContained: true, liveCost: true }),
         );
         await page.close();
     }

@@ -118,8 +118,9 @@ async function prepareTwo(page) {
     assert.equal(await page.locator('.ne-queue-button').count(), 2);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '함께 출격');
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 2);
+    // Target 16 is a square, so the second order is 30 chargers (not 24 archers).
     await page.waitForFunction(() =>
-        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 48'),
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 54'),
     );
     assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
 }
@@ -148,20 +149,7 @@ async function view(page, label, type) {
             hold: rect('.ne-hold'),
             firstSlot: rect('.ne-queue-button'),
             keypad: rect('.ne-key[data-number="8"]'),
-            resultLabel: (() => {
-                const node = globalThis.document.querySelector(
-                    '.ne-result-cell > span:first-child',
-                );
-                const range = globalThis.document.createRange();
-                range.selectNodeContents(node);
-                const bounds = range.getBoundingClientRect();
-                return {
-                    left: bounds.left,
-                    right: bounds.right,
-                    top: bounds.top,
-                    bottom: bounds.bottom,
-                };
-            })(),
+            resultLabel: rect('.ne-status'),
             combo: rect('.ne-combo'),
         };
     });
@@ -179,8 +167,11 @@ async function view(page, label, type) {
                 collision,
             }),
     );
-    assert.equal(collision, false, 'combo indicator overlaps result label');
-    assert.ok(metrics.combo.left - metrics.resultLabel.right >= 3, 'combo label gap is under 3px');
+    assert.equal(collision, false, 'combo indicator overlaps formula feedback');
+    assert.ok(
+        metrics.combo.left - metrics.resultLabel.right >= 3,
+        'combo feedback gap is under 3px',
+    );
     assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
     assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
@@ -189,9 +180,9 @@ async function view(page, label, type) {
     await flick(page, '[data-action="release-all"]', 'supply', type, label + '-flick');
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() =>
-        globalThis.document.querySelector('#armyHud')?.textContent.includes('48/1,000'),
+        globalThis.document.querySelector('#armyHud')?.textContent.includes('54/1,000'),
     );
-    await expectWave(page, 'supply', 48);
+    await expectWave(page, 'supply', 54);
     await page.screenshot({ path: screenshots + '/' + label + '-dispatched.png' });
 
     // A prepared wave shares the same flick selection; no separate route card.
@@ -205,7 +196,7 @@ async function view(page, label, type) {
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.equal(
         await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byRoute.bridge),
-        24,
+        30,
     );
 
     assert.deepEqual(errors, [], 'page errors in ' + label);

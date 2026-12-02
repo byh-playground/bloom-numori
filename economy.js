@@ -12,6 +12,7 @@
         equalsCap: 5,
         equalsChargeMs: 7000,
         researchQuestionMs: 5000,
+        researchFinalQuestionMs: 4000,
         researchStreak: 3,
         researchCost: Object.freeze({ digits: 10, operators: 5 }),
         mineSlots: { mineral: 6, gas: 6 },
@@ -1055,6 +1056,8 @@
             );
             const digits = this.config.researchCost.digits * next;
             const operators = this.config.researchCost.operators * next;
+            const availableDigits = MathCore.numbers.reduce((sum, key) => sum + available[key], 0);
+            const availableOperators = BASIC.reduce((sum, key) => sum + available[key], 0);
             const cost = {};
             function spend(keys, count) {
                 for (let i = 0; i < count; i++) {
@@ -1073,50 +1076,25 @@
                 next,
                 digits,
                 operators,
+                availableDigits,
+                availableOperators,
                 affordable,
                 cost,
                 upgrade: Battle.research[type][level],
             };
         }
+        researchDuration(level) {
+            return level === 3
+                ? this.config.researchFinalQuestionMs
+                : this.config.researchQuestionMs;
+        }
         researchQuestion(side, attempt, level, index) {
-            let step = 0;
-            const roll = (n) =>
-                NumoriGameKit.statelessRandom(
-                    this.researchSeed,
-                    (0x73d00000 + side * 0x100000 + attempt * 131 + index * 17 + step++) >>> 0,
-                ) % n;
-            const a = 2 + roll(8),
-                b = 2 + roll(8),
-                c = 2 + roll(8);
-            const M = MathCore;
-            const x = M.num(a),
-                y = M.num(b),
-                z = M.num(c);
-            const choice = roll(level === 1 ? 4 : 2);
-            let witness;
-            if (level === 1) {
-                if (choice === 0) witness = M.op('add', x, y);
-                else if (choice === 1) {
-                    const divisor = 2 + ((b - 2) % 3);
-                    const quotient = 2 + ((a - 2) % (Math.floor(9 / divisor) - 1));
-                    witness = M.op('div', M.num(divisor * quotient), M.num(divisor));
-                } else if (choice === 2) witness = M.op('mul', x, y);
-                else {
-                    const larger = Math.max(a, b);
-                    const smaller = Math.min(a, b);
-                    witness = M.op('sub', M.num(larger), M.num(smaller === larger ? 1 : smaller));
-                }
-            } else if (level === 2) {
-                witness = choice
-                    ? M.op('add', M.op('mul', x, y), z)
-                    : M.op('add', M.op('add', x, y), z);
-            } else {
-                witness = choice
-                    ? M.op('mul', M.op('add', x, y), z)
-                    : M.op('mul', x, M.op('add', y, z));
-            }
-            const result = M.evaluate(witness);
-            return { target: result.value, minOps: level === 1 ? 1 : 2, witness };
+            const candidates = researchCandidates()[level === 1 ? 'two' : 'three'];
+            const random = NumoriGameKit.statelessRandom(
+                this.researchSeed,
+                (0x73d00000 + side * 0x100000 + attempt * 131 + index * 17) >>> 0,
+            );
+            return candidates[random % candidates.length];
         }
         startResearch(side, type, reserved = {}) {
             const s = this.sides[side];
@@ -1146,7 +1124,7 @@
                 level: plan.next,
                 attempt,
                 correct: 0,
-                deadlineMs: now + this.config.researchQuestionMs,
+                deadlineMs: now + this.researchDuration(plan.next),
                 question: this.researchQuestion(side, attempt, plan.next, 0),
             };
             s.researchResult = null;
@@ -1191,7 +1169,7 @@
                         active.correct,
                     );
                     active.deadlineMs =
-                        Math.round(this.time * 1000) + this.config.researchQuestionMs;
+                        Math.round(this.time * 1000) + this.researchDuration(active.level);
                 }
             }
             // Wrong answers are valid commands which commit the failure on both peers.
@@ -1222,7 +1200,7 @@
                 const r = s.research;
                 const delay =
                     this.difficulty === 'hard' ? 1500 : this.difficulty === 'normal' ? 2500 : 3500;
-                if (now >= r.deadlineMs - this.config.researchQuestionMs + delay) {
+                if (now >= r.deadlineMs - this.researchDuration(r.level) + delay) {
                     const chance =
                         this.difficulty === 'hard'
                             ? 0.98
@@ -1532,13 +1510,50 @@
             if (this.computerOpponent && !this.sides[AI_SIDE].research) this.#playAITurn();
         }
     }
-    function researchMatches(result, question) {
-        const ops = Object.keys(MathCore.ops).reduce(
-            (total, key) => total + (result?.cost?.[key] || 0),
-            0,
-        );
-        return ops >= question.minOps && MathCore.matches(result, question.target);
+    let cachedResearchCandidates;
+    function researchCandidates() {
+        if (cachedResearchCandidates) return cachedResearchCandidates;
+        const M = MathCore;
+        const shortTargets = new Set(M.numbers.map(Number));
+        const two = new Map();
+        const three = new Map();
+        for (const a of M.numbers) {
+            for (const b of M.numbers) {
+                for (const id of BASIC) {
+                    const witness = M.op(id, M.num(a), M.num(b));
+                    const result = M.evaluate(witness);
+                    if (!result.ok || !Number.isSafeInteger(result.value)) continue;
+                    shortTargets.add(result.value);
+                    if (result.value >= 10 && M.matches(result, result.value))
+                        two.set(result.value, { target: result.value, witness });
+                }
+            }
+        }
+        // Harder goals must be impossible with one or two number blocks.
+        // Use ordinary multiplication plus/minus a digit so each has a short, intuitive proof.
+        for (const a of M.numbers) {
+            for (const b of M.numbers) {
+                for (const c of M.numbers) {
+                    for (const id of ['add', 'sub']) {
+                        const witness = M.op(id, M.op('mul', M.num(a), M.num(b)), M.num(c));
+                        const result = M.evaluate(witness);
+                        const target = result.value;
+                        if (target < 19 || target > 81 || shortTargets.has(target)) continue;
+                        if (!three.has(target)) three.set(target, { target, witness });
+                    }
+                }
+            }
+        }
+        cachedResearchCandidates = {
+            two: [...two.values()],
+            three: [...three.values()],
+        };
+        return cachedResearchCandidates;
     }
+    function researchMatches(result, question) {
+        return MathCore.matches(result, question.target);
+    }
+    researchCandidates();
     Economy.researchMatches = researchMatches;
     Economy.holdSlots = HOLD_SLOTS;
     Economy.config = Object.freeze(CONFIG);

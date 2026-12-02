@@ -1018,11 +1018,10 @@
         if (!economy?.strategyEnabled) return null;
         const side = economy.sides[localSide];
         const r = side.research;
-        const { researchQuestionMs, researchStreak } = economy.config;
+        const { researchStreak } = economy.config;
         const common = {
             busy: researchBusy,
             notice: researchNotice,
-            questionMs: researchQuestionMs,
             streak: researchStreak,
         };
         if (r) {
@@ -1032,7 +1031,8 @@
                 attempt: r.attempt,
                 correct: r.correct,
                 level: r.level,
-                question: { target: r.question.target, minOps: r.question.minOps },
+                question: { target: r.question.target },
+                questionMs: economy.researchDuration(r.level),
                 unitName: Battle.types[r.type].name,
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
             };
@@ -1047,6 +1047,7 @@
                 ),
             };
         }
+        const plan = economy.researchCost(localSide, researchType, reserved);
         return {
             ...common,
             mode: 'select',
@@ -1056,7 +1057,8 @@
                 name: Battle.types[type].name,
                 level: battle.researchLevels[localSide][type],
             })),
-            plan: economy.researchCost(localSide, researchType, reserved),
+            plan,
+            questionMs: plan ? economy.researchDuration(plan.next) : 0,
         };
     }
     function researchCommand(operation, onAccepted) {
