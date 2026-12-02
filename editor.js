@@ -549,8 +549,14 @@
             meter.hidden = !charge;
             if (charge) {
                 const full = charge.count >= charge.cap;
-                write('.ne-equals-label', '= ' + charge.count + '/' + charge.cap +
-                    (full ? ' · 최대' : ' · +1 ' + Math.ceil(charge.remainingMs / 1000) + '초'));
+                write(
+                    '.ne-equals-label',
+                    '= ' +
+                        charge.count +
+                        '/' +
+                        charge.cap +
+                        (full ? ' · 최대' : ' · +1 ' + Math.ceil(charge.remainingMs / 1000) + '초'),
+                );
                 meter.querySelector('i').style.width = (full ? 100 : charge.progress * 100) + '%';
                 launch.dataset.charging = charge.count === 0 ? 'true' : 'false';
             }
@@ -560,26 +566,26 @@
                 charge?.count === 0
                     ? '충전 중'
                     : valid
-                    ? `출격 · ${escapeHtml(destination)}`
-                    : complete && hasTarget
-                      ? '조건 미달'
-                      : '출격',
+                      ? `출격 · ${escapeHtml(destination)}`
+                      : complete && hasTarget
+                        ? '조건 미달'
+                        : '출격',
             );
             write(
                 '.ne-produce-detail',
                 awaitingHost
                     ? '출격 확인 중'
                     : charge?.count === 0
-                    ? '식 준비 가능'
-                    : valid
-                      ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
-                      : !state.root
-                        ? '숫자로 시작'
-                        : !complete
-                          ? '식 완성하기'
-                          : !valid && hasTarget
-                            ? '목표 숫자 맞히기'
-                            : `등호: ${decimalText(inventory['='] || 0)}`,
+                      ? '식 준비 가능'
+                      : valid
+                        ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                        : !state.root
+                          ? '숫자로 시작'
+                          : !complete
+                            ? '식 완성하기'
+                            : !valid && hasTarget
+                              ? '목표 숫자 맞히기'
+                              : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
                 launch.setAttribute(
