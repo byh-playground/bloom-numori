@@ -33,6 +33,16 @@ globalThis.NumoriPresentation = (() => {
             chargeReady: this.STEP,
             lastBlockTime: this.STEP,
             'spec.range': this.STEP,
+            'special.phase': this.STEP,
+            'special.startTick': this.STEP,
+            'special.endTick': this.STEP,
+            'special.centerX': this.STEP,
+            'special.centerY': this.STEP,
+            'special.aimX': this.STEP,
+            'special.aimY': this.STEP,
+            'special.gauge': this.STEP,
+            'special.released': this.STEP,
+            'special.roll.angle': this.LINEAR,
             'target.id': this.STEP,
             'target.x': this.LINEAR,
             'target.y': this.LINEAR,
@@ -127,6 +137,17 @@ globalThis.NumoriPresentation = (() => {
             'spec.muzzle': this.STEP,
         };
     }
+    class SpecialBallView extends RenderObject {
+        static renderSchema = {
+            viewKind: this.STEP,
+            id: this.STEP,
+            side: this.STEP,
+            x: this.POSITION_X,
+            y: this.POSITION_Y,
+            radius: this.STEP,
+            angle: this.LINEAR,
+        };
+    }
     class EffectView extends RenderObject {
         static renderSchema = {
             viewKind: this.STEP,
@@ -205,6 +226,7 @@ globalThis.NumoriPresentation = (() => {
         'chargeReady',
         'lastBlockTime',
         'spec',
+        'special',
         'target',
         'structureTarget',
     ];
@@ -239,6 +261,7 @@ globalThis.NumoriPresentation = (() => {
             units: [],
             fallen: [],
             projectiles: [],
+            specialBalls: [],
             effects: [],
             damageFx: new Map(),
             bases: [],
@@ -337,6 +360,8 @@ globalThis.NumoriPresentation = (() => {
                 target.startZ = shot.spec.muzzle ?? 4;
                 if (isNew) records.get(shot).initialTimeMs = timeMs - shot.age * 1000;
             }
+            for (const ball of b.specialBalls ?? [])
+                Object.assign(record(ball, SpecialBallView, 'specialBall'), ball);
             for (const shot of b.projectiles) captureShot(shot, true);
             // STEP retains inFlight=true while the last pose reaches its impact point, then
             // switches it off at that exact display tick. No extra visible lifetime is added.
@@ -401,7 +426,7 @@ globalThis.NumoriPresentation = (() => {
             const time = current.timeMs / 1000;
             battle.time = economy.time = time;
             battle.units.length = battle.fallen.length = 0;
-            battle.projectiles.length = battle.effects.length = 0;
+            battle.projectiles.length = battle.effects.length = battle.specialBalls.length = 0;
             battle.damageFx.clear();
             battle.bases.length = battle.mines.length = 0;
             for (const side of economy.sides) side.workers.length = 0;
@@ -417,6 +442,9 @@ globalThis.NumoriPresentation = (() => {
                         break;
                     case 'projectile':
                         if (model.inFlight) battle.projectiles.push(model);
+                        break;
+                    case 'specialBall':
+                        battle.specialBalls.push(model);
                         break;
                     case 'structure':
                         if (model.isBase) battle.bases[model.side] = model;

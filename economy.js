@@ -48,7 +48,11 @@
     const AI_SIDE = 1;
     const AI_REWARD_SCORE = 8;
     const waveCount = (counts, config) =>
-        TYPES.reduce((sum, type) => sum + counts[type] / config.baseBatch[type], 0);
+        TYPES.reduce((sum, type) => sum + counts[type] / config.baseBatch[type], 0) +
+        Battle.specialKeys.reduce(
+            (sum, type) => sum + (2 * (counts[type] ?? 0)) / Battle.specialTypes[type].count,
+            0,
+        );
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
     // Campaign pacing is calibrated per operation, not by monotonically increasing level.
@@ -105,7 +109,8 @@
         return {
             produced: 0,
             maxArmy: 0,
-            byType: Object.fromEntries(TYPES.map((t) => [t, 0])),
+            byType: Object.fromEntries(Object.keys(Battle.allTypes).map((t) => [t, 0])),
+            combinations: 0,
             hits: 0,
             maxValue: 0,
             maxBatch: 0,
@@ -409,6 +414,8 @@
                 targets: {},
                 summonWitness: null,
                 held: [],
+                combinationSerial: 0,
+                pendingCombinations: [],
                 equalsNextMs: this.config.equalsChargeMs,
                 researchAttempt: 0,
                 research: null,
@@ -425,7 +432,11 @@
                 for (const side of this.sides) this.#changeEquals(side, 0);
             }
             this.battle.reservedPopulation = (side) =>
-                this.sides[side].held.reduce((sum, order) => sum + order.raw, 0);
+                this.sides[side].held.reduce((sum, order) => sum + order.raw, 0) +
+                this.sides[side].pendingCombinations.reduce(
+                    (sum, order) => sum + order.wave.actual,
+                    0,
+                );
             if (this.learningMode) {
                 this.sides[0].kidStage = learningStage;
                 this.sides[0].kidOp = null;
@@ -728,8 +739,10 @@
                 room =
                     this.config.armyLimit -
                     this.battle.count(side) -
-                    s.held.reduce((n, order) => n + order.raw, 0);
+                    this.battle.reservedPopulation(side);
+            const combination = this.strategyEnabled && !forHold && s.held.length === 1;
             const preview = {
+                combination,
                 ok: false,
                 reason: '',
                 value: result.value,
@@ -799,8 +812,16 @@
             if (!preview.raw)
                 return fail(`출격하려면 ${range.min}~${range.max} 사이의 자연수를 만드세요.`);
             preview.baseRaw = preview.raw;
+            if (combination) {
+                preview.pool = Battle.combinationWeights(s.held[0].unitType, preview.unitType);
+                preview.actual = 3;
+                preview.primaryRaw = preview.primaryActual = 3;
+                if (room + s.held[0].raw < 3) return fail('특수 병력 3마리의 자리가 필요해요.');
+            }
             const perks = globalThis.NumoriPerks;
-            if (side === 0 && this.activePerks.length && perks) {
+            if (combination) {
+                /* Both paid waves become one fixed-size special squad. */
+            } else if (side === 0 && this.activePerks.length && perks) {
                 const facts = perks.equationFacts(ast, result.cost, M);
                 const flank = !forHold && perks.flankReady(this.routeHistory[side], route);
                 const modifiers = perks.bonuses(this.activePerks, facts, flank);
@@ -808,15 +829,17 @@
                 preview.copyRaw = modifiers.clone ? preview.baseRaw : 0;
                 preview.bonuses = modifiers.active;
             } else preview.primaryRaw = preview.baseRaw;
-            preview.raw = preview.primaryRaw + preview.copyRaw;
-            preview.primaryActual = Math.min(Math.max(0, room), preview.primaryRaw);
+            if (!combination) preview.raw = preview.primaryRaw + preview.copyRaw;
+            preview.primaryActual = combination
+                ? 3
+                : Math.min(Math.max(0, room), preview.primaryRaw);
             preview.copyActual = Math.min(
                 Math.max(0, room - preview.primaryActual),
                 preview.copyRaw,
             );
             preview.actual = preview.primaryActual + preview.copyActual;
-            preview.waste = preview.raw - preview.actual;
-            if (room <= 0) return fail('병력 상한 1,000마리에 도달했어요.');
+            preview.waste = combination ? 0 : preview.raw - preview.actual;
+            if (!combination && room <= 0) return fail('병력 상한 1,000마리에 도달했어요.');
             for (const [k, n] of Object.entries(result.cost)) {
                 if ((s.inventory[k] || 0) - (reserved[k] || 0) < n)
                     return fail('사용할 수 있는 블록이 부족해요.');
@@ -828,7 +851,9 @@
         // Keep the original wave and the unmodified mirror independent, with one population cap.
         #deploy(side, wave, route, opening, hpMultiplier, attackMultiplier, equation) {
             const stats = this.sides[side].stats;
-            const batch = this.config.baseBatch[wave.unitType];
+            const batch =
+                this.config.baseBatch[wave.unitType] ??
+                Battle.specialTypes[wave.unitType].count / 2;
             const main = this.battle.spawn(
                 side,
                 wave.unitType,
@@ -894,6 +919,7 @@
                 return { ...p, ok: false, reason: '출격 경로를 확인하세요.' };
             const s = this.sides[side],
                 stats = s.stats;
+            if (p.combination) return this.#combine(side, p, ast, reserved, route);
             this.#paySummon(s, p.cost);
             if (this.adultMode && side === 0) increment(stats.operators, s.kidOp);
             const opening = stats.firstProduction === null;
@@ -922,14 +948,68 @@
             stats.maxValue = Math.max(stats.maxValue, p.value);
             return p;
         }
+        #combine(side, p, ast, reserved, route) {
+            const s = this.sides[side],
+                stats = s.stats,
+                material = s.held[0];
+            const type = Battle.drawCombination(
+                material.unitType,
+                p.unitType,
+                this.battle.random(0x7a000000 + side * 0x1000000 + s.combinationSerial + 1),
+            );
+            const count = Battle.specialTypes[type].count;
+            this.#paySummon(s, p.cost);
+            s.held.length = 0;
+            s.combinationSerial++;
+            stats.combinations++;
+            const outcome = {
+                ...p,
+                unitType: type,
+                materials: [material.unitType, p.unitType],
+                raw: count,
+                actual: count,
+                primaryRaw: count,
+                primaryActual: count,
+                copyRaw: 0,
+                copyActual: 0,
+                waste: 0,
+                elite: false,
+                overclock: false,
+                combination: true,
+            };
+            outcome.route = route;
+            outcome.revealTick = this.battle.tick + Math.ceil(Battle.settings.tickRate * 0.8);
+            s.pendingCombinations.push({
+                due: outcome.revealTick,
+                wave: { ...outcome },
+                route,
+                opening: stats.firstProduction === null,
+                equation: MathCore.format(ast) + ' = ' + p.value,
+            });
+            this.#trackRoute(side, route);
+            stats.firstProduction ??= this.time;
+            stats.firstRoute ??= route;
+            recordAccuracy(s, p.matched, this.time);
+            if (p.matched) {
+                stats.hits++;
+                this.refreshTarget(side, reserved);
+            }
+            stats.maxValue = Math.max(stats.maxValue, p.value);
+            return outcome;
+        }
         // A held order is a paid summon right, NOT an AST waiting for re-validation.
         // The two orders reserve population capacity without adding simulation units.
         hold(side, type, ast, reserved = {}, unitType = null) {
             if (this.kidsMode && side === 0)
                 return { ok: false, reason: '학습 모드에서는 바로 출격해요.' };
             const s = this.sides[side];
-            if (s.held.length >= HOLD_SLOTS)
-                return { ok: false, reason: '출격 대기 슬롯 2개가 모두 찼어요.' };
+            if (s.held.length >= (this.strategyEnabled ? 1 : HOLD_SLOTS))
+                return {
+                    ok: false,
+                    reason: this.strategyEnabled
+                        ? '다음 수식으로 조합 출격하거나 대기 병력을 출격하세요.'
+                        : '출격 대기 슬롯 2개가 모두 찼어요.',
+                };
             const p = this.preview(side, type, ast, reserved, 'bridge', true, unitType);
             if (!p.ok) return p;
             this.#paySummon(s, p.cost);
@@ -977,7 +1057,13 @@
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
             const order = s.held[slot];
             const others = s.held.reduce((sum, held, i) => sum + (i === slot ? 0 : held.raw), 0);
-            const room = Math.max(0, this.config.armyLimit - this.battle.count(side) - others);
+            const room = Math.max(
+                0,
+                this.config.armyLimit -
+                    this.battle.count(side) -
+                    others -
+                    s.pendingCombinations.reduce((n, entry) => n + entry.wave.actual, 0),
+            );
             if (room <= 0) return { ok: false, reason: '병력 상한에 도달했어요.' };
             const eligible =
                 trackRoute &&
@@ -1026,6 +1112,8 @@
         // Validate capacity and route first to prevent partial consumption.
         releaseAll(side, route = 'bridge') {
             const held = this.sides[side].held;
+            if (this.strategyEnabled)
+                return { ok: false, reason: '다음 수식으로 조합 출격하세요.' };
             if (held.length !== HOLD_SLOTS)
                 return { ok: false, reason: '함께 출격할 병력 2개를 준비하세요.' };
             if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
@@ -1472,16 +1560,34 @@
             this.#aiDraft = null;
             this.#lastAIInput = '';
             const sameGoal = this.sides[AI_SIDE].targets.summon === draft.target;
+            const shouldHold =
+                this.strategyEnabled &&
+                !this.sides[AI_SIDE].held.length &&
+                this.battle.count(AI_SIDE) >= 12 &&
+                !this.battle.threat[AI_SIDE] &&
+                this.battle.random(
+                    0x7a300000 +
+                        this.sides[AI_SIDE].stats.hits +
+                        this.sides[AI_SIDE].stats.produced,
+                ) < 0.2;
             const outcome =
                 sameGoal &&
-                this.produce(
-                    AI_SIDE,
-                    'summon',
-                    draft.ast,
-                    this.reservations(AI_SIDE),
-                    draft.route,
-                    draft.unitType,
-                );
+                (shouldHold
+                    ? this.hold(
+                          AI_SIDE,
+                          'summon',
+                          draft.ast,
+                          this.reservations(AI_SIDE),
+                          draft.unitType,
+                      )
+                    : this.produce(
+                          AI_SIDE,
+                          'summon',
+                          draft.ast,
+                          this.reservations(AI_SIDE),
+                          draft.route,
+                          draft.unitType,
+                      ));
             if (!outcome?.ok) {
                 this.#waitAI(
                     this.battle.count(AI_SIDE) >= this.config.armyLimit ? 'space' : 'resources',
@@ -1601,6 +1707,21 @@
         tick(dt) {
             if (!(dt > 0) || !Number.isFinite(dt) || this.battle.winner !== -1) return;
             this.time += dt;
+            for (let side = 0; side < this.sides.length; side++) {
+                const pending = this.sides[side].pendingCombinations;
+                while (pending.length && pending[0].due <= this.battle.tick + 1) {
+                    const entry = pending.shift();
+                    this.#deploy(
+                        side,
+                        entry.wave,
+                        entry.route,
+                        entry.opening,
+                        1,
+                        1,
+                        entry.equation,
+                    );
+                }
+            }
             this.updateStrategy();
             if (this.learningMode) this.#updateLearningTempo(dt);
             for (const side of this.sides)

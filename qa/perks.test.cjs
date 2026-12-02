@@ -22,6 +22,8 @@ const Battle = {
     ),
     routes: { upper: [], bridge: [], supply: [] },
 };
+Battle.allTypes = Battle.types;
+Battle.specialKeys = [];
 const context = vm.createContext({ Battle, NumoriGameKit: { SeededPRNG } });
 for (const name of ['math.js', 'perks.js', 'economy.js'])
     vm.runInContext(readFileSync(join(root, name), 'utf8'), context, { filename: name });
@@ -118,7 +120,7 @@ test('three distinct routes reward only the third and reset the sequence', () =>
     assert.equal(match.summon(mul(), 32, 'supply').actual, 36);
     assert.equal(match.summon(mul(), 32, 'supply').actual, 24);
 });
-test('prepared cloned waves reserve population; release and batch use same rules', () => {
+test('prepared cloned wave reserves population and single release preserves copies', () => {
     const m = make(['clone']);
     m.side.targets.summon = 32;
     const held = m.economy.hold(0, 'summon', long());
@@ -132,10 +134,10 @@ test('prepared cloned waves reserve population; release and batch use same rules
     m.side.targets.summon = 32;
     assert.equal(m.economy.hold(0, 'summon', long()).ok, true);
     m.side.targets.summon = 32;
-    assert.equal(m.economy.hold(0, 'summon', long()).ok, true);
-    const both = m.economy.releaseAll(0, 'upper');
-    assert.equal(both.ok, true);
-    assert.equal(both.actual, 96);
+    assert.equal(m.economy.hold(0, 'summon', long()).ok, false);
+    const single = m.economy.release(0, 0, 'upper');
+    assert.equal(single.ok, true);
+    assert.equal(single.actual, 48);
     assert.equal(m.side.held.length, 0);
 });
 test('first solo victory guarantees a new perk; bad luck gets a pity reward', () => {

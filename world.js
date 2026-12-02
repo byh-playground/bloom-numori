@@ -1151,6 +1151,120 @@
         library = { chars, bases: [baseArt(0), baseArt(1)], mine: [mineArt(false), mineArt(true)] };
         return library;
     }
+    function specialPose(u, time, reduced = false) {
+        const data = globalThis.NumoriSpecialRigData,
+            motion = globalThis.NumoriSpecialMotion;
+        const parts = data.roles[u.type],
+            a = u.special ?? {},
+            spec = Battle.specialTypes[u.type];
+        const age = Math.max(
+            0,
+            time * 1000 - ((a.startTick ?? 0) * 1000) / Battle.settings.tickRate,
+        );
+        const span = Math.max(
+            1,
+            (((a.endTick ?? 0) - (a.startTick ?? 0)) * 1000) / Battle.settings.tickRate,
+        );
+        const progress = clamp01(age / span);
+        let mode = 'idle',
+            sample = 0,
+            runtime = null;
+        switch (a.phase) {
+            case 'roll':
+                mode = 'special';
+                sample = 260;
+                runtime = { rollAngle: reduced ? 0 : (a.roll?.angle ?? 0) };
+                break;
+            case 'warn':
+                mode = 'special';
+                sample = 680 + 500 * progress;
+                break;
+            case 'recover':
+                mode = 'special';
+                sample = 1180 + 810 * progress;
+                break;
+            case 'leapPrep':
+                mode = 'special';
+                sample = 380 * progress;
+                break;
+            case 'airborne':
+                mode = 'special';
+                sample = 380 + 920 * progress;
+                break;
+            case 'land':
+                mode = 'special';
+                sample = 1300 + 540 * progress;
+                break;
+            case 'channel': {
+                mode = 'special';
+                const wind = spec.ability.sustain.windupMs ?? 0;
+                sample =
+                    age < wind
+                        ? (520 * age) / Math.max(1, wind)
+                        : 520 + Math.min(spec.ability.sustain.durationMs - 1, age - wind);
+                break;
+            }
+            case 'sweep': {
+                mode = 'special';
+                sample =
+                    age < 500
+                        ? 2600 + age
+                        : age < 1000
+                          ? 3100 + age - 500
+                          : 3600 + 420 * clamp01((age - 1000) / 300);
+                break;
+            }
+            case 'bowl': {
+                mode = 'special';
+                sample =
+                    age < 300
+                        ? 2600 + (360 * age) / 300
+                        : age < 500
+                          ? 2960 + (320 * (age - 300)) / 200
+                          : 3280 + 340 * clamp01((age - 500) / 300);
+                // The held ball stays visible until the authoritative release.
+                if (!a.released) sample = Math.min(sample, 3279.999);
+                else sample = Math.max(sample, 3280);
+                break;
+            }
+            default:
+                if (u.deathAt != null || u.z > 0.3 || u.recoil > 0.06) {
+                    mode = 'hurt';
+                    sample = 160;
+                } else if (u.windup > 0 || u.attack > 0) {
+                    mode = 'attack';
+                    const p =
+                        u.windup > 0
+                            ? 0.55 * (1 - clamp01(u.windup / (Battle.settings.windupMs / 1000)))
+                            : 0.55 + 0.449 * (1 - clamp01(u.attack / 0.25));
+                    sample = 800 * p;
+                } else if (u.moving && !reduced) {
+                    mode = 'walk';
+                    // The approved gait advances to the right; actual world position is not moved here.
+                    sample =
+                        (((u.walkDistance ?? 0) / spec.visualScale / motion.WALK_SPEED) * 1000) %
+                        motion.gaitMs;
+                }
+        }
+        if (u.deathAt != null) {
+            mode = 'hurt';
+            sample = 160;
+        }
+        return { parts, pose: motion.sample(u.type, parts, mode, sample, runtime) };
+    }
+    function specialParts(u, time, reduced, draw) {
+        const motion = globalThis.NumoriSpecialMotion,
+            { parts, pose } = specialPose(u, time, reduced);
+        const byName = Object.fromEntries(parts.map((part) => [part.id, part]));
+        for (const id of pose.order) {
+            if (pose.hidden.has(id)) continue;
+            const part = byName[id];
+            if (!part) continue;
+            const rect = part.variants?.[pose.expression] ?? part.rect;
+            const m = motion.multiply(pose.root, pose.maps[id]);
+            draw(part, rect, m);
+        }
+    }
     function portrait(canvas, type, side = 0) {
         const size = 72;
         canvas.width = size;
@@ -1158,6 +1272,22 @@
         const c = canvas.getContext('2d'),
             a = sprites();
         c.clearRect(0, 0, size, size);
+        if (Battle.specialTypes[type]) {
+            const image = globalThis.NumoriSpecialRigImage;
+            if (!image) return;
+            c.save();
+            c.translate(size / 2, size * 0.88);
+            c.scale(0.32, 0.32);
+            c.translate(-96, -168);
+            specialParts({ type, special: { phase: 'idle' } }, 0, true, (part, rect, m) => {
+                c.save();
+                c.transform(...m);
+                c.drawImage(image, ...rect, ...part.at, rect[2], rect[3]);
+                c.restore();
+            });
+            c.restore();
+            return;
+        }
         const sprite = a.art ? a.poses[type]?.[side]?.still[0] : a.chars[type]?.[side]?.[0]?.[1];
         if (sprite) blit(c, sprite, size * 0.5, size * 0.86, 1.04);
     }
@@ -1334,6 +1464,29 @@
                 alpha,
             );
         }
+        const specialFlameArt = bake(
+            181,
+            104,
+            3,
+            52,
+            (g) => {
+                const grad = g.createLinearGradient(0, 0, 178, 0);
+                grad.addColorStop(0, '#fff7ad');
+                grad.addColorStop(0.42, '#ffca4f');
+                grad.addColorStop(1, '#ff6b3c99');
+                path(
+                    g,
+                    'M0 0 Q65 -11 169 -46 Q181 -28 175 -14 Q181 0 175 14 Q181 28 169 46 Q65 11 0 0Z',
+                    grad,
+                );
+                path(
+                    g,
+                    'M0 0 Q58 -11 128 -20 Q153 -11 139 0 Q153 11 128 20 Q58 11 0 0Z',
+                    '#fff6a0d9',
+                );
+            },
+            1,
+        );
         const actorShadow = bake(48, 12, 24, 6, (context) => {
             oval(context, 1, 0.5, 17, 3.9, '#18382e36');
         });
@@ -1647,6 +1800,13 @@
                 backend.register(a.lodAtlas);
             }
             backend.register(a.bases[0].img);
+            if (globalThis.NumoriSpecialRigImage) {
+                for (const parts of Object.values(globalThis.NumoriSpecialRigData.roles))
+                    for (const part of parts)
+                        for (const rect of [part.rect, ...Object.values(part.variants ?? {})])
+                            backend.register(globalThis.NumoriSpecialRigImage, ...rect);
+            }
+            backend.register(specialFlameArt.img);
             combatFx?.prewarm(backend);
             backend.register(linePixel);
             for (const sprite of [
@@ -2984,7 +3144,7 @@
             if (!Number.isSafeInteger(f.count) || f.count < 1 || !canShowLaunch(f)) return;
             const team = teamColors[f.side];
             const matched = f.kind === 'bonus';
-            const unit = globalThis.Battle?.types[f.type]?.name;
+            const unit = globalThis.Battle?.allTypes[f.type]?.name;
             const count = unit ? `${unit} ${f.count}마리 출격` : `${f.count}마리 출격`;
             const heading = f.equation || '목표 달성';
             const rise = reducedMotion.matches ? 0 : 14 * (f.age / f.life);
@@ -3209,6 +3369,223 @@
             if (u.deathAt == null || u.z > 0) return 1;
             return clamp(1 - (time - (u.landedAt ?? u.deathAt) - 0.25) / 0.4, 0, 1);
         }
+        function drawSpecialUnit(u, x, y, time) {
+            const spec = Battle.specialTypes[u.type],
+                scale = spec.visualScale,
+                facing = u.facing === -1 ? -1 : 1;
+            const height = u.z ?? 0,
+                alpha = fallenAlpha(u, time),
+                image = globalThis.NumoriSpecialRigImage;
+            if (!image || alpha <= 0) return;
+            const team = relativeSide(u.side),
+                shadowScale = spec.radius / 17;
+            if (gpu) {
+                gpuSprite(actorShadow, x, y, shadowScale, 1, 0, alpha * 0.8);
+                if (u.deathAt == null)
+                    gpuDot(x, y + 1, spec.radius * 1.12, 4, healthTint[team], 0.85);
+            } else {
+                c.save();
+                c.globalAlpha = alpha * 0.8;
+                blit(c, actorShadow, x, y, shadowScale);
+                if (u.deathAt == null)
+                    oval(c, x, y + 1, spec.radius * 1.12, 4, teamColors[u.side].flag);
+                c.restore();
+            }
+            if (!gpu) {
+                c.save();
+                c.globalAlpha = alpha;
+                c.translate(x, y - height);
+                c.scale(facing * scale, scale);
+                c.translate(-96, -168);
+            }
+            specialParts(u, time, reducedMotion.matches, (part, rect, m) => {
+                const [bx, by] = part.at;
+                if (gpu) {
+                    gpu.part(
+                        image,
+                        ...rect,
+                        scale * facing * m[0],
+                        scale * m[1],
+                        scale * facing * m[2],
+                        scale * m[3],
+                        x + scale * facing * (m[0] * bx + m[2] * by + m[4] - 96),
+                        y - height + scale * (m[1] * bx + m[3] * by + m[5] - 168),
+                        alpha,
+                    );
+                } else {
+                    c.save();
+                    c.transform(...m);
+                    c.drawImage(image, ...rect, bx, by, rect[2], rect[3]);
+                    c.restore();
+                }
+            });
+            if (!gpu) c.restore();
+            if (u.deathAt == null && zoom >= 0.48) {
+                const cy = y - height - 168 * scale - 6,
+                    width = spec.radius * 1.45;
+                if (gpu) {
+                    gpu.image(linePixel, 1, 1, 1, 1, x - width / 2, cy, width, 2.5, 1, healthTrack);
+                    gpu.image(
+                        linePixel,
+                        1,
+                        1,
+                        1,
+                        1,
+                        x - width / 2,
+                        cy,
+                        width * clamp01(u.hp / u.maxHp),
+                        2.5,
+                        1,
+                        healthTint[team],
+                    );
+                } else {
+                    c.fillStyle = '#38493a';
+                    c.fillRect(x - width / 2, cy, width, 2.5);
+                    c.fillStyle = teamColors[u.side].flag;
+                    c.fillRect(x - width / 2, cy, width * clamp01(u.hp / u.maxHp), 2.5);
+                }
+                if (spec.ability.every)
+                    for (let i = 0; i < 4; i++) {
+                        const lit =
+                                i < (u.special?.gauge ?? 0) ||
+                                ['sweep', 'bowl'].includes(u.special?.phase),
+                            px = x + (i - 1.5) * 6;
+                        if (gpu)
+                            gpuDot(
+                                px,
+                                cy - 6,
+                                2.3,
+                                2.3,
+                                lit ? [1, 0.78, 0.25, 1] : [0.28, 0.24, 0.19, 0.8],
+                            );
+                        else oval(c, px, cy - 6, 2.3, 2.3, lit ? '#ffce56' : '#524738');
+                    }
+            }
+            rigStats.direct++;
+        }
+        function drawSpecialBall(ball) {
+            const image = globalThis.NumoriSpecialRigImage,
+                rect = globalThis.NumoriSpecialRigData.roles.bowler.find(
+                    (p) => p.id === 'weapon',
+                ).rect;
+            if (!image) return;
+            const sprite = {
+                img: image,
+                w: rect[2],
+                h: rect[3],
+                ox: rect[2] / 2,
+                oy: rect[3] / 2,
+                source: { x: rect[0], y: rect[1], w: rect[2], h: rect[3] },
+            };
+            const scale = ball.radius / (rect[3] / 2),
+                y = ball.y * K - ball.radius,
+                angle = reducedMotion.matches ? 0 : ball.angle;
+            if (gpu) {
+                gpuSprite(actorShadow, ball.x, ball.y * K, ball.radius / 17);
+                gpuSprite(sprite, ball.x, y, scale, 1, angle);
+            } else {
+                blit(c, actorShadow, ball.x, ball.y * K, ball.radius / 17);
+                c.save();
+                c.translate(ball.x, y);
+                c.rotate(angle);
+                blit(c, sprite, 0, 0, scale);
+                c.restore();
+            }
+        }
+        function drawSpecialEffect(f, ground = false) {
+            const alpha = clamp01(1 - f.age / f.life),
+                y = f.y * K;
+            if (['specialBlast', 'specialLeap'].includes(f.kind)) {
+                if (ground)
+                    stampTactic(tacticArt.meteor.ring, f.x, y, (f.radius ?? 80) / 100, alpha);
+                else
+                    stampTactic(
+                        tacticExplosion,
+                        f.x,
+                        y - 18,
+                        ((f.radius ?? 80) / 100) * (0.75 + (f.age / f.life) * 0.45),
+                        alpha * 0.85,
+                    );
+                return;
+            }
+            if (ground) return;
+            if (f.kind === 'specialFlame') {
+                const art = specialFlameArt,
+                    co = f.dx,
+                    si = f.dy,
+                    k = f.radius / 175;
+                const xx = f.x - k * (art.ox * co - art.oy * si),
+                    yy = y - k * (art.ox * si + art.oy * co) * K - 22;
+                if (gpu)
+                    gpu.part(
+                        art.img,
+                        0,
+                        0,
+                        art.img.width,
+                        art.img.height,
+                        k * co,
+                        k * si * K,
+                        -k * si,
+                        k * co * K,
+                        xx,
+                        yy,
+                        Math.min(1, alpha * 1.6),
+                    );
+                else {
+                    c.save();
+                    c.globalAlpha = Math.min(1, alpha * 1.6);
+                    c.transform(k * co, k * si * K, -k * si, k * co * K, xx, yy);
+                    c.drawImage(art.img, 0, 0);
+                    c.restore();
+                }
+            } else if (f.kind === 'specialArc') {
+                const x0 = f.x + f.dx,
+                    y0 = (f.y + f.dy) * K - 23,
+                    x1 = f.x,
+                    y1 = y - 23,
+                    dx = x1 - x0,
+                    dy = y1 - y0,
+                    len = Math.hypot(dx, dy) || 1;
+                let px = x0,
+                    py = y0;
+                for (let i = 1; i <= 5; i++) {
+                    const bend =
+                        i === 5 ? 0 : Math.sin(f.seed + i * 2.4) * Math.min(11, len * 0.12);
+                    const x = x0 + (dx * i) / 5 - (dy / len) * bend,
+                        yy = y0 + (dy * i) / 5 + (dx / len) * bend;
+                    tacticStroke(px, py, x - px, yy - py, 9, '#65b6ff', alpha * 0.65);
+                    tacticStroke(px, py, x - px, yy - py, 3, '#f0faff', alpha);
+                    px = x;
+                    py = yy;
+                }
+            } else if (f.kind === 'specialGun') {
+                tacticStroke(
+                    f.x + f.dx,
+                    (f.y + f.dy) * K - 22,
+                    -f.dx,
+                    -f.dy * K,
+                    2.5,
+                    '#fff1a1',
+                    alpha,
+                );
+                stampTactic(tacticSpark, f.x, y - 18, 0.8, alpha);
+            } else if (f.kind === 'specialSweep') {
+                for (let side = 0; side < 2; side++) {
+                    let px = f.x + Math.cos(f.dx + side * Math.PI - 0.32) * f.radius,
+                        py = y + Math.sin(f.dx + side * Math.PI - 0.32) * f.radius * K - 20;
+                    for (let i = 1; i <= 7; i++) {
+                        const angle = f.dx + side * Math.PI - 0.32 + (i * 0.64) / 7,
+                            x = f.x + Math.cos(angle) * f.radius,
+                            yy = y + Math.sin(angle) * f.radius * K - 20;
+                        tacticStroke(px, py, x - px, yy - py, 7, '#ffbb50', alpha);
+                        tacticStroke(px, py, x - px, yy - py, 2, '#fff4bf', alpha);
+                        px = x;
+                        py = yy;
+                    }
+                }
+            } else if (['specialPunch', 'specialRollHit', 'specialBowl'].includes(f.kind))
+                stampTactic(tacticSpark, f.x, y - 12, 1.2, alpha);
+        }
         function drawAnimated(u, type, facing, x, y, scale, time, near) {
             const height = u.z ?? 0;
             if (type !== 'worker' && (height > 0.25 || u.deathAt != null) && a.art) {
@@ -3369,6 +3746,7 @@
                     (u) =>
                         u.side === localSide &&
                         u.route === pendingConvoy.route &&
+                        (!pendingConvoy.type || u.type === pendingConvoy.type) &&
                         u.id > pendingConvoy.afterId &&
                         !u.giantKind &&
                         u.hp > 0,
@@ -3490,6 +3868,19 @@
             const tactic = b?.tacticalStation;
             if (tactic && visible(tactic.x, tactic.y)) drawTacticAltar(tactic);
             drawTacticCast(tactic, t, visible, true);
+            for (const f of b?.effects ?? [])
+                if (f.kind.startsWith('special') && visible(f.x, f.y)) drawSpecialEffect(f, true);
+            for (const u of b?.units ?? [])
+                if (u.special?.phase === 'warn' && visible(u.special.centerX, u.special.centerY)) {
+                    const spec = Battle.specialTypes[u.type].ability;
+                    stampTactic(
+                        tacticArt.meteor.ring,
+                        u.special.centerX,
+                        u.special.centerY * K,
+                        spec.radius / 100,
+                        0.75,
+                    );
+                }
             const station = s.station;
             if (station?.giantKind && visible(station.x, station.y)) {
                 if (gpu) gpuSprite(captureZone, station.x, station.y * K);
@@ -3554,6 +3945,10 @@
                     continue;
                 }
                 const { side, type } = u;
+                if (Battle.specialTypes[type]) {
+                    drawSpecialUnit(u, x, y, t);
+                    continue;
+                }
                 const facing = u.facing === -1 ? -1 : 1;
                 const scale = groupScale(type);
                 if (d.kind === 'fallen') {
@@ -3726,6 +4121,8 @@
                         c.restore();
                     }
                 }
+            for (const ball of b?.specialBalls ?? [])
+                if (visible(ball.x, ball.y)) drawSpecialBall(ball);
             drawTacticCast(tactic, t, visible);
             for (const f of b?.effects ?? [])
                 if (f.kind === 'tacticLightning') drawTacticLightning(f);
@@ -3733,6 +4130,10 @@
                 roleFx = 0;
             for (const f of b?.effects ?? [])
                 if (visible(f.x, f.y)) {
+                    if (f.kind.startsWith('special')) {
+                        drawSpecialEffect(f);
+                        continue;
+                    }
                     if (
                         ['summon', 'bonus', 'tacticLightning'].includes(f.kind) ||
                         combatFx?.owns(f.kind)
@@ -3914,7 +4315,7 @@
             route(route) {
                 if (Object.hasOwn(layout.routes, route)) navigate('route-cue');
             },
-            followDeployment(route) {
+            followDeployment(route, type = null) {
                 if (
                     !Object.hasOwn(layout.routes, route) ||
                     mode === 'manual' ||
@@ -3925,6 +4326,7 @@
                 // A committed deployment may not be on the delayed display frame yet.
                 pendingConvoy = {
                     route,
+                    type,
                     afterId:
                         scene.battle.units.findLast((unit) => unit.side === localSide)?.id ?? 0,
                 };

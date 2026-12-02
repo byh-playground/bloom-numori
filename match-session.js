@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/10';
+    const scope = 'numori-match/11';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -147,6 +147,15 @@ globalThis.NumoriMatch = (() => {
             add(side.stats.eliteWaves);
             add(side.stats.overclockWaves);
             add(side.held.length);
+            add(side.combinationSerial);
+            add(side.pendingCombinations.length);
+            for (const entry of side.pendingCombinations) {
+                add(entry.due);
+                add(Battle.specialKeys.indexOf(entry.wave.unitType));
+                add(entry.wave.actual);
+                add(Object.keys(battle.layout.routes).indexOf(entry.route));
+                add(Number(entry.opening));
+            }
             add(side.lastHeldType ? side.lastHeldType.charCodeAt(0) : 0);
             add(Number.isFinite(side.lastHeldAt) ? Math.round(side.lastHeldAt * 10) : -1);
             for (const order of side.held) {
@@ -166,7 +175,7 @@ globalThis.NumoriMatch = (() => {
         for (const unit of battle.units) {
             add(unit.id);
             add(unit.side);
-            add(unit.type.charCodeAt(0));
+            add(Object.keys(Battle.allTypes).indexOf(unit.type));
             add(giantId(unit.giantKind));
             add(routeKeys.indexOf(unit.route));
             add(unit.waypoint);
@@ -185,6 +194,40 @@ globalThis.NumoriMatch = (() => {
             add(unit.timing.windup);
             add(unit.timing.recoil);
             add(unit.timing.scan);
+            if (unit.special) {
+                const a = unit.special;
+                for (const ch of a.phase) add(ch.charCodeAt(0));
+                for (const key of [
+                    'startTick',
+                    'endTick',
+                    'readyTick',
+                    'targetId',
+                    'gauge',
+                    'released',
+                ])
+                    add(a[key]);
+                for (const key of ['aimX', 'aimY', 'centerX', 'centerY'])
+                    add(Math.round(a[key] * 10000));
+                add(a.hits.length);
+                for (const id of a.hits) add(id);
+                for (const value of Object.values(a.sustain)) add(value);
+                add(a.roll.kicked);
+                add(Math.round(a.roll.dx * 10000));
+                add(Math.round(a.roll.dy * 10000));
+                add(a.roll.hits.length);
+                for (const value of a.roll.hits) add(value);
+            }
+        }
+        add(battle.specialBalls.length);
+        for (const b of battle.specialBalls) {
+            add(b.id);
+            add(b.side);
+            add(b.bornTick);
+            for (const k of ['x', 'y', 'vx', 'vy', 'charge', 'spin']) add(Math.round(b[k] * 10000));
+            add(b.impactRx);
+            add(b.impactRy);
+            add(b.rollState.hits.length);
+            for (const value of b.rollState.hits) add(value);
         }
         return hash;
     }
