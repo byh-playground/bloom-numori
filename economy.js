@@ -1125,19 +1125,26 @@
         // Explicit solo tutorial only. Top up the first lesson, not general-match income.
         prepareResearchPractice(side, reserved = {}) {
             const s = this.sides[side];
-            if (!this.researchPractice || side !== 0 || s.research ||
-                this.battle.winner >= 0 || Object.values(this.battle.researchLevels[side]).some(Boolean))
+            if (
+                !this.researchPractice ||
+                side !== 0 ||
+                s.research ||
+                this.battle.winner >= 0 ||
+                Object.values(this.battle.researchLevels[side]).some(Boolean)
+            )
                 return false;
             const { availableDigits, availableOperators } = this.researchStock(side, reserved);
-            const protectedStock = (s.summonWitness && MathCore.evaluate(s.summonWitness).cost) || {};
+            const protectedStock =
+                (s.summonWitness && MathCore.evaluate(s.summonWitness).cost) || {};
             let supported = false;
             const topUp = (key, missing) => {
                 if (missing <= 0) return;
                 supported = true;
-                s.inventory[key] = Math.max(
-                    s.inventory[key] || 0,
-                    (reserved[key] || 0) + (protectedStock[key] || 0),
-                ) + missing;
+                s.inventory[key] =
+                    Math.max(
+                        s.inventory[key] || 0,
+                        (reserved[key] || 0) + (protectedStock[key] || 0),
+                    ) + missing;
             };
             topUp('1', this.config.researchCost.digits - availableDigits);
             topUp('add', this.config.researchCost.operators - availableOperators);
