@@ -129,6 +129,7 @@ globalThis.NumoriAudio = (() => {
         const seen = new Set();
         let lastImpact = -Infinity;
         return (battle, visible) => {
+            if (!battle?.damageFx) return;
             const groups = new Map();
             for (const [id, event] of battle.damageFx) {
                 if (seen.has(id) || battle.time < event.born) continue;
