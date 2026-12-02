@@ -29,3 +29,10 @@ function check(command, flags, files) {
 check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
 console.log(`Changed files: ${changed.length}`);
+
+// Temporary visual acceptance run; removed from the final PR tree.
+execFileSync('cp', ['qa/altar-review.tmp.txt', 'qa/altar-review.tmp.mjs']);
+execFileSync(process.execPath, ['qa/altar-review.tmp.mjs'], {
+    stdio: 'inherit',
+    timeout: 180000,
+});

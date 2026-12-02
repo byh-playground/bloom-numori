@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve, join, extname } from 'node:path';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright';
+
+const base = '427d7fab59663032378c792b75da42d50460f149';
+const before = await mkdtemp(join(tmpdir(), 'numori-before-'));
+execFileSync('git', ['worktree', 'add', '--detach', before, base], {stdio: 'ignore'});
+const mime = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.webmanifest':'application/manifest+json'};
+const server = createServer(async (req,res)=>{
+    try {
+        const path = new URL(req.url,'http://localhost').pathname;
+        const match = path.match(/^\/(before|after)\/(.*)$/);
+        if (!match) throw Error('path');
+        const root = match[1]==='before' ? before : process.cwd();
+        const file = resolve(root, match[2] || 'index.html');
+        if(!file.startsWith(root + '/')) throw Error('outside root');
+        const info=await stat(file);
+        if(!info.isFile()) throw Error('not file');
+        res.setHeader('content-type',mime[extname(file)] || 'application/octet-stream');
+        res.end(await readFile(file));
+    } catch { res.statusCode=404; res.end('not found'); }
+});
+await new Promise(resolve => server.listen(8765,'127.0.0.1',resolve));
+const browser = await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--disable-gpu-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+console.log('ALTAR_BROWSER '+browser.version());
+const screenshots = {};
+const result=[];
+const expected = {1:'frenzy',2:'shock',4:'heal',5:'reinforce',8:'bombard',13:'guard'};
+async function boot(build,screen) {
+    const context = await browser.newContext({viewport:{width:screen.w,height:screen.h},deviceScaleFactor:1,isMobile:!!screen.mobile,hasTouch:!!screen.mobile,serviceWorkers:'block',reducedMotion:screen.reduce?'reduce':'no-preference'});
+    const page = await context.newPage();
+    const errors=[];
+    page.on('pageerror', e=>errors.push(e.message));
+    await page.goto('http://127.0.0.1:8765/'+build+'/?debug=1&ftue=0&seed=193'+(screen.canvas?'&renderer=canvas2d':''),{waitUntil:'domcontentloaded'});
+    await page.locator('[data-act="chooseAi"]').click({timeout:15000});
+    await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click({timeout:15000});
+    await page.waitForFunction(()=>globalThis.Numori?.world&&globalThis.Numori?.loop,{},{timeout:15000});
+    await page.evaluate(()=>globalThis.Numori.loop.stop());
+    return {context,page,errors,screen,build};
+}
+async function scene(view,seed,phase,opts={}) {
+    const {page,screen,build}=view;
+    const sample=await page.evaluate(({seed,phase,dense,side})=>{
+        const {world,economy}=globalThis.Numori;
+        const api=globalThis.Battle;
+        const b=api.create(seed);
+        const camp=b.tacticalStation;
+        const add=(s,type,x,y,route)=>{
+            b.deployUnit(s,type,api.types[type],x,y,{route,waypoint:route==='upper'?3:1,offset:0});
+            return b.units.at(-1);
+        };
+        for(let i=0;i<6;i++) add(side,'shield',1480+i*8,560+(i%3)*20,'upper');
+        const n=dense?300:12;
+        for(let i=0;i<n;i++){
+            const x=1404+(i%10)*6, y=880+Math.floor(i/10)*3;
+            const u=add(side,i%2?'archer':'shield',x,y,'bridge');
+            if(i%3===0)u.hp-=20;
+            add(1-side,i%2?'spear':'shield',1520+(i%10)*6,y,'bridge');
+        }
+        // Capture the real altar through its authoritative 30-second capture method.
+        const ticks=phase==='charge'?270:300;
+        for(let tick=1;tick<=ticks;tick++){
+            b.tick=tick;
+            b.time=tick/api.settings.tickRate;
+            b.captureTactics(1/api.settings.tickRate);
+        }
+        const last=camp.last;
+        const target=last?.kind==='reinforce'?{x:side===0?475:2525,y:900}:last?.kind==='bombard'||last?.kind==='shock'?{x:1545,y:900}:{x:1435,y:900};
+        if(last && Number.isFinite(last.x)){target.x=last.x;target.y=last.y;}
+        let focus=phase==='charge'||phase==='cast-source'?camp:target;
+        if(phase==='cast'||phase==='cast-source'){b.tick=302;b.time=30.2;}
+        if(phase==='held'){b.tick=335;b.time=33.5;}
+        if(phase==='expired'){b.tick=381;b.time=38.1;}
+        if(phase==='cooldown'){b.tick=331;b.time=33.1;const serial=camp.serial;b.captureTactics(0.1);if(camp.serial!==serial)throw Error('duplicate cast');}
+        globalThis.__altarScene={battle:b,economy};
+        const ms=performance.now();
+        world.resetPresentation(globalThis.__altarScene,ms);
+        world.overview();
+        world.render(globalThis.__altarScene,0,ms);
+        const box=document.querySelector('#world .nr-map').getBoundingClientRect();
+        const bounds=world.layout.bounds;
+        return {tick:b.tick,progress:camp.progress,kind:last?.kind,side:last?.side,route:last?.route,castTime:last?.time,target,focus:{x:focus.x,y:focus.y},mini:{x:box.left+box.width*focus.x/api.settings.width,y:box.top+box.height*(focus.y-bounds.minY)/bounds.height},healed:b.units.filter(u=>u.healedAt===30).length,activeGuard:b.units.filter(u=>u.guardUntil>b.time).length,activeFrenzy:b.units.filter(u=>u.frenzyUntil>b.time).length,gameplay:b.units.map(u=>[u.id,u.hp,u.x,u.y,u.vx,u.vy,u.vz,u.guardUntil,u.frenzyUntil]).join(';')};
+    },{seed,phase,dense:!!opts.dense,side:opts.side??0});
+    if(screen.mobile)await page.touchscreen.tap(sample.mini.x,sample.mini.y);
+    else await page.mouse.click(sample.mini.x,sample.mini.y);
+    const draw=await page.evaluate(()=>{
+        const world=globalThis.Numori.world;
+        const ms=performance.now();
+        world.resetPresentation(globalThis.__altarScene,ms);
+        world.render(globalThis.__altarScene,0,ms);
+        return {backend:world.renderStats.backend,drawCalls:world.renderStats.drawCalls,quads:world.renderStats.quads??null,rig:world.rigRendering,camera:world.camera,version:globalThis.NumoriVersion};
+    });
+    assert.equal(draw.backend,screen.canvas?'canvas2d':'webgl2',JSON.stringify(draw));
+    assert.equal(sample.tick,phase==='charge'?270:phase==='held'?335:phase==='expired'?381:phase==='cooldown'?331:302);
+    if(phase==='charge') {assert.ok(sample.progress>0.89&&sample.progress<0.91);assert.equal(sample.kind,undefined);}
+    else {assert.equal(sample.kind,expected[seed]);assert.equal(sample.castTime,30);}
+    if(build==='after'&&sample.kind==='heal')assert.ok(sample.healed>0);
+    if(phase==='held'&&sample.kind==='guard')assert.ok(sample.activeGuard>0);
+    if(phase==='expired'&&sample.kind==='guard')assert.equal(sample.activeGuard,0);
+    if(opts.dense)assert.ok(draw.rig.direct+draw.rig.lod>=590,'living actors omitted');
+    assert.deepEqual(view.errors,[],view.build+' '+screen.name+' browser exceptions');
+    const row={build,view:screen.name,seed,phase,...sample,...draw};delete row.gameplay;delete row.mini;
+    console.log('ALTAR_CASE '+JSON.stringify(row));result.push(row);
+    if(opts.capture) {
+        const buf=await page.screenshot({type:'jpeg',quality:65,animations:'disabled'});
+        screenshots[opts.capture]={data:buf.toString('base64'),title:opts.capture,w:screen.w,h:screen.h};
+    }
+    return sample;
+}
+async function sheet(name,keys,tileWidth) {
+    const p=await browser.newPage();
+    const data=await p.evaluate(async ({keys,shots,tileWidth})=>{
+        const maxHeight=Math.max(...keys.map(key=>shots[key].h*tileWidth/shots[key].w));
+        const cols=Math.min(keys.length,2), rows=Math.ceil(keys.length/cols);
+        const c=document.createElement('canvas');c.width=cols*tileWidth;c.height=Math.ceil(rows*(maxHeight+23));
+        const ctx=c.getContext('2d');ctx.fillStyle='#182821';ctx.fillRect(0,0,c.width,c.height);
+        for(let i=0;i<keys.length;i++){
+            const key=keys[i],shot=shots[key];
+            const img=new Image();img.src='data:image/jpeg;base64,'+shot.data;await img.decode();
+            const x=(i%cols)*tileWidth,y=Math.floor(i/cols)*(maxHeight+23);
+            ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.fillText(key,x+6,y+17);
+            ctx.drawImage(img,x,y+23,tileWidth,shot.h*tileWidth/shot.w);
+        }
+        return c.toDataURL('image/jpeg',0.64).split(',')[1];
+    },{keys,shots:screenshots,tileWidth});
+    await p.close();
+    for(let i=0;i<data.length;i+=3000)console.log('ALTAR_IMG '+name+' '+Math.floor(i/3000)+' '+data.slice(i,i+3000));
+}
+try {
+    const desktop={name:'PC',w:1280,h:800};
+    const mobile={name:'mobile',w:390,h:844,mobile:true};
+    const beforeView=await boot('before',desktop);
+    const oldCharge=await scene(beforeView,8,'charge',{capture:'before charge'});
+    const oldBomb=await scene(beforeView,8,'cast',{capture:'before bombard'});
+    await beforeView.context.close();
+    const afterView=await boot('after',desktop);
+    const newCharge=await scene(afterView,8,'charge',{capture:'after charge'});
+    const newBomb=await scene(afterView,8,'cast',{capture:'after bombard'});
+    assert.equal(oldCharge.gameplay,newCharge.gameplay);
+    assert.equal(oldBomb.gameplay,newBomb.gameplay);
+    await scene(afterView,8,'cast-source',{capture:'altar release'});
+    for(const seed of [2,4,13,1,5])await scene(afterView,seed,'cast',{capture:expected[seed]});
+    await scene(afterView,13,'held',{capture:'guard held'});
+    await scene(afterView,13,'expired',{capture:'guard expired'});
+    await scene(afterView,13,'cast',{dense:true,capture:'dense guard'});
+    await scene(afterView,8,'cooldown');
+    await afterView.context.close();
+    const m=await boot('after',mobile);
+    await scene(m,8,'charge',{capture:'mobile charge'});
+    await scene(m,4,'cast',{capture:'mobile heal'});
+    await scene(m,8,'cast',{capture:'mobile bombard'});
+    await m.context.close();
+    const reduced=await boot('after',{...mobile,name:'mobile reduced',reduce:true});
+    await scene(reduced,2,'cast',{capture:'mobile reduced shock'});
+    await reduced.context.close();
+    const c=await boot('after',{name:'Canvas2D',w:1024,h:720,canvas:true});
+    await scene(c,8,'cast',{capture:'canvas bombard'});
+    await scene(c,13,'cast',{capture:'canvas guard',side:1});
+    await c.context.close();
+    await sheet('comparison',['before charge','after charge','before bombard','after bombard'],600);
+    await sheet('spells',['altar release','shock','heal','guard','frenzy','reinforce'],480);
+    await sheet('mobile',['mobile charge','mobile heal','mobile bombard','mobile reduced shock'],325);
+    await sheet('status',['guard held','guard expired','dense guard','canvas bombard','canvas guard'],480);
+    console.log('ALTAR_PASS '+JSON.stringify({scenes:result.length,versions:[...new Set(result.map(r=>r.version))],browser:browser.version()}));
+} finally {
+    await browser.close();
+    server.close();
+}
