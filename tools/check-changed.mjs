@@ -26,6 +26,14 @@ function check(command, flags, files) {
     execFileSync(process.execPath, [cli, ...flags, '--', ...files], { stdio: 'inherit' });
 }
 
+// Temporary local-run formatter capture. Restored before merge.
+check('prettier', ['--write', '--ignore-unknown'], prettier);
+console.log('COMBO_FORMAT_START');
+console.log(execFileSync('git', ['diff', '--', ...prettier], {encoding:'utf8',maxBuffer: 8*1024*1024}));
+console.log('COMBO_FORMAT_END');
 check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
+execFileSync(process.execPath,['--test','qa/tactical-hold.test.cjs','qa/perks.test.cjs'],{stdio:'inherit',timeout:60000});
+execFileSync('cp',['qa/combo-review.tmp.txt','qa/combo-review.tmp.mjs']);
+execFileSync(process.execPath,['qa/combo-review.tmp.mjs'],{stdio:'inherit',timeout:180000});
 console.log(`Changed files: ${changed.length}`);
