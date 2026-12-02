@@ -154,13 +154,32 @@ globalThis.NumoriAudio = (() => {
                 const block = event.style === 'blocked' || event.style === 'brace';
                 const blast = /blast/i.test(event.style);
                 const arrow = event.style === 'arrow';
-                const hz = block ? 1350 : blast ? 240 : arrow ? 1850 : event.style === 'thrust' ? 1100 : 580;
+                const hz = block
+                    ? 1350
+                    : blast
+                      ? 240
+                      : arrow
+                        ? 1850
+                        : event.style === 'thrust'
+                          ? 1100
+                          : 580;
                 const duration = blast ? 0.17 : arrow ? 0.055 : 0.085;
-                impact(duration, hz, Math.min(0.38, 0.17 + Math.log2(count + 1) * 0.035), block ? 2 : 1);
+                impact(
+                    duration,
+                    hz,
+                    Math.min(0.38, 0.17 + Math.log2(count + 1) * 0.035),
+                    block ? 2 : 1,
+                );
                 if (event.critical || blast || block) {
                     const frequency = event.critical ? 920 : block ? 440 : 85;
-                    tone(frequency, 0.1, event.critical ? 'triangle' : 'sine', 0.1, 0,
-                        event.critical ? 1.4 : 0.55);
+                    tone(
+                        frequency,
+                        0.1,
+                        event.critical ? 'triangle' : 'sine',
+                        0.1,
+                        0,
+                        event.critical ? 1.4 : 0.55,
+                    );
                 }
             }
         };
