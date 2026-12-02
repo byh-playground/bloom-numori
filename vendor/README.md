@@ -47,3 +47,7 @@ node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 넘모리는 GameKit의 `VectorContext.beginFrame/endFrame`으로 프레임을 열고 닫는다. 지형 타일, 건물, 병력의 리그 파츠, 투사체와 효과는 공유 아틀라스의 영역을 참조한다. `gpu-batch.js`는 제출 순서를 보존한 채 파츠당 60바이트(변환, UV, 아틀라스 번호, 색상)를 저장하고, `WebGLDevice.draw`로 사각형 인스턴스를 일괄 제출한다. 아틀라스는 2048×1024 RGBA 텍스처 1장(8 MiB)에서 시작해 필요한 만큼 늘린다. 서로 다른 아틀라스를 같은 드로우에서 샘플링한다.
 
 `?debug=1&gpuBatch=vector`는 같은 좌표와 그림으로 GameKit의 공개 `VectorContext.drawQuads` 배치를 비교하는 경로이다. `?debug=1&gpuBatch=single`은 쿼드마다 제출해 배치 전 드로우콜을 측정한다. 출시 기본값은 인스턴스 배치다. 쌀콩팡은 GPU 포즈 채널로 리그를 평가하는 경로도 사용한다. 넘모리의 근거리 관절은 게임 동작 시간에 맞춰 계산한 파츠 행렬을 GPU에 전송하고, 원거리 및 밀집 병력은 공용 자세 이미지를 참조한다. `drawCalls`와 `instancedDrawCalls`는 실제 GameKit 장치 카운터이며, `quads`는 그 프레임에 제출한 인스턴스 수이다.
+
+### 전투 접촉 솔버
+
+`gamekit-core.js`의 마지막 어댑터는 쌀콩팡과 동일한 고정 GameKit dist `10b27d8ea7f816586e41973d37d4bd2a01cc8755`의 `geometry.js`, `contact-solver.js`를 클래식 스크립트로 노출한다. 원본 배포 모듈은 `vendor/preview-physics/`에 보관하며, 생성 스크립트가 그대로 감싸므로 기존 단일 HTML 패키징도 유지된다. `NumoriPhysicsSDK`는 이 모듈의 공개 API만 제공한다.
