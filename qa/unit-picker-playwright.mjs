@@ -65,7 +65,9 @@ try {
         const initial = await number(8).boundingBox();
         assert.equal(await mode(), 'select');
         assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
-        const before = await page.evaluate(() => ({ ...globalThis.Numori.economy.sides[0].inventory }));
+        const before = await page.evaluate(() => ({
+            ...globalThis.Numori.economy.sides[0].inventory,
+        }));
         await pickGesture(page, '.ne-produce', 'shield', true);
         assert.equal(await page.locator('.ne-unit-name').innerText(), '궁병');
         await pickGesture(page, '.ne-produce', 'shield');
@@ -79,8 +81,14 @@ try {
         assert.equal(await mode(), 'select');
         await pickGesture(page, '.ne-produce', 'shield');
         assert.equal(await page.locator('.ne-result').textContent(), '24');
-        assert.deepEqual(await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory), before);
-        assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 0);
+        assert.deepEqual(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].inventory),
+            before,
+        );
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
+            0,
+        );
         await number(4).click();
         assert.equal(await mode(), 'route');
         for (const goal of [33, 34]) {
@@ -93,18 +101,28 @@ try {
         assert.equal(await launch.isDisabled(), true);
         await stock();
         await pickLane(page, '.ne-produce', 'upper', true);
-        assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 0);
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
+            0,
+        );
         await pickLane(page, '.ne-produce', 'upper');
         const first = await page.evaluate(() => {
             const s = globalThis.Numori.economy.sides[0];
-            return { count: s.stats.byType.shield, route: s.stats.byRoute.upper, eq: s.inventory['='] };
+            return {
+                count: s.stats.byType.shield,
+                route: s.stats.byRoute.upper,
+                eq: s.inventory['='],
+            };
         });
         assert.deepEqual(first, { count: 15, route: 15, eq: 1 });
         assert.equal(await mode(), 'select');
         assert.equal(await page.locator('.ne-unit-name').innerText(), '방패병');
         await equation();
         await launch.click();
-        assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.shield), 30);
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.shield),
+            30,
+        );
         await pickGesture(page, '.ne-produce', 'charger');
         await equation();
         await page.locator('.ne-hold').click();
@@ -112,11 +130,16 @@ try {
         assert.equal(held.unitType, 'charger');
         assert.equal(held.raw, 30);
         await page.locator('.ne-queue-button').click();
-        assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.charger), 30);
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.byType.charger),
+            30,
+        );
         await page.locator('.ne-unit').click();
         const menu = page.locator('.up-picker[data-mode="select"]:not([hidden])');
         await menu.waitFor();
-        await page.screenshot({ path: 'qa-out/unit-picker/' + width + '-' + height + '-picker.png' });
+        await page.screenshot({
+            path: 'qa-out/unit-picker/' + width + '-' + height + '-picker.png',
+        });
         await menu.locator('[data-unit-choice="spear"]').focus();
         await page.keyboard.press('Enter');
         await menu.waitFor({ state: 'hidden' });
