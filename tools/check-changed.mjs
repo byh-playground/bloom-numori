@@ -26,20 +26,6 @@ function check(command, flags, files) {
     execFileSync(process.execPath, [cli, ...flags, '--', ...files], { stdio: 'inherit' });
 }
 
-try {
-    check('prettier', ['--check', '--ignore-unknown'], prettier);
-} catch {
-    check('prettier', ['--write', '--ignore-unknown'], prettier);
-    console.log('SPELL_FORMAT_START');
-    console.log(execFileSync('git', ['diff', '--', ...prettier], { encoding: 'utf8' }));
-    console.log('SPELL_FORMAT_END');
-}
+check('prettier', ['--check', '--ignore-unknown'], prettier);
 check('eslint', ['--no-warn-ignored'], eslint);
 console.log(`Changed files: ${changed.length}`);
-
-// Temporary browser acceptance; removed before merging.
-execFileSync('cp', ['qa/spell-review.tmp.txt', 'qa/spell-review.tmp.mjs']);
-execFileSync(process.execPath, ['qa/spell-review.tmp.mjs'], {
-    stdio: 'inherit',
-    timeout: 180000,
-});
