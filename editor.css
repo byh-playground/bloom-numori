@@ -1643,3 +1643,52 @@
         min-height: 28px;
     }
 }
+
+/* Preserve the 44px dispatch grid row at small widths. */
+.numori-editor .ne-keyboard .ne-produce:has(.ne-equals-charge:not([hidden])) {
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-rows: 13px 10px 12px;
+    gap: 1px 3px;
+    padding: 2px 4px;
+}
+.ne-produce:has(.ne-equals-charge:not([hidden])) b {
+    grid-area: 1 / 1 / 3 / 2;
+}
+.ne-produce:has(.ne-equals-charge:not([hidden])) .ne-produce-label {
+    grid-area: 1 / 2;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+}
+.numori-editor .ne-produce:has(.ne-equals-charge:not([hidden])) small {
+    grid-area: 2 / 2;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10px;
+}
+.ne-produce:has(.ne-equals-charge:not([hidden])) .ne-route-hint {
+    display: none;
+}
+.ne-equals-charge {
+    grid-area: 3 / 1 / 4 / 3;
+    gap: 1px;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    align-items: center;
+    font-size: 9px;
+}
+@media (min-width: 681px) and (min-height: 501px) {
+    .numori-editor .ne-keyboard .ne-produce:has(.ne-equals-charge:not([hidden])) {
+        grid-template-rows: 15px 12px 12px;
+        grid-template-columns: 18px minmax(0, 1fr);
+    }
+    .ne-produce:has(.ne-equals-charge:not([hidden])) .ne-produce-label {
+        font-size: 14px;
+    }
+}
