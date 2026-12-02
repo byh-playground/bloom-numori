@@ -1708,3 +1708,21 @@
         grid-row: 5;
     }
 }
+
+/* Selection is a non-consuming action; green remains reserved for ready dispatch. */
+.numori-editor .ne-produce[data-mode='select']:not(:disabled) {
+    background: #e7efdb;
+    color: #304c36;
+    border: 1px solid #91aa85;
+}
+.numori-editor .ne-produce[data-mode='select'][aria-expanded='true'] {
+    background: #d5e5c5;
+    border-color: #5c8556;
+}
+.numori-editor .ne-produce[data-mode='select'] .ne-equals-track i {
+    background: #76995e;
+}
+.ne-flick-cue span {
+    min-height: 40px;
+    box-sizing: border-box;
+}
