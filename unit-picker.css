@@ -204,6 +204,7 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
+.up-stock-item .up-resource-symbol,
 .up-requirement .up-resource-symbol {
     flex: 0 0 17px;
     box-sizing: border-box;
