@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -31,6 +31,22 @@ if (diagnostic.length) {
     check('prettier', ['--write', '--ignore-unknown'], diagnostic);
     const patch = execFileSync('git', ['diff', '--', ...diagnostic], { encoding: 'utf8' });
     console.log('FORMAT_PATCH_START\n' + patch + 'FORMAT_PATCH_END');
+    // Temporary review execution, removed before merge.
+    const server = spawn('python3', ['-m', 'http.server', '8765', '--bind', '127.0.0.1'], {
+        stdio: 'ignore',
+    });
+    try {
+        execFileSync('npx', ['playwright', 'install', 'chromium', '--with-deps'], {
+            stdio: 'inherit',
+            timeout: 180000,
+        });
+        execFileSync(process.execPath, ['qa/physics-combat-playwright.mjs'], {
+            stdio: 'inherit',
+            timeout: 180000,
+        });
+    } finally {
+        server.kill();
+    }
     if (patch) throw new Error('Diagnostic formatting patch must be committed');
 }
 check('prettier', ['--check', '--ignore-unknown'], prettier);
