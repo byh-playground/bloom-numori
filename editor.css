@@ -189,7 +189,7 @@
     min-width: 0;
 }
 .ne-context,
-.ne-notice  {
+.ne-notice {
     font-size: 12px;
     line-height: 1.4;
     color: var(--ne-muted);
@@ -331,7 +331,6 @@
     }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-
     .ne-rule {
         padding-block: 3px;
     }
@@ -451,7 +450,7 @@
     grid-column: 2;
     grid-row: 1;
 }
-.ne-notice  {
+.ne-notice {
     grid-column: 1 / -1;
 }
 .ne-foot {
@@ -671,7 +670,7 @@
     .ne-produce small {
         font-size: 10px;
     }
-    .ne-notice  {
+    .ne-notice {
         grid-area: 1/1/2/-1;
         z-index: 2;
         align-self: end;
@@ -688,14 +687,12 @@
         font-size: 11px;
         line-height: 12px;
     }
-    .ne-notice:empty  {
+    .ne-notice:empty {
         display: none;
     }
-
 }
 @media (max-width: 680px) and (orientation: portrait),
     (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-
     .ne-toolbar button {
         padding-inline: 0;
     }
@@ -1392,7 +1389,6 @@
 }
 @media (max-width: 680px) and (orientation: portrait),
     (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-
     .ne-research-select {
         height: 38px;
     }
@@ -1426,9 +1422,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 10px;
-}
-.ne-produce:has(.ne-equals-charge:not([hidden])) .ne-route-hint {
-    display: none;
 }
 .ne-equals-charge {
     grid-area: 3 / 1 / 4 / 3;
