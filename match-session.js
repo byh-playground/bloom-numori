@@ -2,7 +2,7 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/8';
+    const scope = 'numori-match/9';
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -56,6 +56,7 @@ globalThis.NumoriMatch = (() => {
             !['produce', 'hold'].includes(command.kind) ||
             !routeKeys.includes(command.route) ||
             !whole(command.goal) ||
+            (command.unitType != null && !Object.hasOwn(Battle.types, command.unitType)) ||
             typeof command.reserved !== 'object' ||
             !command.reserved ||
             Array.isArray(command.reserved)
@@ -341,13 +342,14 @@ globalThis.NumoriMatch = (() => {
                 return failed('소환 목표가 바뀌었습니다. 새 목표를 확인하세요.');
             const result =
                 command.kind === 'hold'
-                    ? economy.hold(actor, 'summon', command.ast, command.reserved)
+                    ? economy.hold(actor, 'summon', command.ast, command.reserved, command.unitType ?? null)
                     : economy.produce(
                           actor,
                           'summon',
                           command.ast,
                           command.reserved,
                           command.route,
+                          command.unitType ?? null,
                       );
             if (result.ok && role !== 'solo') paidReservations[actor] = { ...command.reserved };
             return result;
@@ -565,17 +567,19 @@ globalThis.NumoriMatch = (() => {
             receive,
             step,
             disconnect: () => stop('연결이 끊겨 경기를 종료했습니다.', false),
-            produce: (ast, reserved = {}, route = 'bridge') =>
+            produce: (ast, reserved = {}, route = 'bridge', unitType = null) =>
                 submit({
                     kind: 'produce',
+                    unitType,
                     ast,
                     reserved,
                     route,
                     goal: economy?.sides[side].targets.summon,
                 }),
-            hold: (ast, reserved = {}) =>
+            hold: (ast, reserved = {}, unitType = null) =>
                 submit({
                     kind: 'hold',
+                    unitType,
                     ast,
                     reserved,
                     route: 'bridge',
