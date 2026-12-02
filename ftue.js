@@ -115,9 +115,9 @@ globalThis.NumoriFTUE = (() => {
             );
             paintResearch(
                 'research-ready',
-                '연구 연습 · 문제당 20초',
+                '연구 연습 · 문제당 ' + economy.researchDuration(1, side) / 1000 + '초',
                 retry
-                    ? retry + ' · 연구를 누른 채 병종에서 놓아 다시 도전!'
+                    ? retry + ' · 연습 블록 보충! 다시 연구해요.'
                     : '연습 블록 지원! 연구를 누른 채 병종에서 놓아요.',
                 option ?? editorControl('#researchOpen'),
             );
@@ -133,7 +133,7 @@ globalThis.NumoriFTUE = (() => {
                 paintResearch(
                     'research-submit',
                     caption,
-                    '정답! 연구 제출을 눌러요.',
+                    '정답! 연구 제출을 눌러요. · ' + (r.correct + 1) + '/' + economy.config.researchStreak,
                     editorControl('[data-action="produce"]'),
                 );
                 return;
