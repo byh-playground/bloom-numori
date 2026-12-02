@@ -101,6 +101,7 @@ globalThis.NumoriPresentation = (() => {
             'last.time': this.STEP,
             'last.x': this.STEP,
             'last.y': this.STEP,
+            'last.angle': this.STEP,
         };
     }
     class ProjectileView extends RenderObject {

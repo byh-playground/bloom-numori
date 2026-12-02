@@ -20,9 +20,8 @@ globalThis.Battle = (() => {
         criticalMultiplier: 2,
         captureRadius: 116,
         captureSeconds: 30,
-        tacticCaptureSeconds: 30,
+        tacticCaptureSeconds: 12,
         tacticRespawnSeconds: 28,
-        tacticBlastRadius: 100,
         giantRespawn: 28,
         cellSize: 40,
         scanPeriodMs: 367,
@@ -244,10 +243,68 @@ globalThis.Battle = (() => {
         ],
     });
     const tactics = Object.freeze({
-        bombard: { name: '포격', detail: '밀집한 적군에 폭발 피해' },
-        shock: { name: '충격파', detail: '밀집한 적군을 멀리 밀어냄' },
-        reinforce: { name: '증원', detail: '열세 전선에 창병 한 부대' },
+        meteor: {
+            name: '운석 낙하',
+            detail: '운석이 떨어져 광역 피해와 띄우기',
+            radius: 150,
+            damage: combatBaseline.damage * 6,
+            push: 50,
+            windupMs: 500,
+        },
+        lightning: {
+            name: '연쇄 번개',
+            detail: '가까운 적에게 차례로 번개가 전이',
+            jumpRadius: 125,
+            damage: combatBaseline.damage * 3.5,
+            maxHits: 20,
+            intervalMs: 100,
+        },
+        blackhole: {
+            name: '블랙홀',
+            detail: '적을 끌어모은 뒤 압축 폭발',
+            radius: 180,
+            damage: combatBaseline.damage * 4.5,
+            push: 40,
+            pullSpeed: 240,
+            windupMs: 900,
+        },
+        laser: {
+            name: '섬멸 광선',
+            detail: '가장 많은 적을 맞히는 직선 관통',
+            halfLength: 250,
+            halfWidth: 45,
+            damage: combatBaseline.damage * 5,
+            windupMs: 300,
+        },
+        tornado: {
+            name: '화염 회오리',
+            detail: '전진하는 회오리가 적에게 반복 피해',
+            radius: 100,
+            distance: 300,
+            durationMs: 1600,
+            intervalMs: 400,
+            damage: combatBaseline.damage * 2,
+        },
     });
+    function tacticPosition(spell, ageMs) {
+        if (spell.kind !== 'tornado') return { x: spell.x, y: spell.y };
+        const spec = tactics.tornado;
+        const p = clamp(ageMs / spec.durationMs, 0, 1);
+        const start = clamp(spell.x - (spell.side === 0 ? 1 : -1) * spec.distance / 2, 0, settings.width);
+        const end = clamp(spell.x + (spell.side === 0 ? 1 : -1) * spec.distance / 2, 0, settings.width);
+        return { x: start + (end - start) * p, y: spell.y };
+    }
+    function inLaser(unit, spell) {
+        const spec = tactics.laser;
+        const dx = unit.x - spell.x;
+        const dy = unit.y - spell.y;
+        const cos = Math.cos(spell.angle);
+        const sin = Math.sin(spell.angle);
+        return (
+            Math.abs(dx * cos + dy * sin) <= spec.halfLength &&
+            Math.abs(-dx * sin + dy * cos) <= spec.halfWidth
+        );
+    }
     const blankResearch = () => Object.fromEntries(Object.keys(types).map((type) => [type, 0]));
     function researchedSpec(base, type, level) {
         if (!level) return base;
@@ -430,6 +487,16 @@ globalThis.Battle = (() => {
                 target.landedAt = null;
                 this.stats.launches++;
             }
+        }
+        attract(target, center, speed, dt) {
+            const dx = center.x - target.x;
+            const dy = center.y - target.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < 1) return;
+            const reach = Math.min(speed * Math.sqrt(100 / this.mass(target)), distance / dt);
+            const blend = 1 - Math.exp(-12 * dt);
+            target.vx += (dx / distance * reach - target.vx) * blend;
+            target.vy += (dy / distance * reach - target.vy) * blend;
         }
         retire(u) {
             u.deathAt = this.field.time;
@@ -647,6 +714,7 @@ globalThis.Battle = (() => {
                       nextSpawn: null,
                       serial: 0,
                       last: null,
+                      active: null,
                   }
                 : null;
             this.giantOrder = [];
@@ -784,7 +852,7 @@ globalThis.Battle = (() => {
         effect(kind, x, y, side, life = 0.35, detail = {}) {
             if (
                 this.effects.length >= settings.maxEffects &&
-                !['summon', 'bonus', 'capture', 'destroy', 'towerDestroy'].includes(kind)
+                !['summon', 'bonus', 'capture', 'destroy', 'towerDestroy', 'tacticLightning'].includes(kind)
             )
                 return;
             this.effects.push({ kind, x, y, side, born: this.time, age: 0, life, ...detail });
@@ -1437,11 +1505,12 @@ globalThis.Battle = (() => {
                 camp.claimant = side;
                 camp.progress = 0;
             }
-            camp.progress = Math.min(1, camp.progress + dt / settings.tacticCaptureSeconds);
-            if (camp.progress < 1 - 1e-8) return;
+            const progress = camp.progress + dt / settings.tacticCaptureSeconds;
+            camp.progress = progress >= 1 - 1e-8 ? 1 : progress;
+            if (camp.progress < 1) return;
             const enemies = this.units.filter((u) => u.hp > 0 && u.side !== side);
-            const room = settings.armyLimit - this.count(side) - this.reservedPopulation(side);
-            // Choose a populated 100-unit cell, then apply at the center of its actual soldiers.
+            if (!enemies.length) return;
+            // Choose a populated 100-unit cell, then use its soldiers' actual center.
             const cells = new Map();
             for (const u of enemies) {
                 const key = Math.floor(u.x / 100) + ':' + Math.floor(u.y / 100);
@@ -1452,47 +1521,100 @@ globalThis.Battle = (() => {
                 (best, cell) => (cell.length > best.length ? cell : best),
                 [],
             );
-            const choices = [];
-            if (cluster.length) choices.push('bombard', 'shock');
-            if (room > 0) choices.push('reinforce');
-            if (!choices.length) return;
             const serial = ++camp.serial;
-            const kind = choices[Math.floor(this.random(0x63ac0000 + serial) * choices.length)];
-            let route, x, y;
-            if (kind === 'bombard' || kind === 'shock') {
-                x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
-                y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
-                const source = { x, y, side, spec: { impactMass: 240, criticalChance: 0 } };
-                route = cluster[0].route;
-                for (const u of enemies) {
-                    if (distance2(u, source) > settings.tacticBlastRadius ** 2) continue;
-                    if (kind === 'bombard') this.damage(u, source, 25, 30, 'defenseBlast', source);
-                    else this.impactPhysics.hit(u, source, 55, 'defenseBlast', false, source);
+            const pool = Object.keys(tactics);
+            const kind = pool[Math.floor(this.random(0x63ac0000 + serial) * pool.length)];
+            const x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
+            const y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
+            let angle = 0;
+            if (kind === 'laser') {
+                let best = -1;
+                for (let i = 0; i < 8; i++) {
+                    const candidate = (i * Math.PI) / 8;
+                    const hits = enemies.filter((u) => inLaser(u, { x, y, angle: candidate })).length;
+                    if (hits > best) {
+                        best = hits;
+                        angle = candidate;
+                    }
                 }
-            } else {
-                // Reinforce the lane with the greatest enemy population advantage.
-                const balance = Object.fromEntries(this.layout.activeRoutes.map((key) => [key, 0]));
-                for (const u of this.units)
-                    if (u.hp > 0) balance[u.route] += u.side === side ? -1 : 1;
-                route = this.layout.activeRoutes.reduce((best, key) =>
-                    balance[key] > balance[best] ? key : best,
-                );
-                const before = this.units.length;
-                this.spawn(side, 'spear', Math.min(8, room), true, { route });
-                const recipients = this.units.slice(before);
-                const meanX = recipients.reduce((n, u) => n + u.x, 0) / recipients.length;
-                const meanY = recipients.reduce((n, u) => n + u.y, 0) / recipients.length;
-                const center = { x: meanX, y: meanY };
-                const anchor = recipients.reduce((best, u) =>
-                    distance2(u, center) < distance2(best, center) ? u : best,
-                );
-                x = anchor.x;
-                y = anchor.y;
             }
-            camp.last = { side, kind, route, time: this.time, serial, x, y };
+            camp.last = { side, kind, route: cluster[0].route, time: this.time, serial, x, y, angle };
+            camp.active = { ...camp.last, step: 0, hits: [], fromX: x, fromY: y };
             camp.progress = 0;
             camp.claimant = -1;
             camp.nextSpawn = this.time + settings.tacticRespawnSeconds;
+            this.advanceTactic(dt);
+        }
+        advanceTactic(dt) {
+            const camp = this.tacticalStation;
+            const spell = camp?.active;
+            if (!spell) return;
+            const spec = tactics[spell.kind];
+            const ageMs = Math.max(0, Math.round((this.time - spell.time) * 1000));
+            const enemies = this.units.filter((u) => u.hp > 0 && u.side !== spell.side);
+            const center = tacticPosition(spell, ageMs);
+            const source = { ...center, side: spell.side, spec: { impactMass: 240, criticalChance: 0 } };
+            const finish = () => {
+                camp.active = null;
+            };
+            const blast = () => {
+                for (const u of enemies)
+                    if (distance2(u, center) <= spec.radius ** 2)
+                        this.damage(u, source, spec.damage, spec.push, 'defenseBlast', source);
+            };
+            if (spell.kind === 'meteor') {
+                if (ageMs < spec.windupMs) return;
+                blast();
+                finish();
+            } else if (spell.kind === 'blackhole') {
+                if (ageMs < spec.windupMs) {
+                    for (const u of enemies)
+                        if (distance2(u, center) <= spec.radius ** 2)
+                            this.impactPhysics.attract(u, center, spec.pullSpeed, dt);
+                    return;
+                }
+                blast();
+                finish();
+            } else if (spell.kind === 'laser') {
+                if (ageMs < spec.windupMs) return;
+                for (const u of enemies)
+                    if (inLaser(u, spell)) this.damage(u, source, spec.damage, 0, 'bolt');
+                finish();
+            } else if (spell.kind === 'lightning') {
+                if (ageMs < spell.step * spec.intervalMs) return;
+                const from = { x: spell.fromX, y: spell.fromY };
+                let target = null;
+                let best = spec.jumpRadius ** 2;
+                for (const u of enemies) {
+                    if (spell.hits.includes(u.id)) continue;
+                    const distance = distance2(u, from);
+                    if (distance > best) continue;
+                    if (distance === best && target && u.id > target.id) continue;
+                    best = distance;
+                    target = u;
+                }
+                if (!target) {
+                    finish();
+                    return;
+                }
+                this.effect('tacticLightning', target.x, target.y, spell.side, 0.45, {
+                    dx: from.x - target.x,
+                    dy: from.y - target.y,
+                    seed: target.id,
+                    count: spell.step,
+                });
+                this.damage(target, source, spec.damage, 0, 'bolt');
+                spell.hits.push(target.id);
+                spell.fromX = target.x;
+                spell.fromY = target.y;
+                if (++spell.step >= spec.maxHits) finish();
+            } else if (spell.kind === 'tornado') {
+                if (ageMs < spell.step * spec.intervalMs) return;
+                for (const u of enemies)
+                    if (distance2(u, center) <= spec.radius ** 2)
+                        this.damage(u, source, spec.damage, 0, 'blast');
+                if (++spell.step * spec.intervalMs > spec.durationMs) finish();
+            }
         }
         capture(dt) {
             const camp = this.station;
@@ -1564,6 +1686,7 @@ globalThis.Battle = (() => {
                 this.grid.insert(u, u.x, u.y, u.side);
             }
             this.impactPhysics.prepare();
+            this.advanceTactic(dt);
             this.advanceShots(dt);
             this.fireDefenses();
             for (const u of this.units) if (u.hp > 0) this.advanceUnit(u, dt);
@@ -1586,6 +1709,7 @@ globalThis.Battle = (() => {
         giants,
         research,
         tactics,
+        tacticPosition,
         roles,
         settings,
         routes,
