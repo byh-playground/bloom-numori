@@ -104,7 +104,7 @@ try {
             assert.equal(await cost.getAttribute('data-met'), String(met));
             assert.equal(await cost.locator('.up-resource-mark').innerText(), met ? '✓' : '!');
             assert.equal(
-                await cost.evaluate((node) => getComputedStyle(node).color),
+                await cost.evaluate((node) => globalThis.getComputedStyle(node).color),
                 met ? 'rgb(40, 94, 52)' : 'rgb(156, 52, 48)',
             );
         };
@@ -144,7 +144,7 @@ try {
         const fixed = await geometry();
         const target = '.up-picker [data-unit-choice="spear"]';
         await researchPress.move(await researchPress.center(target));
-        await unit('spear').locator(':scope[data-selected="true"]').waitFor({ timeout: 3000 });
+        await page.locator(target + '[data-selected="true"]').waitFor({ timeout: 3000 });
         assert.equal(await menu.locator('.up-detail').innerText(), '최대 3명 동시 찌르기');
         assert.deepEqual(await geometry(), fixed, 'Hovering must not move target hitboxes');
         const layout = await menu.evaluate((node) => {
