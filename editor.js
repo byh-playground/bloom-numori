@@ -770,6 +770,7 @@
                 const type = selectedType ?? preview.unitType;
                 const unit = find('.ne-unit');
                 unit.disabled = !options.freeUnits || awaitingHost || options.active?.() === false;
+                unit.dataset.selectable = String(Boolean(options.freeUnits));
                 unit.setAttribute('aria-label', Battle.types[type].name + (options.freeUnits ? ' · 병종 선택' : ''));
                 if (lastPortrait !== type && globalThis.NumoriWorld?.portrait) {
                     NumoriWorld.portrait(find('.ne-unit canvas'), type, 0);
@@ -871,7 +872,7 @@
                 button.disabled = awaitingHost || options.active?.() === false;
             find('.ne-hold-actions').hidden = !held.length && !valid;
             write('.ne-notice', escapeHtml(notice));
-            if (picker.visible) picker.update(pickerItems(picker.mode), selectedType);
+            if (picker.visible) picker.update(pickerItems(picker.mode), picker.mode === 'research' ? null : selectedType);
         }
         // One pointer gesture owns one action. A synthesized click after release
         // is ignored so a swipe can never deploy twice.
@@ -1010,11 +1011,13 @@
                 const route = gesture.unit && picker.routeAt(event.clientX, event.clientY);
                 const unit = route ? null : picker.hit(event.clientX, event.clientY);
                 if (unit) {
-                    if (unit !== gesture.unit) haptic(6);
-                    gesture.unit = unit;
-                    gesture.route = 'bridge';
-                    picker.highlight(unit);
-                    options.onAim?.(null);
+                    if (unit !== gesture.unit || gesture.route !== 'bridge') {
+                        haptic(6);
+                        gesture.unit = unit;
+                        gesture.route = 'bridge';
+                        picker.highlight(unit);
+                        options.onAim?.(null);
+                    }
                     return;
                 }
                 if (route) {
@@ -1063,7 +1066,7 @@
             picker.hide();
             if (canCommit && picked && current.pickerMode) {
                 chooseUnit(picked, current.pickerMode, route || 'bridge');
-            } else if (canCommit && current.pickerMode !== 'research' && !current.unit) {
+            } else if (canCommit && current.pickerMode !== 'research' && !current.unit && !(moved && Math.hypot(dx, dy) <= 13)) {
                 const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
                 if (!vertical && (current.pickerMode !== 'hold' || !moved))
                     void action(current.command, routeFromFlick(dx));
