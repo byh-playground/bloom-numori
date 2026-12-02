@@ -1,0 +1,31 @@
+name: Research workbench review
+on:
+    pull_request:
+        branches: [refactor/research-workbench-ux]
+permissions:
+    contents: read
+jobs:
+    review:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Report formatter differences (read only)
+              run: |
+                  for file in editor.js match-session.js; do
+                      npx prettier "$file" > "$RUNNER_TEMP/formatted.js"
+                      diff -u "$file" "$RUNNER_TEMP/formatted.js" || true
+                  done
+                  npx eslint editor.js game.js economy.js match-session.js qa/strategy-playwright.mjs
+            - run: npx playwright install --with-deps chromium
+            - name: Run dedicated browser scenario
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  timeout 180s node qa/strategy-playwright.mjs http://127.0.0.1:8765/
