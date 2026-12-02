@@ -20,6 +20,10 @@ globalThis.NumoriPresentation = (() => {
             landedAt: this.STEP,
             hp: this.LINEAR,
             maxHp: this.STEP,
+            researchLevel: this.STEP,
+            researchAt: this.STEP,
+            guardUntil: this.STEP,
+            frenzyUntil: this.STEP,
             facing: this.STEP,
             moving: this.STEP,
             walkDistance: this.LINEAR,
@@ -92,6 +96,11 @@ globalThis.NumoriPresentation = (() => {
             'lastRecruit.giantKind': this.STEP,
             'recruits.0': this.STEP,
             'recruits.1': this.STEP,
+            serial: this.STEP,
+            'last.side': this.STEP,
+            'last.kind': this.STEP,
+            'last.route': this.STEP,
+            'last.time': this.STEP,
         };
     }
     class ProjectileView extends RenderObject {
@@ -184,6 +193,10 @@ globalThis.NumoriPresentation = (() => {
         'landedAt',
         'hp',
         'maxHp',
+        'researchLevel',
+        'researchAt',
+        'guardUntil',
+        'frenzyUntil',
         'facing',
         'moving',
         'walkDistance',
@@ -233,6 +246,7 @@ globalThis.NumoriPresentation = (() => {
             towers: [{}, {}],
             mines: [],
             station: null,
+            tacticalStation: null,
             focus: { x: 1500, y: 900 },
             threat: [false, false],
         };
@@ -279,6 +293,7 @@ globalThis.NumoriPresentation = (() => {
                 effects.clear();
                 battle.towers = [{}, {}];
                 battle.station = null;
+                battle.tacticalStation = null;
                 nextIdentity = 0;
                 finished = false;
             } else if (!initialized) {
@@ -309,6 +324,8 @@ globalThis.NumoriPresentation = (() => {
                 Object.assign(target, structure);
             }
             if (b.station) Object.assign(record(b.station, StationView, 'station'), b.station);
+            if (b.tacticalStation)
+                Object.assign(record(b.tacticalStation, StationView, 'tacticalStation'), b.tacticalStation);
             function captureShot(shot, inFlight) {
                 const isNew = !records.has(shot);
                 const target = record(shot, ProjectileView, 'projectile');
@@ -402,6 +419,9 @@ globalThis.NumoriPresentation = (() => {
                     case 'structure':
                         if (model.isBase) battle.bases[model.side] = model;
                         else battle.towers[model.side][model.route] = model;
+                        break;
+                    case 'tacticalStation':
+                        battle.tacticalStation = model;
                         break;
                     case 'station':
                         battle.station = model;
