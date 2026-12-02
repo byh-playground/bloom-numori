@@ -1551,6 +1551,7 @@
     function researchMatches(result, question) {
         return MathCore.matches(result, question.target);
     }
+    researchCandidates();
     Economy.researchMatches = researchMatches;
     Economy.holdSlots = HOLD_SLOTS;
     Economy.config = Object.freeze(CONFIG);
