@@ -165,12 +165,16 @@ async function tutorialResearch(view) {
             return economy.researchCost(0, 'shield', editor.reservations()).affordable;
         });
         const press = await pressGesture(page, '#researchOpen');
-        const card = page.locator('.up-picker[data-mode="research"]:not([hidden]) [data-unit-choice="shield"]');
+        const card = page.locator(
+            '.up-picker[data-mode="research"]:not([hidden]) [data-unit-choice="shield"]',
+        );
         await card.waitFor();
         assert.ok(await card.evaluate((node) => node.classList.contains('is-ftue-suggested')));
         await page.screenshot({ path: captures + '/' + view.name + '-research-picker.png' });
         await press.move(await press.center('.up-picker [data-unit-choice="shield"]'));
-        await page.locator('.up-picker [data-unit-choice="shield"][data-selected="true"]').waitFor();
+        await page
+            .locator('.up-picker [data-unit-choice="shield"][data-selected="true"]')
+            .waitFor();
         await press.finish();
         await page.locator('#guide[data-step="research-solve"]').waitFor();
         const time = await page.evaluate(() => {
@@ -186,45 +190,81 @@ async function tutorialResearch(view) {
         await submit.click();
         await page.locator('#guide[data-step="research-ready"]').waitFor();
         assert.match(await banner.innerText(), /오답/);
-        assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 0);
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield),
+            0,
+        );
         await beginResearch();
     }
     const tickBefore = await page.evaluate(() => globalThis.Numori.battle.tick);
     for (let step = 0; step < 3; step++) {
         const r = await prompt();
         assert.equal(r.correct, step);
-        assert.match(await banner.innerText(), new RegExp((step + 1) + '/3'));
+        assert.match(await banner.innerText(), new RegExp(step + 1 + '/3'));
         assert.equal(await page.locator('#editor .ne-key.is-ftue-suggested').count(), 1);
         const witness = r.question.witness;
         await key(witness.args[0].key).click();
-        assert.ok(await op(witness.id).evaluate((node) => node.classList.contains('is-ftue-suggested')));
+        assert.ok(
+            await op(witness.id).evaluate((node) => node.classList.contains('is-ftue-suggested')),
+        );
         await op(witness.id).click();
-        assert.ok(await key(witness.args[1].key).evaluate((node) => node.classList.contains('is-ftue-suggested')));
+        assert.ok(
+            await key(witness.args[1].key).evaluate((node) =>
+                node.classList.contains('is-ftue-suggested'),
+            ),
+        );
         await key(witness.args[1].key).click();
         await page.locator('#guide[data-step="research-submit"]').waitFor();
         assert.ok(await submit.evaluate((node) => node.classList.contains('is-ftue-suggested')));
-        assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 0);
+        assert.equal(
+            await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield),
+            0,
+        );
         if (step === 0) {
             const g = await banner.boundingBox();
             const d = await page.locator('#editor').boundingBox();
-            assert.ok(g.x + g.width <= d.x + 1 || g.y + g.height <= d.y + 1 || d.x + d.width <= g.x + 1 || d.y + d.height <= g.y + 1);
+            assert.ok(
+                g.x + g.width <= d.x + 1 ||
+                    g.y + g.height <= d.y + 1 ||
+                    d.x + d.width <= g.x + 1 ||
+                    d.y + d.height <= g.y + 1,
+            );
             await page.screenshot({ path: captures + '/' + view.name + '-research-submit.png' });
         }
         await submit.click();
         if (step < 2)
-            await page.waitForFunction((n) => globalThis.Numori.economy.sides[0].research?.correct === n, step + 1);
+            await page.waitForFunction(
+                (n) => globalThis.Numori.economy.sides[0].research?.correct === n,
+                step + 1,
+            );
     }
     await page.locator('#guide[data-step="success"]').waitFor();
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 1);
     assert.match(await banner.innerText(), /체력|방패병/);
-    assert.ok(await page.evaluate(() => globalThis.Numori.battle.tick) >= tickBefore);
+    assert.ok((await page.evaluate(() => globalThis.Numori.battle.tick)) >= tickBefore);
     assert.equal(await page.evaluate(() => globalThis.Numori.ftue.lessonDone), true);
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].researchResult.success), true);
-    assert.equal(await page.evaluate(() => localStorage.getItem('numori.first-deployment.v3')), 'done');
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].researchResult.success),
+        true,
+    );
+    assert.equal(
+        await page.evaluate(() => localStorage.getItem('numori.first-deployment.v3')),
+        'done',
+    );
     await page.screenshot({ path: captures + '/' + view.name + '-research-success.png' });
     await banner.waitFor({ state: 'hidden', timeout: 8000 });
     assert.deepEqual(errors, []);
-    console.log('RESEARCH_FTUE_PASS ' + JSON.stringify({ view: view.name, level: 1, threeRealAnswers: true, practiceClock: 20, retry: view.name === 'pc', highlighted: true }));
+    console.log(
+        'RESEARCH_FTUE_PASS ' +
+            JSON.stringify({
+                view: view.name,
+                level: 1,
+                threeRealAnswers: true,
+                practiceClock: 20,
+                retry: view.name === 'pc',
+                highlighted: true,
+            }),
+    );
     await context.close();
 }
 
