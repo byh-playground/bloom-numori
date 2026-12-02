@@ -9,17 +9,22 @@
         initialWorkersPerMine: 5,
         speed: 166,
         digMs: 2000,
+        equalsCap: 5,
+        equalsChargeMs: 7000,
+        researchQuestionMs: 5000,
+        researchStreak: 3,
+        researchCost: Object.freeze({ digits: 10, operators: 5 }),
         mineSlots: { mineral: 6, gas: 6 },
-        initial: { 2: 2, 3: 2, 4: 2, 5: 1, 8: 2, add: 2, sub: 1, mul: 2, div: 1, '=': 4 },
+        initial: { 2: 2, 3: 2, 4: 2, 5: 1, 8: 2, add: 2, sub: 1, mul: 2, div: 1, '=': 2 },
         troopMultiplier: 3,
         nearMultiplier: 2,
         baseBatch: Object.freeze({ archer: 8, shield: 5, charger: 10, spear: 8, thrower: 6 }),
         gasWeights: {
-            '=': 40,
-            add: 15,
-            sub: 15,
-            mul: 15,
-            div: 15,
+            '=': 2,
+            add: 24.5,
+            sub: 24.5,
+            mul: 24.5,
+            div: 24.5,
         },
         mineralWeights: Object.fromEntries(MathCore.numbers.map((digit) => [digit, 1])),
         ai: {
@@ -327,7 +332,9 @@
                 return entries.length ? Object.fromEntries(entries) : defaults;
             };
             const initial = Object.fromEntries(
-                Object.entries(config.initial ?? CONFIG.initial).filter(
+                Object.entries(
+                    config.initial ?? (kidsMode ? { ...CONFIG.initial, '=': 4 } : CONFIG.initial),
+                ).filter(
                     ([key, count]) =>
                         Number.isSafeInteger(count) &&
                         count >= 0 &&
@@ -340,9 +347,14 @@
                 initial,
                 armyLimit: CONFIG.armyLimit,
                 mineralWeights: allowedWeights(config.mineralWeights, CONFIG.mineralWeights),
-                gasWeights: allowedWeights(config.gasWeights, CONFIG.gasWeights),
+                gasWeights: allowedWeights(
+                    config.gasWeights,
+                    kidsMode ? { '=': 40, add: 15, sub: 15, mul: 15, div: 15 } : CONFIG.gasWeights,
+                ),
             });
             this.learningMode = !!kidsMode;
+            this.strategyEnabled = !this.learningMode;
+            this.researchSeed = seed >>> 0;
             this.curriculum = kidsMode === 'adult' ? globalThis.NumoriAdult : globalThis.NumoriKids;
             const lesson = this.learningMode ? this.curriculum.stage(learningStage) : null;
             if (
@@ -394,6 +406,11 @@
                 targets: {},
                 summonWitness: null,
                 held: [],
+                equalsNextMs: this.config.equalsChargeMs,
+                researchAttempt: 0,
+                research: null,
+                researchResult: null,
+                researchNextMs: 0,
                 accuracy: 0,
                 eliteReady: false,
                 boostUntil: 0,
@@ -401,6 +418,12 @@
                 lastHeldAt: -Infinity,
                 stats: stats(),
             }));
+            if (this.strategyEnabled) {
+                for (const side of this.sides)
+                    side.inventory['='] = Math.min(this.config.equalsCap, side.inventory['='] || 0);
+            }
+            this.battle.reservedPopulation = (side) =>
+                this.sides[side].held.reduce((sum, order) => sum + order.raw, 0);
             if (this.learningMode) {
                 this.sides[0].kidStage = learningStage;
                 this.sides[0].kidOp = null;
@@ -567,7 +590,12 @@
                     remainingMs -= travelMs;
                     if (w.cargo !== null) {
                         for (const token of w.cargoTokens) {
-                            increment(s.inventory, token);
+                            if (
+                                token !== '=' ||
+                                !this.strategyEnabled ||
+                                (s.inventory['='] || 0) < this.config.equalsCap
+                            )
+                                increment(s.inventory, token);
                             increment(s.stats.gathered, token);
                         }
                         s.stats.deliveries++;
@@ -721,6 +749,7 @@
                 return fail('자원 예약을 확인하세요.');
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
+            if (s.research) return fail('연구 진행 중에는 출격 수식을 제출할 수 없어요.');
             if (!Object.hasOwn(this.battle.layout.routes, route))
                 return fail('이 스테이지에 존재하지 않는 전선이에요.');
             if (this.kidsMode && side === 0) {
@@ -915,6 +944,7 @@
         }
         release(side, slot, route = 'bridge', trackRoute = true) {
             const s = this.sides[side];
+            if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
             if (!Number.isSafeInteger(slot) || slot < 0 || slot >= s.held.length)
                 return { ok: false, reason: '출격 대기 슬롯을 확인하세요.' };
             if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
@@ -993,6 +1023,230 @@
                 overclock: waves.some((wave) => wave.overclock),
             };
         }
+        equalsState(side) {
+            if (!this.strategyEnabled) return null;
+            const s = this.sides[side];
+            if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
+            const remainingMs = Math.max(0, s.equalsNextMs - Math.round(this.time * 1000));
+            return {
+                count: s.inventory['='] || 0,
+                cap: this.config.equalsCap,
+                remainingMs,
+                progress: Math.max(0, Math.min(1, 1 - remainingMs / this.config.equalsChargeMs)),
+            };
+        }
+        // Preserve the current solvable goal and any draft blocks. Only true surplus is spent.
+        researchCost(side, type, reserved = {}) {
+            const s = this.sides[side];
+            if (!this.strategyEnabled || !Object.hasOwn(Battle.research, type)) return null;
+            const level = this.battle.researchLevels[side][type];
+            if (level >= Battle.research[type].length) return null;
+            const next = level + 1;
+            const witness = s.summonWitness && MathCore.evaluate(s.summonWitness);
+            const protectedStock = witness?.cost ?? {};
+            const available = Object.fromEntries(
+                HAND_KEYS.filter((key) => key !== '=').map((key) => [
+                    key,
+                    Math.max(
+                        0,
+                        (s.inventory[key] || 0) - (reserved[key] || 0) - (protectedStock[key] || 0),
+                    ),
+                ]),
+            );
+            const digits = this.config.researchCost.digits * next;
+            const operators = this.config.researchCost.operators * next;
+            const cost = {};
+            function spend(keys, count) {
+                for (let i = 0; i < count; i++) {
+                    const key = keys.reduce((best, k) =>
+                        available[k] > available[best] ? k : best,
+                    );
+                    if (!available[key]) return false;
+                    available[key]--;
+                    increment(cost, key);
+                }
+                return true;
+            }
+            const affordable = spend(MathCore.numbers, digits) && spend(BASIC, operators);
+            return {
+                level,
+                next,
+                digits,
+                operators,
+                affordable,
+                cost,
+                upgrade: Battle.research[type][level],
+            };
+        }
+        researchQuestion(side, attempt, level, index) {
+            let step = 0;
+            const roll = (n) =>
+                NumoriGameKit.statelessRandom(
+                    this.researchSeed,
+                    (0x73d00000 + side * 0x100000 + attempt * 131 + index * 17 + step++) >>> 0,
+                ) % n;
+            const a = 2 + roll(8),
+                b = 2 + roll(8),
+                c = 2 + roll(8);
+            if (level === 1) {
+                const op = roll(4);
+                if (op === 0) return { text: a + ' + ' + b, answer: a + b };
+                if (op === 1) return { text: a * b + ' ÷ ' + b, answer: a };
+                if (op === 2) return { text: a + ' × ' + b, answer: a * b };
+                return { text: a + b + ' − ' + b, answer: a };
+            }
+            if (level === 2)
+                return roll(2)
+                    ? { text: a + ' × ' + b + ' + ' + c, answer: a * b + c }
+                    : { text: a * b + ' ÷ ' + b + ' + ' + c, answer: a + c };
+            return roll(2)
+                ? { text: '(' + a + ' + ' + b + ') × ' + c, answer: (a + b) * c }
+                : { text: '(' + a * b + ' ÷ ' + b + ') × ' + c, answer: a * c };
+        }
+        startResearch(side, type, reserved = {}) {
+            const s = this.sides[side];
+            if (!this.strategyEnabled || this.battle.winner >= 0 || s.research)
+                return { ok: false, reason: '지금은 연구할 수 없어요.' };
+            if (
+                !reserved ||
+                Object.keys(reserved).some(
+                    (k) =>
+                        !HAND_KEYS.includes(k) ||
+                        !Number.isSafeInteger(reserved[k]) ||
+                        reserved[k] < 0,
+                )
+            )
+                return { ok: false, reason: '블록 예약을 확인하세요.' };
+            const plan = this.researchCost(side, type, reserved);
+            if (!plan?.affordable)
+                return { ok: false, reason: '연구에 사용할 여유 블록이 부족해요.' };
+            for (const [key, count] of Object.entries(plan.cost)) {
+                s.inventory[key] -= count;
+                increment(s.stats.spent, key, count);
+            }
+            const attempt = ++s.researchAttempt;
+            const now = Math.round(this.time * 1000);
+            s.research = {
+                type,
+                level: plan.next,
+                attempt,
+                correct: 0,
+                deadlineMs: now + this.config.researchQuestionMs,
+                question: this.researchQuestion(side, attempt, plan.next, 0),
+            };
+            s.researchResult = null;
+            return { ok: true, attempt };
+        }
+        finishResearch(side, success, reason) {
+            const s = this.sides[side],
+                active = s.research;
+            if (!active) return;
+            const applied = success && this.battle.upgrade(side, active.type);
+            s.research = null;
+            s.researchResult = {
+                attempt: active.attempt,
+                type: active.type,
+                level: active.level,
+                success: !!applied,
+                reason,
+                time: this.time,
+            };
+            s.researchNextMs = Math.round(this.time * 1000) + 20000;
+        }
+        answerResearch(side, attempt, index, answer) {
+            const s = this.sides[side],
+                active = s.research;
+            if (
+                !active ||
+                active.attempt !== attempt ||
+                active.correct !== index ||
+                !Number.isSafeInteger(answer) ||
+                answer < 0 ||
+                answer > 9999
+            )
+                return { ok: false, reason: '현재 연구 문제를 확인하세요.' };
+            if (Math.round(this.time * 1000) >= active.deadlineMs) {
+                this.finishResearch(side, false, '시간 초과');
+            } else if (answer !== active.question.answer) {
+                this.finishResearch(side, false, '오답');
+            } else {
+                active.correct++;
+                if (active.correct === this.config.researchStreak)
+                    this.finishResearch(side, true, '연구 완료');
+                else {
+                    active.question = this.researchQuestion(
+                        side,
+                        active.attempt,
+                        active.level,
+                        active.correct,
+                    );
+                    active.deadlineMs =
+                        Math.round(this.time * 1000) + this.config.researchQuestionMs;
+                }
+            }
+            // Wrong answers are valid commands which commit the failure on both peers.
+            return { ok: true, result: s.researchResult };
+        }
+        cancelResearch(side, attempt) {
+            if (this.sides[side].research?.attempt !== attempt)
+                return { ok: false, reason: '진행 중인 연구가 없어요.' };
+            this.finishResearch(side, false, '연구 취소');
+            return { ok: true };
+        }
+        updateStrategy() {
+            if (!this.strategyEnabled) return;
+            const now = Math.round(this.time * 1000);
+            for (const [side, s] of this.sides.entries()) {
+                while (now >= s.equalsNextMs) {
+                    s.equalsNextMs += this.config.equalsChargeMs;
+                    s.inventory['='] = Math.min(this.config.equalsCap, (s.inventory['='] || 0) + 1);
+                }
+                if (s.research && now >= s.research.deadlineMs)
+                    this.finishResearch(side, false, '시간 초과');
+            }
+            if (!this.computerOpponent) return;
+            const side = AI_SIDE,
+                s = this.sides[side];
+            // AI pays the identical surplus cost and takes real challenge time.
+            if (s.research) {
+                const r = s.research;
+                const delay =
+                    this.difficulty === 'hard' ? 1500 : this.difficulty === 'normal' ? 2500 : 3500;
+                if (now >= r.deadlineMs - this.config.researchQuestionMs + delay) {
+                    const chance =
+                        this.difficulty === 'hard'
+                            ? 0.98
+                            : this.difficulty === 'normal'
+                              ? 0.85
+                              : 0.65;
+                    const roll =
+                        NumoriGameKit.statelessRandom(
+                            this.researchSeed,
+                            0x5ca00000 + r.attempt * 17 + r.correct,
+                        ) / 4294967296;
+                    this.answerResearch(
+                        side,
+                        r.attempt,
+                        r.correct,
+                        r.question.answer + (roll < chance ? 0 : 1),
+                    );
+                }
+            } else if (
+                s.stats.firstProduction !== null &&
+                now >= s.researchNextMs &&
+                (s.inventory['='] || 0) <= 2 &&
+                !this.#aiDraft
+            ) {
+                s.researchNextMs = now + 20000;
+                const types = [...TYPES].sort(
+                    (a, b) =>
+                        this.battle.counts[side][b] / this.config.baseBatch[b] -
+                        this.battle.counts[side][a] / this.config.baseBatch[a],
+                );
+                const type = types.find((type) => this.researchCost(side, type)?.affordable);
+                if (type) this.startResearch(side, type);
+            }
+        }
         staffMines(side) {
             const crewSize = this.sides[side].workers.length;
             const gas = Math.min(
@@ -1057,7 +1311,7 @@
                 room = this.config.armyLimit - army;
             const goal = this.sides[side].targets.summon,
                 range = summonRange(goal);
-            if (!(stock['='] > 0) || room <= 0 || !range) return null;
+            if (this.sides[side].research || !(stock['='] > 0) || room <= 0 || !range) return null;
             const enemy = this.battle.counts[1 - side],
                 friendly = this.battle.counts[side];
             const enemyArmy = Math.max(1, waveCount(enemy, this.config));
@@ -1259,10 +1513,11 @@
         tick(dt) {
             if (!(dt > 0) || !Number.isFinite(dt) || this.battle.winner !== -1) return;
             this.time += dt;
+            this.updateStrategy();
             if (this.learningMode) this.#updateLearningTempo(dt);
             for (const side of this.sides)
                 for (const worker of side.workers) this.updateWorker(worker, dt);
-            if (this.computerOpponent) this.#playAITurn();
+            if (this.computerOpponent && !this.sides[AI_SIDE].research) this.#playAITurn();
         }
     }
     Economy.holdSlots = HOLD_SLOTS;

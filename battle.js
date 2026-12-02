@@ -20,6 +20,9 @@ globalThis.Battle = (() => {
         criticalMultiplier: 2,
         captureRadius: 116,
         captureSeconds: 30,
+        tacticCaptureSeconds: 30,
+        tacticRespawnSeconds: 28,
+        tacticDuration: 8,
         giantRespawn: 28,
         cellSize: 40,
         scanPeriodMs: 367,
@@ -212,6 +215,53 @@ globalThis.Battle = (() => {
             blast: 80,
         },
     };
+    // The three cumulative upgrades describe actual capabilities, not flat level bonuses.
+    const research = Object.freeze({
+        shield: [
+            { name: '강철 방패', detail: '체력 ×1.5', factors: { hp: 1.5 } },
+            { name: '중량 장갑', detail: '질량 ×2', factors: { impactMass: 2 } },
+            { name: '수호 전열', detail: '화살 보호 범위 ×2', values: { guardReach: 2 } },
+        ],
+        archer: [
+            { name: '장궁', detail: '사거리 ×1.5', factors: { range: 1.5 } },
+            { name: '속사', detail: '공격 속도 ×2', factors: { periodMs: 0.5 } },
+            { name: '관통 화살', detail: '일직선 최대 3명', values: { pierce: 3 } },
+        ],
+        spear: [
+            { name: '강철 창', detail: '공격력 ×2', factors: { damage: 2 } },
+            { name: '강철 전열', detail: '돌격 저지 충격 ×2', values: { braceForce: 2 } },
+            { name: '관통 찌르기', detail: '최대 3명 동시 찌르기', values: { cleave: 3 } },
+        ],
+        charger: [
+            { name: '강습', detail: '돌격 넉백 ×1.5', values: { chargeForce: 1.5 } },
+            { name: '질주', detail: '이동 속도 ×1.5', factors: { speed: 1.5 } },
+            { name: '연쇄 충격', detail: '충돌 전달 충격 ×1.5', values: { chainForce: 1.5 } },
+        ],
+        thrower: [
+            { name: '대형 포탄', detail: '폭발 반경 ×2', factors: { blast: 2 } },
+            { name: '장거리 투척', detail: '사거리 ×1.5', factors: { range: 1.5 } },
+            { name: '분출 폭탄', detail: '폭발 띄우기 강화', values: { blastLift: 2 } },
+        ],
+    });
+    const tactics = Object.freeze({
+        bombard: { name: '포격', detail: '밀집한 적군에 폭발 피해' },
+        heal: { name: '회복', detail: '가장 많이 다친 전선 회복' },
+        guard: { name: '보호막', detail: '교전 전선 피해 절반' },
+        reinforce: { name: '증원', detail: '열세 전선에 창병 한 부대' },
+        frenzy: { name: '광폭화', detail: '교전 전선 공격 속도 2배' },
+        shock: { name: '충격파', detail: '밀집한 적군을 멀리 밀어냄' },
+    });
+    const blankResearch = () => Object.fromEntries(Object.keys(types).map((type) => [type, 0]));
+    function researchedSpec(base, type, level) {
+        if (!level) return base;
+        const spec = { ...base };
+        for (const upgrade of research[type].slice(0, level)) {
+            for (const [stat, factor] of Object.entries(upgrade.factors ?? {}))
+                spec[stat] = combatInteger((spec[stat] ?? 100) * factor);
+            Object.assign(spec, upgrade.values);
+        }
+        return spec;
+    }
     const roles = Object.freeze({
         archer: {
             description: '뒤에서 화살을 쏴요. 적이 붙으면 장전하면서 물러나요.',
@@ -350,22 +400,34 @@ globalThis.Battle = (() => {
                 len = 1;
             }
             // J/m, using the same mass-based momentum formula as Rally Frontier.
-            const strength = 1.5 * push * 12 * gain * (critical ? 1.2 : 1);
+            const force =
+                style === 'charge'
+                    ? (source.spec?.chargeForce ?? 1)
+                    : style === 'brace'
+                      ? (source.spec?.braceForce ?? 1)
+                      : 1;
+            const liftBoost = /blast/i.test(style) ? (source.spec?.blastLift ?? 1) : 1;
+            const maxSpeed = 320 * force;
+            const strength = 1.5 * push * 12 * gain * (critical ? 1.2 : 1) * force;
             const referenceSpeed = (strength * M) / (M + 100);
-            const limitedStrength = strength * Math.min(1, 320 / Math.max(1, referenceSpeed));
+            const limitedStrength = strength * Math.min(1, maxSpeed / Math.max(1, referenceSpeed));
             let speed = (limitedStrength * M) / (M + m);
             if (dead) speed = Math.max(70, speed);
             target.vx += (dx / len) * speed;
             target.vy += (dy / len) * speed;
             const v = Math.hypot(target.vx, target.vy);
-            if (v > 320) {
-                target.vx *= 320 / v;
-                target.vy *= 320 / v;
+            if (v > maxSpeed) {
+                target.vx *= maxSpeed / v;
+                target.vy *= maxSpeed / v;
             }
+            target.chainForce = source.spec?.chainForce ?? 1;
             const grounded = !(target.z > 0) && !(target.vz > 0);
             const vertical = dead
                 ? Math.max(100, Math.min(180, speed * 0.65))
-                : Math.min(180, speed * (critical ? Math.max(lift, 0.32) : lift));
+                : Math.min(
+                      180 * Math.max(force, liftBoost),
+                      speed * (critical ? Math.max(lift, 0.32) : lift) * liftBoost,
+                  );
             if (grounded && vertical >= 65) {
                 target.vz = vertical;
                 target.landedAt = null;
@@ -428,8 +490,21 @@ globalThis.Battle = (() => {
                     (dynamic ? S.DYNAMIC : 0);
             }
             while (this.solver.next(this.event)) {
-                this.solver.resolve(this.event);
-                if (this.event.j >= 0 && this.event.impulse > 0) this.stats.transfers++;
+                const ev = this.event;
+                const i = ev.i,
+                    j = ev.j;
+                const chainI = this.bodies[i]?.chainForce ?? 1;
+                const chainJ = j >= 0 ? (this.bodies[j]?.chainForce ?? 1) : 1;
+                if (
+                    j >= 0 &&
+                    !ev.stuck &&
+                    (chainI > 1 || chainJ > 1) &&
+                    (B.flags[i] & S.DYNAMIC || B.flags[j] & S.DYNAMIC) &&
+                    this.solver.closing(ev) > 0
+                ) {
+                    this.solver.exchange(ev, this.solver.restitution, chainJ, chainI);
+                } else this.solver.resolve(ev);
+                if (j >= 0 && ev.impulse > 0) this.stats.transfers++;
             }
             this.solver.end();
             this.solver.separate();
@@ -474,6 +549,7 @@ globalThis.Battle = (() => {
                     u.vy = 0;
                     u.impactRx = 0;
                     u.impactRy = 0;
+                    u.chainForce = 1;
                 }
             }
             this.stats.airborne = airborne;
@@ -502,6 +578,8 @@ globalThis.Battle = (() => {
             this.nextId = 1;
             this.winner = -1;
             this.units = [];
+            this.researchLevels = [blankResearch(), blankResearch()];
+            this.reservedPopulation = () => 0;
             this.projectiles = [];
             // Completed poses are presentation output for this tick only, outside gameplay/checkpoints.
             // The renderer can connect the final flight segment before hiding the shot at impact.
@@ -563,6 +641,17 @@ globalThis.Battle = (() => {
                       rotation: 0,
                   }
                 : null;
+            this.tacticalStation = this.layout.routes.upper
+                ? {
+                      ...this.layout.routes.upper[3],
+                      progress: 0,
+                      claimant: -1,
+                      presence: [0, 0],
+                      nextSpawn: null,
+                      serial: 0,
+                      last: null,
+                  }
+                : null;
             this.giantOrder = [];
             this.mines = this.station ? [this.station] : [];
             if (this.station) this.appearGiant();
@@ -595,6 +684,7 @@ globalThis.Battle = (() => {
                 outside: 'clamp',
             });
             this.scratch = [];
+            this.secondary = [];
             this.impactPhysics = new ImpactMotion(this);
             this.fallen = this.impactPhysics.fallen;
         }
@@ -622,7 +712,26 @@ globalThis.Battle = (() => {
             camp.nextSpawn = null;
             camp.owner = -1;
         }
+        upgrade(side, type) {
+            if (this.winner >= 0 || !Object.hasOwn(research, type)) return false;
+            const level = this.researchLevels[side][type];
+            if (level >= research[type].length) return false;
+            this.researchLevels[side][type] = level + 1;
+            for (const u of this.units) {
+                if (u.hp <= 0 || u.side !== side || u.type !== type || u.giantKind) continue;
+                const ratio = u.hp / u.maxHp;
+                u.spec = researchedSpec(u.baseSpec, type, level + 1);
+                u.maxHp = u.spec.hp;
+                u.hp = Math.max(1, Math.round(u.maxHp * ratio));
+                u.researchLevel = level + 1;
+                u.researchAt = this.time;
+            }
+            return true;
+        }
         deployUnit(side, type, spec, x, y, { route, waypoint, offset, giantKind } = {}) {
+            const baseSpec = spec;
+            const researchLevel = giantKind ? 0 : (this.researchLevels[side][type] ?? 0);
+            spec = researchedSpec(baseSpec, type, researchLevel);
             const id = this.nextId++,
                 facing = side === 0 ? 1 : -1;
             this.units.push({
@@ -632,6 +741,11 @@ globalThis.Battle = (() => {
                 side,
                 type,
                 spec,
+                baseSpec,
+                researchLevel,
+                researchAt: null,
+                guardUntil: 0,
+                frenzyUntil: 0,
                 hp: spec.hp,
                 maxHp: spec.hp,
                 born: this.time,
@@ -643,7 +757,7 @@ globalThis.Battle = (() => {
                 facing,
                 timing: {
                     attackCharge: this.tickTime.start(
-                        spec.periodMs - Math.round(this.random(id) * 600),
+                        Math.max(0, spec.periodMs - Math.round(this.random(id) * 600)),
                     ),
                     windup: 0,
                     recoil: 0,
@@ -835,7 +949,9 @@ globalThis.Battle = (() => {
                 power > 0 &&
                 chance > 0 &&
                 this.random(0x6c720000 + ++this.criticalRollSerial) < chance;
-            const criticalPower = critical ? power * settings.criticalMultiplier : power;
+            const criticalPower =
+                (critical ? power * settings.criticalMultiplier : power) *
+                (target.guardUntil > this.time ? 0.5 : 1);
             const siegePower = target.isStructure ? (source.spec?.siegePower ?? 1) : 1;
             // Quantize once at the HP boundary, after all attack and target multipliers.
             const damage = combatInteger(
@@ -955,17 +1071,42 @@ globalThis.Battle = (() => {
                         );
                         power *= 2.2;
                     }
-                    this.damage(
-                        target,
-                        u,
-                        power,
-                        push,
-                        charged ? 'charge' : s.brace ? 'thrust' : 'melee',
-                    );
+                    const style = charged ? 'charge' : s.brace ? 'thrust' : 'melee';
+                    this.damage(target, u, power, push, style);
+                    if (s.cleave && !target.isStructure)
+                        this.lineHits(u, target, s.cleave - 1, s.range, 20, style);
                 }
             }
             u.travel = 0;
             u.chargeReady = false;
+        }
+        lineHits(source, target, limit, range, width, style) {
+            const dx = target.x - source.x,
+                dy = target.y - source.y;
+            const length = Math.hypot(dx, dy) || 1;
+            const nx = dx / length,
+                ny = dy / length;
+            const candidates = this.grid.queryCircle(
+                target.x,
+                target.y,
+                range,
+                this.secondary,
+                1 - source.side,
+            );
+            const aligned = candidates.filter((u) => {
+                if (u === target || u.hp <= 0) return false;
+                const x = u.x - source.x,
+                    y = u.y - source.y;
+                const lead = x * nx + y * ny;
+                return (
+                    lead > 0 &&
+                    Math.abs(x * ny - y * nx) <= width &&
+                    (style === 'arrow' ? lead >= length && lead <= length + range : lead <= range)
+                );
+            });
+            aligned.sort((a, b) => distance2(target, a) - distance2(target, b) || a.id - b.id);
+            for (const u of aligned.slice(0, limit))
+                this.damage(u, source, source.spec.damage, source.spec.push, style);
         }
         fireDefenses() {
             for (const building of this.defenders) {
@@ -1036,7 +1177,7 @@ globalThis.Battle = (() => {
             const nearby = this.grid.queryCircle(
                 target.x,
                 target.y,
-                settings.guardReach,
+                settings.guardReach * 2,
                 this.scratch,
                 target.side,
             );
@@ -1051,7 +1192,13 @@ globalThis.Battle = (() => {
                 const offsetY = ally.y - target.y;
                 const lead = (offsetX * dx + offsetY * dy) / distance;
                 const lateral = Math.abs(offsetX * dy - offsetY * dx) / distance;
-                if (lead > foremost && lead < distance && lateral < (ally.radius ?? 11)) {
+                const reach = ally.spec.guardReach ?? 1;
+                if (
+                    lead > foremost &&
+                    lead < distance &&
+                    offsetX * offsetX + offsetY * offsetY <= (settings.guardReach * reach) ** 2 &&
+                    lateral < (ally.radius ?? 11) * reach
+                ) {
                     foremost = lead;
                     guard = ally;
                 }
@@ -1142,6 +1289,8 @@ globalThis.Battle = (() => {
                         const guardRatio = p.kind === 'arrow' ? arrowGuard : guard.spec.guard;
                         this.damage(guard, source, s.damage * guardRatio, s.push * 0.25, 'blocked');
                     } else this.damage(p.target, source, s.damage, s.push, p.kind);
+                    if (s.pierce && p.kind === 'arrow' && !(guard ?? p.target).isStructure)
+                        this.lineHits(source, guard ?? p.target, s.pierce - 1, 75, 12, 'arrow');
                 }
             }
             this.projectiles.length = keep;
@@ -1161,6 +1310,8 @@ globalThis.Battle = (() => {
                 timing.windup = 0;
                 timing.recoil = this.tickTime.advance(timing.recoil);
                 timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
+                if (u.frenzyUntil > this.time)
+                    timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
                 u.attack = 0;
                 u.moving = false;
                 u.braced = false;
@@ -1175,6 +1326,8 @@ globalThis.Battle = (() => {
             const road = this.layout.routes[u.route];
             let waypoint = road[u.waypoint];
             const atStation = u.route === 'supply' && u.waypoint === 3;
+            const atTactic =
+                u.route === 'upper' && u.waypoint === 3 && this.tacticalStation?.nextSpawn == null;
             const fullArmyCanAdvance =
                 atStation &&
                 this.station.claimant === u.side &&
@@ -1184,7 +1337,8 @@ globalThis.Battle = (() => {
                 waypoint &&
                 waypoint.x !== foeBase.x &&
                 (u.x - waypoint.x) * dir >= -20 &&
-                (!atStation || !this.station.giantKind || fullArmyCanAdvance)
+                (!atStation || !this.station.giantKind || fullArmyCanAdvance) &&
+                !atTactic
             ) {
                 u.waypoint += dir;
                 waypoint = road[u.waypoint];
@@ -1222,6 +1376,8 @@ globalThis.Battle = (() => {
             timing.recoil = this.tickTime.advance(timing.recoil);
             u.chargeReady = !!(s.charge && u.travel >= settings.chargeDistance && !timing.recoil);
             timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
+            if (u.frenzyUntil > this.time)
+                timing.attackCharge = this.tickTime.charge(timing.attackCharge, s.periodMs);
             u.attack = Math.max(0, u.attack - dt * 3.8);
             u.hit = Math.max(0, u.hit - dt * 4.6);
             u.facing = Math.abs(dx) > 0.5 ? Math.sign(dx) : u.facing;
@@ -1261,6 +1417,114 @@ globalThis.Battle = (() => {
             if (waitingAtTower && (u.x - gate) * dir > 0) u.x = gate;
             if (Math.abs(u.x - foeBase.x) < 290 && Math.abs(u.y - foeBase.y) < 300)
                 this.threat[1 - u.side] = true;
+        }
+        captureTactics(dt) {
+            const camp = this.tacticalStation;
+            if (!camp) return;
+            if (camp.nextSpawn !== null) {
+                if (this.time + 1e-8 < camp.nextSpawn) return;
+                camp.nextSpawn = null;
+            }
+            camp.presence.fill(0);
+            for (const u of this.units)
+                if (
+                    u.hp > 0 &&
+                    u.z <= 0 &&
+                    !u.giantKind &&
+                    u.route === 'upper' &&
+                    distance2(u, camp) < settings.captureRadius ** 2
+                )
+                    camp.presence[u.side]++;
+            const [a, b] = camp.presence;
+            if (a === b) {
+                if (!a) {
+                    camp.claimant = -1;
+                    camp.progress = 0;
+                }
+                return;
+            }
+            const side = a > b ? 0 : 1;
+            if (camp.claimant !== side) {
+                camp.claimant = side;
+                camp.progress = 0;
+            }
+            camp.progress = Math.min(1, camp.progress + dt / settings.tacticCaptureSeconds);
+            if (camp.progress < 1 - 1e-8) return;
+            const allies = this.units.filter((u) => u.hp > 0 && u.side === side);
+            const enemies = this.units.filter((u) => u.hp > 0 && u.side !== side);
+            const lanes = this.layout.activeRoutes.map((route) => {
+                const own = allies.filter((u) => u.route === route);
+                const foe = enemies.filter((u) => u.route === route);
+                const bounds = (list) =>
+                    list.reduce(
+                        (span, u) => [Math.min(span[0], u.x), Math.max(span[1], u.x)],
+                        [Infinity, -Infinity],
+                    );
+                const [a0, a1] = bounds(own);
+                const [b0, b1] = bounds(foe);
+                const fighting = own.length && foe.length && Math.max(0, a0 - b1, b0 - a1) <= 200;
+                return {
+                    route,
+                    own,
+                    foe,
+                    fighting,
+                    missing: own.reduce((n, u) => n + u.maxHp - u.hp, 0),
+                };
+            });
+            const most = (score) =>
+                lanes.reduce((best, lane) => (score(lane) > score(best) ? lane : best));
+            const engaged = most((l) => (l.fighting ? Math.min(l.own.length, l.foe.length) : 0));
+            const injured = most((l) => l.missing);
+            const weak = most((l) => l.foe.length - l.own.length);
+            const room = settings.armyLimit - this.count(side) - this.reservedPopulation(side);
+            // Choose a populated 100-unit cell, then apply at the center of its actual soldiers.
+            const cells = new Map();
+            for (const u of enemies) {
+                const key = Math.floor(u.x / 100) + ':' + Math.floor(u.y / 100);
+                if (!cells.has(key)) cells.set(key, []);
+                cells.get(key).push(u);
+            }
+            const cluster = [...cells.values()].reduce(
+                (best, cell) => (cell.length > best.length ? cell : best),
+                [],
+            );
+            const choices = [];
+            if (cluster.length) choices.push('bombard', 'shock');
+            if (injured.missing > 0) choices.push('heal');
+            if (engaged.fighting) choices.push('guard', 'frenzy');
+            if (room > 0) choices.push('reinforce');
+            if (!choices.length) return;
+            const serial = ++camp.serial;
+            const kind = choices[Math.floor(this.random(0x63ac0000 + serial) * choices.length)];
+            let route;
+            if (kind === 'bombard' || kind === 'shock') {
+                const x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
+                const y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
+                const source = { x, y, side, spec: { impactMass: 240, criticalChance: 0 } };
+                route = cluster[0].route;
+                for (const u of enemies) {
+                    if (distance2(u, source) > 100 ** 2) continue;
+                    if (kind === 'bombard') this.damage(u, source, 25, 30, 'defenseBlast', source);
+                    else this.impactPhysics.hit(u, source, 55, 'defenseBlast', false, source);
+                }
+                this.effect('defenseBlast', x, y, side, 0.68, { seed: serial, radius: 100 });
+            } else if (kind === 'heal') {
+                route = injured.route;
+                for (const u of injured.own)
+                    u.hp = Math.min(u.maxHp, u.hp + combatInteger(u.maxHp * 0.5));
+            } else if (kind === 'guard' || kind === 'frenzy') {
+                route = engaged.route;
+                for (const u of engaged.own)
+                    u[kind === 'guard' ? 'guardUntil' : 'frenzyUntil'] =
+                        this.time + settings.tacticDuration;
+            } else {
+                route = weak.route;
+                this.spawn(side, 'spear', Math.min(8, room), true, { route });
+            }
+            camp.last = { side, kind, route, time: this.time, serial };
+            camp.progress = 0;
+            camp.claimant = -1;
+            camp.nextSpawn = this.time + settings.tacticRespawnSeconds;
         }
         capture(dt) {
             const camp = this.station;
@@ -1336,6 +1600,7 @@ globalThis.Battle = (() => {
             this.fireDefenses();
             for (const u of this.units) if (u.hp > 0) this.advanceUnit(u, dt);
             this.impactPhysics.solve(dt);
+            if (this.winner < 0) this.captureTactics(dt);
             let keep = 0;
             for (const u of this.units) if (u.hp > 0) this.units[keep++] = u;
             this.units.length = keep;
@@ -1351,6 +1616,8 @@ globalThis.Battle = (() => {
     return {
         types,
         giants,
+        research,
+        tactics,
         roles,
         settings,
         routes,

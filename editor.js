@@ -117,7 +117,7 @@
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers"></div></div>
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators"></div></div>
       </div>
-      <div class="ne-deploy"><div class="ne-preview"></div><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span><div class="ne-notice" role="status"></div></div></div>
+      <div class="ne-deploy"><div class="ne-preview"></div><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span><div class="ne-notice" role="status"></div></div></div>
       <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯"><button type="button" data-action="hold" class="ne-hold">병력 준비</button><div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
         const write = (selector, html) => {
@@ -544,28 +544,48 @@
             const launch = find('[data-action="produce"]');
             launch.disabled = !valid || awaitingHost || options.active?.() === false;
             launch.dataset.destination = valid ? route : '';
+            const charge = options.equalsState?.();
+            const meter = find('.ne-equals-charge');
+            meter.hidden = !charge;
+            if (charge) {
+                const full = charge.count >= charge.cap;
+                write(
+                    '.ne-equals-label',
+                    '= ' +
+                        charge.count +
+                        '/' +
+                        charge.cap +
+                        (full ? ' · 최대' : ' · +1 ' + Math.ceil(charge.remainingMs / 1000) + '초'),
+                );
+                meter.querySelector('i').style.width = (full ? 100 : charge.progress * 100) + '%';
+                launch.dataset.charging = charge.count === 0 ? 'true' : 'false';
+            }
             write('.ne-produce-arrow', route === 'supply' ? '→' : route === 'upper' ? '←' : '↑');
             write(
                 '.ne-produce-label',
-                valid
-                    ? `출격 · ${escapeHtml(destination)}`
-                    : complete && hasTarget
-                      ? '조건 미달'
-                      : '출격',
+                charge?.count === 0
+                    ? '충전 중'
+                    : valid
+                      ? `출격 · ${escapeHtml(destination)}`
+                      : complete && hasTarget
+                        ? '조건 미달'
+                        : '출격',
             );
             write(
                 '.ne-produce-detail',
                 awaitingHost
                     ? '출격 확인 중'
-                    : valid
-                      ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
-                      : !state.root
-                        ? '숫자로 시작'
-                        : !complete
-                          ? '식 완성하기'
-                          : !valid && hasTarget
-                            ? '목표 숫자 맞히기'
-                            : `등호: ${decimalText(inventory['='] || 0)}`,
+                    : charge?.count === 0
+                      ? '식 준비 가능'
+                      : valid
+                        ? `${decimalText(actual)}마리${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                        : !state.root
+                          ? '숫자로 시작'
+                          : !complete
+                            ? '식 완성하기'
+                            : !valid && hasTarget
+                              ? '목표 숫자 맞히기'
+                              : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (valid) {
                 launch.setAttribute(

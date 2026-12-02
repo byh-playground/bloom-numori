@@ -3043,6 +3043,20 @@
                 if (visible(obj.x, obj.y)) drawables.push({ kind: 'tower', obj });
             for (const obj of s.mines)
                 if (visible(obj.x, obj.y)) drawables.push({ kind: 'mine', obj });
+            const tactic = b?.tacticalStation;
+            if (tactic && visible(tactic.x, tactic.y)) {
+                const y = tactic.y * K;
+                if (gpu) {
+                    gpuSprite(captureZone, tactic.x, y);
+                    gpuDot(tactic.x, y - 10, 18, 12, [0.62, 0.45, 0.82, 1], 0.9);
+                    gpuDot(tactic.x, y - 10, 6, 6, [1, 0.88, 0.55, 1], 1);
+                } else {
+                    blit(c, captureZone, tactic.x, y);
+                    oval(c, tactic.x, y - 10, 18, 12, '#9e76cb');
+                    oval(c, tactic.x, y - 10, 6, 6, '#ffe39a');
+                }
+                if (tactic.nextSpawn == null) drawCaptureProgress(tactic);
+            }
             const station = s.station;
             if (station?.giantKind && visible(station.x, station.y)) {
                 if (gpu) gpuSprite(captureZone, station.x, station.y * K);
@@ -3168,6 +3182,49 @@
                     t,
                     zoom >= 0.5 && (articulateAll || focusActor),
                 );
+                if (u.researchLevel > 0 || u.guardUntil > t || u.frenzyUntil > t) {
+                    const level = u.researchLevel || 0;
+                    const glow = u.researchAt != null && t - u.researchAt < 0.5;
+                    const shielded = u.guardUntil > t;
+                    const frenzy = u.frenzyUntil > t;
+                    const tint = shielded
+                        ? [0.45, 0.83, 1, 1]
+                        : frenzy
+                          ? [1, 0.48, 0.25, 1]
+                          : [1, 0.82, 0.35, 1];
+                    const radius = (glow ? 17 : 12) * scale;
+                    if (gpu) {
+                        gpuDot(x, y + 1, radius, 3.5, tint, glow ? 0.9 : 0.6);
+                        if (zoom >= 0.45)
+                            for (let i = 0; i < level; i++)
+                                gpuDot(
+                                    x + (i - (level - 1) / 2) * 5,
+                                    y - 40 * scale - (u.z ?? 0),
+                                    2,
+                                    2,
+                                    tint,
+                                );
+                    } else {
+                        oval(
+                            c,
+                            x,
+                            y + 1,
+                            radius,
+                            3.5,
+                            shielded ? '#79d2ff8a' : frenzy ? '#ff8c4c8a' : '#ffdb658a',
+                        );
+                        if (zoom >= 0.45)
+                            for (let i = 0; i < level; i++)
+                                oval(
+                                    c,
+                                    x + (i - (level - 1) / 2) * 5,
+                                    y - 40 * scale - (u.z ?? 0),
+                                    2,
+                                    2,
+                                    '#ffdb65',
+                                );
+                    }
+                }
                 if (!dense && u.hit > 0.1 && !(u.z > 0)) {
                     if (gpu) gpuDot(x + 3, y - 13, 5, 3, hitTint, 0.53);
                     else oval(c, x + 3, y - 13, 5, 3, '#fff5bd87');
@@ -3351,7 +3408,27 @@
                     upperY > screenTop + 10 / zoom &&
                     upperY < screenBottom - 50 / zoom
                 ) {
-                    tag(1500, upperY, '상단 우회로', -1);
+                    const tactic = b?.tacticalStation;
+                    const cooldown = tactic?.nextSpawn != null;
+                    const fresh = tactic?.last?.kind && t - tactic.last.time < 3;
+                    const text = fresh
+                        ? Battle.tactics[tactic.last.kind].name + ' 발동'
+                        : cooldown
+                          ? '전술 제단 · ' + Math.ceil(Math.max(0, tactic.nextSpawn - t)) + '초'
+                          : tactic?.claimant >= 0
+                            ? '전술 제단 · ' +
+                              Math.ceil(
+                                  Battle.settings.tacticCaptureSeconds * (1 - tactic.progress),
+                              ) +
+                              '초'
+                            : '전술 제단';
+                    tag(
+                        1500,
+                        upperY,
+                        text,
+                        fresh ? tactic.last.side : (tactic?.claimant ?? -1),
+                        cooldown ? undefined : tactic?.progress,
+                    );
                 }
                 if (
                     !tightCapture &&

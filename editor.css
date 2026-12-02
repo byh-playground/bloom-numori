@@ -1474,3 +1474,221 @@
         transform: none;
     }
 }
+
+/* Keep the charge readout and bar inside the existing dispatch surface. */
+.numori-editor .ne-produce {
+    position: relative;
+}
+.ne-equals-charge {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    font-size: 10px;
+    line-height: 1.1;
+    text-align: center;
+}
+.ne-equals-charge[hidden] {
+    display: none;
+}
+.ne-equals-label {
+    white-space: nowrap;
+}
+.ne-equals-track,
+.research-track {
+    height: 4px;
+    background: #13291d55;
+    border-radius: 3px;
+    overflow: hidden;
+}
+.ne-equals-track i,
+.research-track i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #f3d388;
+}
+.numori-editor .ne-produce[data-charging='true'] {
+    opacity: 0.85;
+}
+#editor[hidden],
+.research-panel[hidden],
+.research-panel [hidden] {
+    display: none !important;
+}
+.research-panel {
+    color: #fff7df;
+    background: #253e35;
+    border: 1px solid #667e68;
+    border-radius: 10px;
+    padding: 8px;
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    min-width: 0;
+}
+.research-heading,
+.research-progress {
+    display: flex;
+    justify-content: space-between;
+    gap: 5px;
+    align-items: center;
+}
+.research-panel button {
+    border: 1px solid #778c70;
+    background: #3e5a46;
+    color: #fff7df;
+    border-radius: 6px;
+    min-height: 30px;
+    padding: 4px 6px;
+    font: inherit;
+    cursor: pointer;
+}
+.research-panel button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.research-panel button[aria-pressed='true'] {
+    background: #d0d8ac;
+    color: #26392b;
+    font-weight: bold;
+}
+#researchChoices {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+}
+#researchChoices button {
+    font-size: 12px;
+    line-height: 1.2;
+    padding: 3px 1px;
+}
+#researchChoices small {
+    display: block;
+    opacity: 0.85;
+}
+#researchOffer {
+    display: grid;
+    gap: 5px;
+    font-size: 12px;
+}
+#researchOffer button,
+.research-keys [data-research='submit'] {
+    background: #c4c89b;
+    color: #26392b;
+    font-weight: bold;
+}
+#researchChallenge {
+    display: grid;
+    gap: 4px;
+}
+#researchTime {
+    color: #f0d18a;
+    font-variant-numeric: tabular-nums;
+}
+#researchProblem {
+    text-align: center;
+    font-size: clamp(19px, 4vw, 28px);
+    font-weight: 800;
+    line-height: 1.2;
+}
+#researchAnswer {
+    text-align: center;
+    border: 1px solid #7d947f;
+    background: #132b24;
+    border-radius: 5px;
+    font-size: 20px;
+    min-height: 28px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+}
+.research-keys {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+}
+.research-keys button {
+    font-size: 16px;
+    min-height: 32px;
+}
+#researchNotice {
+    min-height: 1.2em;
+    font-size: 11px;
+    color: #f1d78c;
+}
+#researchOpen.research-ready {
+    color: #ffe39b;
+    border-color: #d3b679;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .research-panel {
+        gap: 3px;
+        padding: 4px;
+    }
+    #researchChallenge {
+        grid-template-columns: 1fr 1.25fr;
+        align-items: center;
+    }
+    .research-progress,
+    .research-track,
+    #researchProblem,
+    #researchAnswer {
+        grid-column: 1;
+    }
+    .research-keys {
+        grid-column: 2;
+        grid-row: 1 / 5;
+    }
+    .research-keys button {
+        min-height: 28px;
+    }
+}
+
+/* Preserve the 44px dispatch grid row at small widths. */
+.numori-editor .ne-keyboard .ne-produce:has(.ne-equals-charge:not([hidden])) {
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-rows: 13px 10px 12px;
+    gap: 1px 3px;
+    padding: 2px 4px;
+}
+.ne-produce:has(.ne-equals-charge:not([hidden])) b {
+    grid-area: 1 / 1 / 3 / 2;
+}
+.ne-produce:has(.ne-equals-charge:not([hidden])) .ne-produce-label {
+    grid-area: 1 / 2;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+}
+.numori-editor .ne-produce:has(.ne-equals-charge:not([hidden])) small {
+    grid-area: 2 / 2;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10px;
+}
+.ne-produce:has(.ne-equals-charge:not([hidden])) .ne-route-hint {
+    display: none;
+}
+.ne-equals-charge {
+    grid-area: 3 / 1 / 4 / 3;
+    gap: 1px;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    align-items: center;
+    font-size: 9px;
+}
+@media (min-width: 681px) and (min-height: 501px) {
+    .numori-editor .ne-keyboard .ne-produce:has(.ne-equals-charge:not([hidden])) {
+        grid-template-rows: 15px 12px 12px;
+        grid-template-columns: 18px minmax(0, 1fr);
+    }
+    .ne-produce:has(.ne-equals-charge:not([hidden])) .ne-produce-label {
+        font-size: 14px;
+    }
+}
