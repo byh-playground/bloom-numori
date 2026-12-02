@@ -1149,7 +1149,7 @@
                 (tactic.side === localSide ? '아군 ' : '적군 ') + Battle.tactics[tactic.kind].name,
                 'capture',
             );
-            audio.play('capture');
+            audio.play('tactic');
         }
     }
     function hud() {

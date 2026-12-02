@@ -23,6 +23,7 @@ globalThis.Battle = (() => {
         tacticCaptureSeconds: 30,
         tacticRespawnSeconds: 28,
         tacticDuration: 8,
+        tacticBlastRadius: 100,
         giantRespawn: 28,
         cellSize: 40,
         scanPeriodMs: 367,
@@ -746,6 +747,7 @@ globalThis.Battle = (() => {
                 researchAt: null,
                 guardUntil: 0,
                 frenzyUntil: 0,
+                healedAt: null,
                 hp: spec.hp,
                 maxHp: spec.hp,
                 born: this.time,
@@ -1496,32 +1498,49 @@ globalThis.Battle = (() => {
             if (!choices.length) return;
             const serial = ++camp.serial;
             const kind = choices[Math.floor(this.random(0x63ac0000 + serial) * choices.length)];
-            let route;
+            let route, x, y;
+            let recipients = [];
             if (kind === 'bombard' || kind === 'shock') {
-                const x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
-                const y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
+                x = cluster.reduce((n, u) => n + u.x, 0) / cluster.length;
+                y = cluster.reduce((n, u) => n + u.y, 0) / cluster.length;
                 const source = { x, y, side, spec: { impactMass: 240, criticalChance: 0 } };
                 route = cluster[0].route;
                 for (const u of enemies) {
-                    if (distance2(u, source) > 100 ** 2) continue;
+                    if (distance2(u, source) > settings.tacticBlastRadius ** 2) continue;
                     if (kind === 'bombard') this.damage(u, source, 25, 30, 'defenseBlast', source);
                     else this.impactPhysics.hit(u, source, 55, 'defenseBlast', false, source);
                 }
-                this.effect('defenseBlast', x, y, side, 0.68, { seed: serial, radius: 100 });
             } else if (kind === 'heal') {
                 route = injured.route;
-                for (const u of injured.own)
+                recipients = injured.own.filter((u) => u.hp < u.maxHp);
+                for (const u of recipients) {
                     u.hp = Math.min(u.maxHp, u.hp + combatInteger(u.maxHp * 0.5));
+                    u.healedAt = this.time;
+                }
             } else if (kind === 'guard' || kind === 'frenzy') {
                 route = engaged.route;
-                for (const u of engaged.own)
+                recipients = engaged.own;
+                for (const u of recipients)
                     u[kind === 'guard' ? 'guardUntil' : 'frenzyUntil'] =
                         this.time + settings.tacticDuration;
             } else {
                 route = weak.route;
+                const before = this.units.length;
                 this.spawn(side, 'spear', Math.min(8, room), true, { route });
+                recipients = this.units.slice(before);
             }
-            camp.last = { side, kind, route, time: this.time, serial };
+            // Presentation reads the actual spell origin and affected group, never the camera focus.
+            if (recipients.length) {
+                const meanX = recipients.reduce((n, u) => n + u.x, 0) / recipients.length;
+                const meanY = recipients.reduce((n, u) => n + u.y, 0) / recipients.length;
+                const center = { x: meanX, y: meanY };
+                const anchor = recipients.reduce((best, u) =>
+                    distance2(u, center) < distance2(best, center) ? u : best,
+                );
+                x = anchor.x;
+                y = anchor.y;
+            }
+            camp.last = { side, kind, route, time: this.time, serial, x, y };
             camp.progress = 0;
             camp.claimant = -1;
             camp.nextSpawn = this.time + settings.tacticRespawnSeconds;

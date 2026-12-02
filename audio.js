@@ -97,6 +97,7 @@ globalThis.NumoriAudio = (() => {
         attack: [115, 0.08],
         hit: [76, 0.1],
         capture: [480, 0.35],
+        tactic: [392, 0.42],
         destroy: [85, 0.6],
         win: [523, 0.45],
         lose: [311, 0.5],
@@ -119,6 +120,11 @@ globalThis.NumoriAudio = (() => {
         if (['merge', 'spawn', 'bonus', 'capture', 'win', 'lose'].includes(key))
             tone(f * (key === 'lose' ? 0.84 : 1.5), d, 'triangle', 0.085, 0.09);
         if (key === 'win' || key === 'bonus') tone(f * 2, d * 1.2, 'sine', 0.09, 0.18);
+        if (key === 'tactic') {
+            tone(f * 1.5, d, 'triangle', 0.1, 0.08);
+            tone(f * 2, d, 'sine', 0.08, 0.16);
+            impact(0.22, 360, 0.23);
+        }
         const weight = Math.min(2.2, 1 + Math.log2(Math.max(1, count)) * 0.23);
         if (key === 'hit') impact(0.13, 680, 0.18 * weight);
         if (key === 'attack') impact(0.09, 1050, 0.095 * weight, 1.5);
