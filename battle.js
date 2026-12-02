@@ -400,9 +400,13 @@ globalThis.Battle = (() => {
                 len = 1;
             }
             // J/m, using the same mass-based momentum formula as Rally Frontier.
-            const force = style === 'charge' ? source.spec?.chargeForce ?? 1
-                : style === 'brace' ? source.spec?.braceForce ?? 1 : 1;
-            const liftBoost = /blast/i.test(style) ? source.spec?.blastLift ?? 1 : 1;
+            const force =
+                style === 'charge'
+                    ? (source.spec?.chargeForce ?? 1)
+                    : style === 'brace'
+                      ? (source.spec?.braceForce ?? 1)
+                      : 1;
+            const liftBoost = /blast/i.test(style) ? (source.spec?.blastLift ?? 1) : 1;
             const maxSpeed = 320 * force;
             const strength = 1.5 * push * 12 * gain * (critical ? 1.2 : 1) * force;
             const referenceSpeed = (strength * M) / (M + 100);
@@ -420,7 +424,10 @@ globalThis.Battle = (() => {
             const grounded = !(target.z > 0) && !(target.vz > 0);
             const vertical = dead
                 ? Math.max(100, Math.min(180, speed * 0.65))
-                : Math.min(180 * Math.max(force, liftBoost), speed * (critical ? Math.max(lift, 0.32) : lift) * liftBoost);
+                : Math.min(
+                      180 * Math.max(force, liftBoost),
+                      speed * (critical ? Math.max(lift, 0.32) : lift) * liftBoost,
+                  );
             if (grounded && vertical >= 65) {
                 target.vz = vertical;
                 target.landedAt = null;
@@ -484,11 +491,17 @@ globalThis.Battle = (() => {
             }
             while (this.solver.next(this.event)) {
                 const ev = this.event;
-                const i = ev.i, j = ev.j;
+                const i = ev.i,
+                    j = ev.j;
                 const chainI = this.bodies[i]?.chainForce ?? 1;
-                const chainJ = j >= 0 ? this.bodies[j]?.chainForce ?? 1 : 1;
-                if (j >= 0 && !ev.stuck && (chainI > 1 || chainJ > 1) &&
-                    (B.flags[i] & S.DYNAMIC || B.flags[j] & S.DYNAMIC) && this.solver.closing(ev) > 0) {
+                const chainJ = j >= 0 ? (this.bodies[j]?.chainForce ?? 1) : 1;
+                if (
+                    j >= 0 &&
+                    !ev.stuck &&
+                    (chainI > 1 || chainJ > 1) &&
+                    (B.flags[i] & S.DYNAMIC || B.flags[j] & S.DYNAMIC) &&
+                    this.solver.closing(ev) > 0
+                ) {
                     this.solver.exchange(ev, this.solver.restitution, chainJ, chainI);
                 } else this.solver.resolve(ev);
                 if (j >= 0 && ev.impulse > 0) this.stats.transfers++;
@@ -717,7 +730,7 @@ globalThis.Battle = (() => {
         }
         deployUnit(side, type, spec, x, y, { route, waypoint, offset, giantKind } = {}) {
             const baseSpec = spec;
-            const researchLevel = giantKind ? 0 : this.researchLevels[side][type] ?? 0;
+            const researchLevel = giantKind ? 0 : (this.researchLevels[side][type] ?? 0);
             spec = researchedSpec(baseSpec, type, researchLevel);
             const id = this.nextId++,
                 facing = side === 0 ? 1 : -1;
@@ -936,7 +949,8 @@ globalThis.Battle = (() => {
                 power > 0 &&
                 chance > 0 &&
                 this.random(0x6c720000 + ++this.criticalRollSerial) < chance;
-            const criticalPower = (critical ? power * settings.criticalMultiplier : power) *
+            const criticalPower =
+                (critical ? power * settings.criticalMultiplier : power) *
                 (target.guardUntil > this.time ? 0.5 : 1);
             const siegePower = target.isStructure ? (source.spec?.siegePower ?? 1) : 1;
             // Quantize once at the HP boundary, after all attack and target multipliers.
@@ -1067,18 +1081,28 @@ globalThis.Battle = (() => {
             u.chargeReady = false;
         }
         lineHits(source, target, limit, range, width, style) {
-            const dx = target.x - source.x, dy = target.y - source.y;
+            const dx = target.x - source.x,
+                dy = target.y - source.y;
             const length = Math.hypot(dx, dy) || 1;
-            const nx = dx / length, ny = dy / length;
+            const nx = dx / length,
+                ny = dy / length;
             const candidates = this.grid.queryCircle(
-                target.x, target.y, range, this.secondary, 1 - source.side,
+                target.x,
+                target.y,
+                range,
+                this.secondary,
+                1 - source.side,
             );
             const aligned = candidates.filter((u) => {
                 if (u === target || u.hp <= 0) return false;
-                const x = u.x - source.x, y = u.y - source.y;
+                const x = u.x - source.x,
+                    y = u.y - source.y;
                 const lead = x * nx + y * ny;
-                return lead > 0 && Math.abs(x * ny - y * nx) <= width &&
-                    (style === 'arrow' ? lead >= length && lead <= length + range : lead <= range);
+                return (
+                    lead > 0 &&
+                    Math.abs(x * ny - y * nx) <= width &&
+                    (style === 'arrow' ? lead >= length && lead <= length + range : lead <= range)
+                );
             });
             aligned.sort((a, b) => distance2(target, a) - distance2(target, b) || a.id - b.id);
             for (const u of aligned.slice(0, limit))
@@ -1169,9 +1193,12 @@ globalThis.Battle = (() => {
                 const lead = (offsetX * dx + offsetY * dy) / distance;
                 const lateral = Math.abs(offsetX * dy - offsetY * dx) / distance;
                 const reach = ally.spec.guardReach ?? 1;
-                if (lead > foremost && lead < distance &&
+                if (
+                    lead > foremost &&
+                    lead < distance &&
                     offsetX * offsetX + offsetY * offsetY <= (settings.guardReach * reach) ** 2 &&
-                    lateral < (ally.radius ?? 11) * reach) {
+                    lateral < (ally.radius ?? 11) * reach
+                ) {
                     foremost = lead;
                     guard = ally;
                 }
@@ -1299,8 +1326,8 @@ globalThis.Battle = (() => {
             const road = this.layout.routes[u.route];
             let waypoint = road[u.waypoint];
             const atStation = u.route === 'supply' && u.waypoint === 3;
-            const atTactic = u.route === 'upper' && u.waypoint === 3 &&
-                this.tacticalStation?.nextSpawn == null;
+            const atTactic =
+                u.route === 'upper' && u.waypoint === 3 && this.tacticalStation?.nextSpawn == null;
             const fullArmyCanAdvance =
                 atStation &&
                 this.station.claimant === u.side &&
@@ -1310,7 +1337,8 @@ globalThis.Battle = (() => {
                 waypoint &&
                 waypoint.x !== foeBase.x &&
                 (u.x - waypoint.x) * dir >= -20 &&
-                (!atStation || !this.station.giantKind || fullArmyCanAdvance) && !atTactic
+                (!atStation || !this.station.giantKind || fullArmyCanAdvance) &&
+                !atTactic
             ) {
                 u.waypoint += dir;
                 waypoint = road[u.waypoint];
@@ -1399,12 +1427,20 @@ globalThis.Battle = (() => {
             }
             camp.presence.fill(0);
             for (const u of this.units)
-                if (u.hp > 0 && u.z <= 0 && !u.giantKind && u.route === 'upper' &&
-                    distance2(u, camp) < settings.captureRadius ** 2)
+                if (
+                    u.hp > 0 &&
+                    u.z <= 0 &&
+                    !u.giantKind &&
+                    u.route === 'upper' &&
+                    distance2(u, camp) < settings.captureRadius ** 2
+                )
                     camp.presence[u.side]++;
             const [a, b] = camp.presence;
             if (a === b) {
-                if (!a) { camp.claimant = -1; camp.progress = 0; }
+                if (!a) {
+                    camp.claimant = -1;
+                    camp.progress = 0;
+                }
                 return;
             }
             const side = a > b ? 0 : 1;
@@ -1419,17 +1455,25 @@ globalThis.Battle = (() => {
             const lanes = this.layout.activeRoutes.map((route) => {
                 const own = allies.filter((u) => u.route === route);
                 const foe = enemies.filter((u) => u.route === route);
-                const bounds = (list) => list.reduce(
-                    (span, u) => [Math.min(span[0], u.x), Math.max(span[1], u.x)],
-                    [Infinity, -Infinity],
-                );
+                const bounds = (list) =>
+                    list.reduce(
+                        (span, u) => [Math.min(span[0], u.x), Math.max(span[1], u.x)],
+                        [Infinity, -Infinity],
+                    );
                 const [a0, a1] = bounds(own);
                 const [b0, b1] = bounds(foe);
                 const fighting = own.length && foe.length && Math.max(0, a0 - b1, b0 - a1) <= 200;
-                return { route, own, foe, fighting, missing: own.reduce((n, u) => n + u.maxHp - u.hp, 0) };
+                return {
+                    route,
+                    own,
+                    foe,
+                    fighting,
+                    missing: own.reduce((n, u) => n + u.maxHp - u.hp, 0),
+                };
             });
-            const most = (score) => lanes.reduce((best, lane) => score(lane) > score(best) ? lane : best);
-            const engaged = most((l) => l.fighting ? Math.min(l.own.length, l.foe.length) : 0);
+            const most = (score) =>
+                lanes.reduce((best, lane) => (score(lane) > score(best) ? lane : best));
+            const engaged = most((l) => (l.fighting ? Math.min(l.own.length, l.foe.length) : 0));
             const injured = most((l) => l.missing);
             const weak = most((l) => l.foe.length - l.own.length);
             const room = settings.armyLimit - this.count(side) - this.reservedPopulation(side);
@@ -1440,7 +1484,10 @@ globalThis.Battle = (() => {
                 if (!cells.has(key)) cells.set(key, []);
                 cells.get(key).push(u);
             }
-            const cluster = [...cells.values()].reduce((best, cell) => cell.length > best.length ? cell : best, []);
+            const cluster = [...cells.values()].reduce(
+                (best, cell) => (cell.length > best.length ? cell : best),
+                [],
+            );
             const choices = [];
             if (cluster.length) choices.push('bombard', 'shock');
             if (injured.missing > 0) choices.push('heal');
@@ -1463,11 +1510,13 @@ globalThis.Battle = (() => {
                 this.effect('defenseBlast', x, y, side, 0.68, { seed: serial, radius: 100 });
             } else if (kind === 'heal') {
                 route = injured.route;
-                for (const u of injured.own) u.hp = Math.min(u.maxHp, u.hp + combatInteger(u.maxHp * 0.5));
+                for (const u of injured.own)
+                    u.hp = Math.min(u.maxHp, u.hp + combatInteger(u.maxHp * 0.5));
             } else if (kind === 'guard' || kind === 'frenzy') {
                 route = engaged.route;
                 for (const u of engaged.own)
-                    u[kind === 'guard' ? 'guardUntil' : 'frenzyUntil'] = this.time + settings.tacticDuration;
+                    u[kind === 'guard' ? 'guardUntil' : 'frenzyUntil'] =
+                        this.time + settings.tacticDuration;
             } else {
                 route = weak.route;
                 this.spawn(side, 'spear', Math.min(8, room), true, { route });
