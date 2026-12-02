@@ -3187,18 +3187,42 @@
                     const glow = u.researchAt != null && t - u.researchAt < 0.5;
                     const shielded = u.guardUntil > t;
                     const frenzy = u.frenzyUntil > t;
-                    const tint = shielded ? [0.45, 0.83, 1, 1] : frenzy ? [1, 0.48, 0.25, 1] : [1, 0.82, 0.35, 1];
+                    const tint = shielded
+                        ? [0.45, 0.83, 1, 1]
+                        : frenzy
+                          ? [1, 0.48, 0.25, 1]
+                          : [1, 0.82, 0.35, 1];
                     const radius = (glow ? 17 : 12) * scale;
                     if (gpu) {
                         gpuDot(x, y + 1, radius, 3.5, tint, glow ? 0.9 : 0.6);
                         if (zoom >= 0.45)
                             for (let i = 0; i < level; i++)
-                                gpuDot(x + (i - (level - 1) / 2) * 5, y - 40 * scale - (u.z ?? 0), 2, 2, tint);
+                                gpuDot(
+                                    x + (i - (level - 1) / 2) * 5,
+                                    y - 40 * scale - (u.z ?? 0),
+                                    2,
+                                    2,
+                                    tint,
+                                );
                     } else {
-                        oval(c, x, y + 1, radius, 3.5, shielded ? '#79d2ff8a' : frenzy ? '#ff8c4c8a' : '#ffdb658a');
+                        oval(
+                            c,
+                            x,
+                            y + 1,
+                            radius,
+                            3.5,
+                            shielded ? '#79d2ff8a' : frenzy ? '#ff8c4c8a' : '#ffdb658a',
+                        );
                         if (zoom >= 0.45)
                             for (let i = 0; i < level; i++)
-                                oval(c, x + (i - (level - 1) / 2) * 5, y - 40 * scale - (u.z ?? 0), 2, 2, '#ffdb65');
+                                oval(
+                                    c,
+                                    x + (i - (level - 1) / 2) * 5,
+                                    y - 40 * scale - (u.z ?? 0),
+                                    2,
+                                    2,
+                                    '#ffdb65',
+                                );
                     }
                 }
                 if (!dense && u.hit > 0.1 && !(u.z > 0)) {
@@ -3389,11 +3413,22 @@
                     const fresh = tactic?.last?.kind && t - tactic.last.time < 3;
                     const text = fresh
                         ? Battle.tactics[tactic.last.kind].name + ' 발동'
-                        : cooldown ? '전술 제단 · ' + Math.ceil(Math.max(0, tactic.nextSpawn - t)) + '초'
-                        : tactic?.claimant >= 0 ? '전술 제단 · ' + Math.ceil(Battle.settings.tacticCaptureSeconds * (1 - tactic.progress)) + '초'
-                        : '전술 제단';
-                    tag(1500, upperY, text, fresh ? tactic.last.side : tactic?.claimant ?? -1,
-                        cooldown ? undefined : tactic?.progress);
+                        : cooldown
+                          ? '전술 제단 · ' + Math.ceil(Math.max(0, tactic.nextSpawn - t)) + '초'
+                          : tactic?.claimant >= 0
+                            ? '전술 제단 · ' +
+                              Math.ceil(
+                                  Battle.settings.tacticCaptureSeconds * (1 - tactic.progress),
+                              ) +
+                              '초'
+                            : '전술 제단';
+                    tag(
+                        1500,
+                        upperY,
+                        text,
+                        fresh ? tactic.last.side : (tactic?.claimant ?? -1),
+                        cooldown ? undefined : tactic?.progress,
+                    );
                 }
                 if (
                     !tightCapture &&
