@@ -297,3 +297,7 @@
         transition: none;
     }
 }
+
+.title-demo-math [hidden] {
+    display: none !important;
+}
