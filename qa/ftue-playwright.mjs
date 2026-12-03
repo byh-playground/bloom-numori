@@ -309,7 +309,7 @@ async function tutorialResearch(view) {
     assert.equal(combined.held, 0);
     assert.equal(combined.pending, 0);
     assert.equal(combined.combinations, beforeCombo.combinations + 1);
-    assert.ok(combined.special >= 1 && combined.special <= 3);
+    assert.ok(combined.special >= 2 && combined.special <= 6);
     const special = await page.evaluate(() => {
         const { ftue, battle } = globalThis.Numori;
         return {

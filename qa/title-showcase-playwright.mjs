@@ -170,7 +170,7 @@ async function review(testCase) {
         assert.equal(combined.held, 0);
         assert.equal(combined.equalsSpent, 1);
         assert.equal(combined.produced, combined.combinationDeployed);
-        assert.ok(combined.combinationDeployed >= 1 && combined.combinationDeployed <= 3);
+        assert.ok(combined.combinationDeployed >= 2 && combined.combinationDeployed <= 6);
         assert.match(await page.locator('.title-demo-title').textContent(), /특수 병력 출격/);
         await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-result.png' });
         console.log('TITLE_COMBINATION_PASS ' + JSON.stringify(combined));

@@ -218,6 +218,8 @@ async function view(page, label, type) {
         'release tap width is under 44px',
     );
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
+    assert.match(await page.locator('.ne-produce-detail').innerText(), /특수 병력 2~6마리/);
+    assert.match(await page.locator('.ne-produce').getAttribute('aria-label'), /특수 병력 2~6마리/);
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
     assert.equal(await page.locator('#frontRoutes [data-front]').count(), 0);
     await flick(page, '[data-action="produce"]', 'supply', type, label + '-flick');
