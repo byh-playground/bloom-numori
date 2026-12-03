@@ -67,7 +67,18 @@
 .title-demo-head {
     justify-content: space-between;
 }
-.title-demo-head > span {
+.title-demo-heading {
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+}
+.title-demo-heading .title-demo-title {
+    display: block;
+}
+.title-demo-toggle {
+    flex: none;
+}
+.title-demo-heading > span {
     font-size: 12px;
     font-weight: 850;
 }
@@ -266,7 +277,7 @@
         gap: 3px;
         border-radius: 9px;
     }
-    .title-demo-head > span,
+    .title-demo-heading > span,
     .title-demo-detail {
         font-size: 11px;
     }
@@ -551,6 +562,63 @@
     min-height: 2.7em;
 }
 @media (max-height: 500px) and (orientation: landscape) {
+    .title-demo-bench.numori-editor {
+        grid-template-rows: 36px 26px 69px;
+    }
+    .title-demo-score {
+        grid-template-rows: 22px 14px;
+    }
+    .title-demo-keys {
+        grid-template-rows: 45px 22px;
+    }
+}
+
+/* Preserve a live battle window on short phones without shrinking the start targets. */
+@media (max-width: 720px) and (max-height: 750px) and (orientation: portrait) {
+    #titleScreen .title-play {
+        gap: 6px;
+        padding: 8px;
+        border-radius: 12px;
+    }
+    #titleScreen .title-play button {
+        min-height: 44px;
+        padding-block: 5px;
+    }
+    #titleScreen .title-play .tutorial-launch {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    #titleScreen .title-play .campaign-launch {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .title-demo-card {
+        padding: 6px 8px;
+        gap: 4px;
+    }
+    .title-demo-heading {
+        gap: 2px;
+    }
+    .title-demo-heading .title-demo-title {
+        font-size: 14px;
+        line-height: 1.2;
+    }
+    .title-demo-detail {
+        min-height: 0;
+        line-height: 1.25;
+    }
+    .title-demo-foot {
+        margin-top: 0;
+    }
+}
+@media (max-width: 720px) and (max-height: 660px) and (orientation: portrait) {
+    #titleScreen .title-lockup h1 {
+        font-size: clamp(48px, 14vw, 58px);
+        margin-bottom: 4px;
+    }
+    #titleScreen .title-nav {
+        padding-bottom: 3px;
+    }
     .title-demo-bench.numori-editor {
         grid-template-rows: 36px 26px 69px;
     }
