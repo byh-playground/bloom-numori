@@ -10,7 +10,15 @@ globalThis.NumoriLearningCoach = (() => {
         removed,
         empty,
     });
-    const item = (prompt, groups, expression, choices, answer, explain, separateGroups = false) => ({
+    const item = (
+        prompt,
+        groups,
+        expression,
+        choices,
+        answer,
+        explain,
+        separateGroups = false,
+    ) => ({
         prompt,
         groups,
         expression,
@@ -145,7 +153,7 @@ globalThis.NumoriLearningCoach = (() => {
                     const fill =
                         empty || removed ? 'none' : g.tone === 'second' ? '#d9a344' : '#568b69';
                     const stroke = empty ? '#789080' : removed ? '#a67e61' : fill;
-                    const dot = (
+                    const dot =
                         '<circle cx="' +
                         cx +
                         '" cy="' +
@@ -163,12 +171,38 @@ globalThis.NumoriLearningCoach = (() => {
                               ' ' +
                               (cy - 4) +
                               'l8 8m0 -8l-8 8" stroke="#a67e61" stroke-width="1.5"/>'
-                            : '')
-                    );
+                            : '');
                     if (!interactive || removed) return dot;
                     const scope = empty ? 'empty' : separateGroups ? 'group-' + index : 'all';
-                    const face = empty ? '' : '<g class="kc-face" fill="#fffdf0"><circle cx="' + (cx - 2) + '" cy="' + (cy - 1) + '" r="1"/><circle cx="' + (cx + 2) + '" cy="' + (cy - 1) + '" r="1"/></g>';
-                    return '<g class="kc-count-token" role="button" tabindex="0" aria-pressed="false" aria-label="' + (empty ? '빈 자리 세기' : '친구 세기') + '" data-count-scope="' + scope + '"><circle cx="' + cx + '" cy="' + cy + '" r="8" fill="transparent"/>' + dot + face + '<text class="kc-count-label" x="' + cx + '" y="' + (cy + 3.5) + '" text-anchor="middle" font-size="10" font-weight="900"></text></g>';
+                    const face = empty
+                        ? ''
+                        : '<g class="kc-face" fill="#fffdf0"><circle cx="' +
+                          (cx - 2) +
+                          '" cy="' +
+                          (cy - 1) +
+                          '" r="1"/><circle cx="' +
+                          (cx + 2) +
+                          '" cy="' +
+                          (cy - 1) +
+                          '" r="1"/></g>';
+                    return (
+                        '<g class="kc-count-token" role="button" tabindex="0" aria-pressed="false" aria-label="' +
+                        (empty ? '빈 자리 세기' : '친구 세기') +
+                        '" data-count-scope="' +
+                        scope +
+                        '"><circle cx="' +
+                        cx +
+                        '" cy="' +
+                        cy +
+                        '" r="8" fill="transparent"/>' +
+                        dot +
+                        face +
+                        '<text class="kc-count-label" x="' +
+                        cx +
+                        '" y="' +
+                        (cy + 3.5) +
+                        '" text-anchor="middle" font-size="10" font-weight="900"></text></g>'
+                    );
                 }).join('');
                 return (
                     '<rect x="' +
@@ -189,7 +223,9 @@ globalThis.NumoriLearningCoach = (() => {
             cols * width +
             ' ' +
             rows * height +
-            (interactive ? '" role="group" aria-label="친구를 눌러 세기">' : '" aria-hidden="true" focusable="false">') +
+            (interactive
+                ? '" role="group" aria-label="친구를 눌러 세기">'
+                : '" aria-hidden="true" focusable="false">') +
             boxes +
             '</svg>'
         );
@@ -364,9 +400,24 @@ globalThis.NumoriLearningCoach = (() => {
             const count = (counts[scope] || 0) + 1;
             counts[scope] = count;
             token.setAttribute('aria-pressed', 'true');
-            token.setAttribute('aria-label', count + (scope === 'empty' ? '번째 빈 자리' : '번째 친구'));
+            token.setAttribute(
+                'aria-label',
+                count + (scope === 'empty' ? '번째 빈 자리' : '번째 친구'),
+            );
             token.querySelector('text').textContent = String(count);
-            const names = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+            const names = [
+                '',
+                '하나',
+                '둘',
+                '셋',
+                '넷',
+                '다섯',
+                '여섯',
+                '일곱',
+                '여덟',
+                '아홉',
+                '열',
+            ];
             speak(names[count] || String(count));
         }
         function countKey(event) {
