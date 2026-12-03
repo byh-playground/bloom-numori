@@ -1,8 +1,12 @@
 /* In-game physics acceptance using the shipped rig, renderer and combat engine. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
+const versionSource = readFileSync(new URL('../version.js', import.meta.url), 'utf8');
+const expectedVersion = versionSource.match(/NumoriVersion = '(\d+\.\d+\.\d+)'/)?.[1];
+assert.ok(expectedVersion, 'repository version must be declared');
 const browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
@@ -112,7 +116,7 @@ try {
                 backend: world.renderStats.backend,
             };
         });
-        assert.equal(sample.version, '0.29.0');
+        assert.equal(sample.version, expectedVersion, 'browser must run the checked-out version');
         assert.equal(sample.hpLoss, 1);
         assert.ok(sample.height > 3 && sample.travel > 20, 'actual ground motion and flight');
         assert.ok(sample.airPose > 0, 'airborne unit must draw an atlas pose');
