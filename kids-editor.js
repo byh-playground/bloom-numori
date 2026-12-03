@@ -381,10 +381,11 @@ globalThis.NumoriKidsEditor = (() => {
                 options.onLearningHold?.(holding);
                 const resume = $('[data-action="resume"]');
                 resume.hidden = !holding;
-                $('[data-action="voice"]').disabled = !Coach.canSpeak();
+                $('[data-action="voice"]').disabled = !Coach.canSpeak() || !target.op;
+                resume.setAttribute('aria-label', '학습 도움을 닫고 전투 재개');
                 const hintButton = $('[data-action="hint"]');
                 hintButton.disabled = !target.op || rawCorrect;
-                hintButton.textContent = hintLevel === 0 ? '💡 힌트' : hintLevel < 3 ? '힌트 ' + (hintLevel + 1) : '다시 보기';
+                hintButton.textContent = hintLevel === 0 ? '💡 힌트' : hintLevel === 1 ? '그림 힌트' : hintLevel === 2 ? '정답 보기' : '다시 보기';
                 let markup = '';
                 if (target.op) {
                     if (rawCorrect) {

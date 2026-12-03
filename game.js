@@ -194,6 +194,11 @@
     }
     function closePanel() {
         if (['result', 'disconnected'].includes(modalPage)) return;
+        if (modalPage === 'learning-intro') {
+            returnToTitle();
+            openLearningStages();
+            return;
+        }
         if (modalPage === 'pause') setPaused(false);
         closePractice();
         modal.close();
@@ -1535,7 +1540,10 @@
         }
     });
     modal.addEventListener('cancel', (e) => {
-        if (['result', 'disconnected'].includes(modalPage)) e.preventDefault();
+        if (modalPage === 'learning-intro') {
+            e.preventDefault();
+            closePanel();
+        } else if (['result', 'disconnected'].includes(modalPage)) e.preventDefault();
     });
     modal.addEventListener('close', () => {
         if (modalPage === 'learning-intro') closePractice();

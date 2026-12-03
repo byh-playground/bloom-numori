@@ -1054,9 +1054,36 @@
         height: 24px;
     }
     .kc-lesson {
-        gap: 6px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 6px 12px;
+    }
+    .kc-lesson-head,
+    .kc-progress,
+    .kc-prompt,
+    .kc-lesson-actions {
+        grid-column: 1 / -1;
+    }
+    .kc-lesson-model {
+        grid-column: 1;
+        grid-row: 4 / 6;
+        min-height: 65px;
     }
     .kc-lesson-model svg {
-        height: 68px;
+        height: 70px;
+    }
+    .kc-lesson-equation {
+        grid-column: 2;
+        min-height: 22px;
+        font-size: 20px;
+    }
+    .kc-choices {
+        grid-column: 2;
+    }
+    .kc-choices button {
+        min-height: 48px;
+    }
+    .kc-lesson-feedback {
+        grid-column: 1 / -1;
+        min-height: 22px;
     }
 }

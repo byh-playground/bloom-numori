@@ -12,7 +12,7 @@ globalThis.NumoriLearningCoach = (() => {
         1: [
             item('친구가 몇 명일까?', [group(3)], '', [2, 3, 4], 3, '하나, 둘, 셋! 모두 세 명이야.'),
             item('어느 쪽에 친구가 더 많을까? 몇 명인지 골라봐.', [group(2), group(4, 'second')], '', [2, 4], 4, '네 명은 두 명보다 많아.'),
-            item('아무도 없으면 몇 명일까?', [group(0, 'first', 0, 1)], '', [0, 1, 2], 0, '아무것도 없을 때는 영, 0이야.'),
+            item('아무도 없으면 몇 명일까?', [group(0)], '', [0, 1, 2], 0, '아무것도 없을 때는 영, 0이야.'),
             item('친구를 하나씩 세어 봐!', [group(7)], '', [6, 7, 8], 7, '일곱 명이 모였어!'),
             item('두 명과 세 명이 모이면 모두 몇 명일까?', [group(2), group(3, 'second')], '2 + 3 = □', [4, 5, 6], 5, '두 명에 세 명을 더하면 다섯 명!'),
             item('다섯 명을 만들려면 몇 명이 더 필요할까?', [group(2, 'first', 0, 3)], '2 + □ = 5', [2, 3, 4], 3, '빈 자리 세 개를 채우면 다섯 명이 돼.'),
@@ -63,7 +63,7 @@ globalThis.NumoriLearningCoach = (() => {
     }
     function quantity(n) {
         if (!Number.isInteger(n) || n < 0 || n > 20) return '';
-        return diagram([group(n, 'first', 0, Number(n === 0))]);
+        return diagram([group(n)]);
     }
     function compare(actual, goal) {
         if (![actual, goal].every((n) => Number.isInteger(n) && n >= 0 && n <= 20)) return '';
