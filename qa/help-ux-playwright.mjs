@@ -122,6 +122,52 @@ async function check(view) {
         (await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced)) > before,
         'real three-digit deployment succeeds',
     );
+    const reference = page.locator('.ne-reference');
+    assert.equal(await reference.isVisible(), false);
+    assert.equal(await reference.textContent(), '');
+    await page.evaluate(() => {
+        const { economy, editor } = globalThis.Numori;
+        const M = globalThis.MathCore;
+        const s = economy.sides[0];
+        s.inventory = { 1: 1, 2: 1, 3: 1, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1, add: 2, mul: 2, '=': 3 };
+        s.targets.summon = 63;
+        s.summonWitness = M.op('mul', M.num(7), M.op('add', M.num(8), M.num(1)));
+        editor.refresh();
+    });
+    const beforeKey = await digit('5').boundingBox();
+    const beforeScore = await page.locator('.ne-score').boundingBox();
+    assert.equal(await reference.isVisible(), false);
+    assert.equal(await reference.textContent(), '');
+    await digit('5').click();
+    await page.locator('#editor [data-op="add"]').click();
+    await digit('5').click();
+    await page.locator('#editor [data-op="mul"]').click();
+    await digit('6').click();
+    await page.locator('#editor [data-op="add"]').click();
+    assert.equal(await reference.isVisible(), false);
+    await digit('2').click();
+    assert.equal(await page.locator('.ne-result').textContent(), '62');
+    assert.equal(await page.locator('.ne-score').getAttribute('data-state'), 'near');
+    assert.equal(await reference.isVisible(), false);
+    assert.equal(await reference.textContent(), '');
+    await digit('3').click();
+    assert.equal(await page.locator('.ne-score').getAttribute('data-state'), 'exact');
+    assert.equal(await reference.isVisible(), true);
+    assert.match(await reference.textContent(), /추천 7 × 9 · 4개 절약/);
+    assert.ok(await reference.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+    const afterKey = await digit('5').boundingBox();
+    const afterScore = await page.locator('.ne-score').boundingBox();
+    assert.ok(Math.abs(afterKey.y - beforeKey.y) <= 1);
+    assert.equal(afterScore.height, beforeScore.height);
+    await page.screenshot({ path: shots + '/' + view.name + '-answer-review.png' });
+    await digit('2').click();
+    assert.equal(await reference.isVisible(), false);
+    assert.equal(await reference.textContent(), '');
+    await digit('3').click();
+    assert.equal(await reference.isVisible(), true);
+    await page.locator('#editor [data-action="produce"]').click();
+    assert.equal(await reference.isVisible(), false);
+    assert.equal(await reference.textContent(), '');
     await page.evaluate(() => globalThis.Numori.loop.start());
 
     // In-match help uses exactly the same content; the unit table remains useful.
@@ -150,6 +196,7 @@ async function check(view) {
                 unitRows: unitRows.length,
                 advancedClosed: true,
                 mentalGoal: largeGoal,
+                answerReview: true,
             }),
     );
     await context.close();

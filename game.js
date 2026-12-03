@@ -824,6 +824,8 @@
                       editor?.refresh();
                   },
                   targetGoal: () => economy.sides[localSide].targets.summon,
+                  summonReview: (result, reserved) =>
+                      economy.summonReview(localSide, result, reserved),
                   held: () => economy.sides[localSide].held,
                   heldCount: (slot) => economy.heldCount(localSide, slot),
                   accuracy: () => economy.sides[localSide].accuracy,
@@ -1150,7 +1152,7 @@
                 attempt: r.attempt,
                 correct: r.correct,
                 level: r.level,
-                question: { target: r.question.target },
+                question: { target: r.question.target, witness: r.question.witness },
                 questionMs: economy.researchDuration(r.level),
                 unitName: Battle.types[r.type].name,
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
