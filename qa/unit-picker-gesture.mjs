@@ -85,7 +85,7 @@ export async function pickLane(page, trigger, route, cancel = false) {
 }
 
 // A straight upward snap and the visible preparation target share one command.
-export async function prepareGesture(page, ready = true, target = false) {
+export async function prepareGesture(page, ready = true, target = false, capture = null) {
     const press = await pressGesture(page, '.ne-produce');
     try {
         const cue = page.locator('.ne-flick-cue:not([hidden])');
@@ -94,12 +94,19 @@ export async function prepareGesture(page, ready = true, target = false) {
         assert.equal(await option.isVisible(), true);
         assert.equal(await option.getAttribute('data-ready'), String(ready));
         assert.equal(await cue.locator('[data-flick]:visible').count(), 4);
+        const viewport = page.viewportSize();
+        const box = await cue.boundingBox();
+        assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width + 1);
+        assert.ok(box.y + box.height <= viewport.height + 1);
+        const holdBox = await option.boundingBox();
+        assert.ok(holdBox.width >= 44 && holdBox.height >= 44);
         await press.move(
             target
                 ? await press.center('.ne-flick-cue [data-flick="hold"]')
                 : { x: press.start.x, y: press.start.y - 40 },
         );
         await cue.locator('[data-flick="hold"].selected').waitFor({ timeout: 3000 });
+        if (capture) await page.screenshot({ path: capture });
         await press.finish();
         await cue.waitFor({ state: 'hidden' });
     } finally {
