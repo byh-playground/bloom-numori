@@ -23,6 +23,10 @@
             return null;
         }
     })();
+    const Coach = globalThis.NumoriLearningCoach;
+    const coaching = Coach.createStore(learningStore);
+    let practiceSession = null;
+    let learningHold = false;
     const LEARNING_SAVE_INTERVAL = 2000;
     let learningSave = null;
     function learningProfile() {
@@ -165,11 +169,22 @@
         if (paused === value) return;
         paused = value;
         loop?.resetTiming();
-        if (world && lastFrame) world.setPaused(value, lastFrame);
+        if (world && lastFrame) world.setPaused(value || learningHold, lastFrame);
+    }
+    function setLearningHold(value) {
+        if (learningHold === value) return;
+        learningHold = value;
+        loop?.resetTiming();
+        if (world && lastFrame) world.setPaused(paused || value, lastFrame);
+    }
+    function closePractice() {
+        practiceSession?.destroy();
+        practiceSession = null;
     }
     const button = (act, label, cls = '') =>
         '<button class="' + cls + '" data-act="' + act + '">' + label + '</button>';
     function openPanel(title, body, page) {
+        closePractice();
         modalPage = page;
         $('#modalTitle').textContent = title;
         $('#modalBody').innerHTML = body;
@@ -179,7 +194,13 @@
     }
     function closePanel() {
         if (['result', 'disconnected'].includes(modalPage)) return;
+        if (modalPage === 'learning-intro') {
+            returnToTitle();
+            openLearningStages();
+            return;
+        }
         if (modalPage === 'pause') setPaused(false);
+        closePractice();
         modal.close();
         modalPage = '';
     }
@@ -243,7 +264,9 @@
                 (progress.next === null
                     ? ''
                     : '<small>최신 스테이지에서 150 XP를 모으면 다음 단계가 열려요.</small>') +
-                '</section><h3 class="campaign-chapter">기초 연산 <small>1~7</small></h3>' +
+                '</section>' +
+                button('learnBasics', '수 개념 연습', 'kc-open-practice') +
+                '<h3 class="campaign-chapter">기초 연산 <small>1~7</small></h3>' +
                 '<div class="learning-stages" aria-label="기초 연산 스테이지">' +
                 renderStages('kids') +
                 '</div><h3 class="campaign-chapter">확장·심화 연산 <small>8~' +
@@ -258,7 +281,24 @@
     function startCampaign(stage) {
         const lesson = Learning.stage(stage);
         if (!lesson || !Learning.canPlay(learningProfile(), stage)) return;
+        const profile = learningProfile();
+        if (
+            Coach.introStages.includes(stage) &&
+            !coaching.seen(stage) &&
+            !profile.cleared.includes(stage) &&
+            Learning.progress(profile).level === stage
+        ) {
+            openConceptPractice(stage);
+            return;
+        }
         start(false, lesson.mode === 'adult' ? 'adult' : true, stage);
+    }
+    function openConceptPractice(stage) {
+        openPanel('숫자 친구 연습', '', 'learning-intro');
+        practiceSession = Coach.mountLesson($('#modalBody'), stage, () => {
+            coaching.finish(stage);
+            start(false, true, stage);
+        });
     }
     function menu() {
         openPanel(
@@ -535,6 +575,9 @@
         hintGoal = goal;
     }
     function cleanView() {
+        closePractice();
+        Coach.stopVoice();
+        learningHold = false;
         kidsMode = false;
         adultMode = false;
         learningSave = null;
@@ -805,6 +848,11 @@
                           ? result.then(finish)
                           : finish(result);
                   },
+                  onLearningHold: setLearningHold,
+                  onSuccess: (_, learningOutcome) => {
+                      if (!adultMode)
+                          coaching.record(economy.sides[localSide].kidStage, learningOutcome);
+                  },
                   onExact: () => audio.play('ready'),
                   onLevelUp: () => audio.play('bonus'),
                   onChange: () => {
@@ -970,7 +1018,7 @@
             frame: { minHz: 60 },
             backlogPolicy: 'defer',
             getInput: () => input,
-            canAdvance: () => !paused && battle.winner < 0,
+            canAdvance: () => !paused && !learningHold && battle.winner < 0,
             onAdvance(result, submission, tickTimeMs) {
                 if (result.status !== 'advanced') return;
                 world.capture(currentScene(), tickTimeMs);
@@ -994,13 +1042,13 @@
                     hud();
                     lastHud = t;
                 }
-                if (!paused && battle.winner < 0) audio.music(battle.time);
+                if (!paused && !learningHold && battle.winner < 0) audio.music(battle.time);
             },
         });
         loop.start();
     }
     function step() {
-        if (paused || battle.winner >= 0) return { status: 'held' };
+        if (paused || learningHold || battle.winner >= 0) return { status: 'held' };
         const progress = match.step();
         if (kidsMode) syncLearning();
         if (receiptUntil && battle.time >= receiptUntil) {
@@ -1049,6 +1097,17 @@
                       ? ' · 재도전 XP 누적 완료'
                       : ' · 진도 저장 완료') +
                 '</p></section>';
+            if (stage <= 7) {
+                const counts = coaching.stats(stage);
+                rewardMessage +=
+                    '<section class="learning-result"><strong>이 판의 누적 연습</strong><dl><dt>힌트 없이 한 번에</dt><dd>' +
+                    counts.independent +
+                    '회</dd><dt>다시 풀어 정답</dt><dd>' +
+                    counts.retried +
+                    '회</dd><dt>도움 받아 정답</dt><dd>' +
+                    counts.assisted +
+                    '회</dd></dl><small>연습 기록은 전투 XP와 별개예요.</small></section>';
+            }
         } else if (won && match?.role === 'solo' && !tutorialRunning) {
             const drop = NumoriPerks.recordWin(perkProfile);
             perkProfile = drop.profile;
@@ -1435,6 +1494,9 @@
             case 'campaign':
                 openLearningStages();
                 break;
+            case 'learnBasics':
+                if (modal.open && modalPage === 'stages') openConceptPractice(1);
+                break;
             case 'playStage':
                 if (modal.open && modalPage === 'stages' && !b.disabled)
                     startCampaign(Number(b.dataset.stage));
@@ -1492,15 +1554,20 @@
         }
     });
     modal.addEventListener('cancel', (e) => {
-        if (['result', 'disconnected'].includes(modalPage)) e.preventDefault();
+        if (modalPage === 'learning-intro') {
+            e.preventDefault();
+            closePanel();
+        } else if (['result', 'disconnected'].includes(modalPage)) e.preventDefault();
     });
     modal.addEventListener('close', () => {
+        if (modalPage === 'learning-intro') closePractice();
         if (modalPage === 'pause') setPaused(false);
     });
     document.addEventListener('input', (e) => {
         const key = e.target.dataset.setting;
         if (!key) return;
         audio.settings[key] = key === 'volume' ? Number(e.target.value) : e.target.checked;
+        if (audio.settings.mute) Coach.stopVoice();
         audio.update();
     });
     document.addEventListener('keydown', (e) => {
