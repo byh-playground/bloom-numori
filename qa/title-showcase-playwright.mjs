@@ -119,7 +119,7 @@ async function review(testCase) {
         await page.waitForFunction(
             () =>
                 globalThis.Numori.titleShowcase.chapter === 3 &&
-                document.querySelector('.title-demo-lanes [data-flick="hold"]')?.classList.contains('selected'),
+                globalThis.document.querySelector('.title-demo-lanes [data-flick="hold"]')?.classList.contains('selected'),
             null,
             { timeout: 25000 },
         );
@@ -142,8 +142,8 @@ async function review(testCase) {
         await page.waitForFunction(
             () =>
                 globalThis.Numori.titleShowcase.chapter === 3 &&
-                document.querySelector('.title-demo-lanes [data-flick="hold"]')?.getAttribute('data-ready') === 'false' &&
-                !document.querySelector('.title-demo-lanes')?.hidden,
+                globalThis.document.querySelector('.title-demo-lanes [data-flick="hold"]')?.getAttribute('data-ready') === 'false' &&
+                !globalThis.document.querySelector('.title-demo-lanes')?.hidden,
             null,
             { timeout: 15000 },
         );
