@@ -10,13 +10,14 @@ globalThis.NumoriLearningCoach = (() => {
         removed,
         empty,
     });
-    const item = (prompt, groups, expression, choices, answer, explain) => ({
+    const item = (prompt, groups, expression, choices, answer, explain, separateGroups = false) => ({
         prompt,
         groups,
         expression,
         choices,
         answer,
         explain,
+        separateGroups,
     });
     const lessons = {
         1: [
@@ -35,6 +36,7 @@ globalThis.NumoriLearningCoach = (() => {
                 [2, 4],
                 4,
                 '네 명은 두 명보다 많아.',
+                true,
             ),
             item(
                 '아무도 없으면 몇 명일까?',
@@ -106,6 +108,7 @@ globalThis.NumoriLearningCoach = (() => {
                 [2, 3, 4],
                 3,
                 '여섯 명을 두 모둠에 나누면 세 명씩이야.',
+                true,
             ),
             item(
                 '여덟 명을 네 모둠으로 똑같이 나누면 몇 명씩일까?',
@@ -114,6 +117,7 @@ globalThis.NumoriLearningCoach = (() => {
                 [2, 3, 4],
                 2,
                 '여덟 명을 네 모둠에 나누면 두 명씩이야.',
+                true,
             ),
         ],
     };
@@ -123,7 +127,7 @@ globalThis.NumoriLearningCoach = (() => {
         mul: '같은 수씩 묶어 봐!',
         div: '똑같이 나누어 봐!',
     };
-    function diagram(groups) {
+    function diagram(groups, interactive = false, separateGroups = false) {
         const cols = Math.min(3, groups.length);
         const rows = Math.ceil(groups.length / cols);
         const width = Math.max(...groups.map((g) => Math.min(5, g.count + g.empty)), 1) * 16 + 10;
@@ -141,7 +145,7 @@ globalThis.NumoriLearningCoach = (() => {
                     const fill =
                         empty || removed ? 'none' : g.tone === 'second' ? '#d9a344' : '#568b69';
                     const stroke = empty ? '#789080' : removed ? '#a67e61' : fill;
-                    return (
+                    const dot = (
                         '<circle cx="' +
                         cx +
                         '" cy="' +
@@ -161,6 +165,10 @@ globalThis.NumoriLearningCoach = (() => {
                               'l8 8m0 -8l-8 8" stroke="#a67e61" stroke-width="1.5"/>'
                             : '')
                     );
+                    if (!interactive || removed) return dot;
+                    const scope = empty ? 'empty' : separateGroups ? 'group-' + index : 'all';
+                    const face = empty ? '' : '<g class="kc-face" fill="#fffdf0"><circle cx="' + (cx - 2) + '" cy="' + (cy - 1) + '" r="1"/><circle cx="' + (cx + 2) + '" cy="' + (cy - 1) + '" r="1"/></g>';
+                    return '<g class="kc-count-token" role="button" tabindex="0" aria-pressed="false" aria-label="' + (empty ? '빈 자리 세기' : '친구 세기') + '" data-count-scope="' + scope + '"><circle cx="' + cx + '" cy="' + cy + '" r="8" fill="transparent"/>' + dot + face + '<text class="kc-count-label" x="' + cx + '" y="' + (cy + 3.5) + '" text-anchor="middle" font-size="10" font-weight="900"></text></g>';
                 }).join('');
                 return (
                     '<rect x="' +
@@ -181,7 +189,7 @@ globalThis.NumoriLearningCoach = (() => {
             cols * width +
             ' ' +
             rows * height +
-            '" aria-hidden="true" focusable="false">' +
+            (interactive ? '" role="group" aria-label="친구를 눌러 세기">' : '" aria-hidden="true" focusable="false">') +
             boxes +
             '</svg>'
         );
@@ -300,9 +308,11 @@ globalThis.NumoriLearningCoach = (() => {
         root.replaceChildren(panel);
         let index = 0;
         let correct = false;
+        let counts = {};
         function render() {
             const step = steps[index];
             correct = false;
+            counts = {};
             panel.innerHTML =
                 '<div class="kc-lesson-head"><strong>출격 연습</strong><span>' +
                 (index + 1) +
@@ -316,7 +326,7 @@ globalThis.NumoriLearningCoach = (() => {
                 step.prompt +
                 '</strong><button type="button" data-coach="voice" aria-label="다시 듣기">🔊</button></div>' +
                 '<div class="kc-lesson-model">' +
-                diagram(step.groups) +
+                diagram(step.groups, true, step.separateGroups) +
                 '</div>' +
                 '<div class="kc-lesson-equation">' +
                 step.expression +
@@ -335,7 +345,7 @@ globalThis.NumoriLearningCoach = (() => {
                             '</button>',
                     )
                     .join('') +
-                '</div><p class="kc-lesson-feedback" role="status" aria-live="polite">숫자를 골라봐!</p>' +
+                '</div><p class="kc-lesson-feedback" role="status" aria-live="polite">친구를 눌러 세거나 숫자를 골라봐!</p>' +
                 '<div class="kc-lesson-actions"><button type="button" data-coach="skip">바로 출격</button>' +
                 '<button type="button" data-coach="next" disabled>' +
                 (index === steps.length - 1 ? '출격!' : '다음') +
@@ -344,7 +354,31 @@ globalThis.NumoriLearningCoach = (() => {
             if (!canSpeak()) panel.querySelector('[data-coach="voice"]').disabled = true;
             speak(step.prompt);
         }
+        function countToken(token) {
+            if (correct || !panel.contains(token)) return;
+            const scope = token.dataset.countScope;
+            if (token.getAttribute('aria-pressed') === 'true') {
+                speak(token.querySelector('text').textContent);
+                return;
+            }
+            const count = (counts[scope] || 0) + 1;
+            counts[scope] = count;
+            token.setAttribute('aria-pressed', 'true');
+            token.setAttribute('aria-label', count + (scope === 'empty' ? '번째 빈 자리' : '번째 친구'));
+            token.querySelector('text').textContent = String(count);
+            const names = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+            speak(names[count] || String(count));
+        }
+        function countKey(event) {
+            const token = event.target.closest('[data-count-scope]');
+            if (token && (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault();
+                countToken(token);
+            }
+        }
         function click(event) {
+            const token = event.target.closest('[data-count-scope]');
+            if (token) return countToken(token);
             const button = event.target.closest('button');
             if (!button || !panel.contains(button) || button.disabled) return;
             const step = steps[index];
@@ -370,10 +404,12 @@ globalThis.NumoriLearningCoach = (() => {
             speak(correct ? step.explain : '천천히 하나씩 세어 봐!');
         }
         panel.addEventListener('click', click);
+        panel.addEventListener('keydown', countKey);
         render();
         return {
             destroy() {
                 panel.removeEventListener('click', click);
+                panel.removeEventListener('keydown', countKey);
                 stopVoice();
                 panel.remove();
             },

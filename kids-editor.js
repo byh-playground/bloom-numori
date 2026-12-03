@@ -397,17 +397,21 @@ globalThis.NumoriKidsEditor = (() => {
                             ? '정답 보기'
                             : '다시 보기';
                 let markup = '';
+                let modelLabel = '';
                 if (target.op) {
                     if (rawCorrect) {
+                        modelLabel = '수량';
                         markup =
                             Coach.quantity(target.goal) ||
                             Coach.model(target.op, Number(digits[0]), Number(digits[1]));
                     } else if (ready && check.result) {
+                        modelLabel = '비교';
                         markup = Coach.compare(check.result.value, target.goal);
                     }
                     if (!rawCorrect && sample && hintLevel >= 2) {
                         const a = sample[0].key;
                         const b = sample[1].key;
+                        modelLabel = '그림';
                         markup =
                             Coach.model(target.op, Number(a), Number(b)) ||
                             Coach.quantity(target.goal);
@@ -420,10 +424,13 @@ globalThis.NumoriKidsEditor = (() => {
                         }
                     }
                     if (!markup && (target.solved < 3 || hintLevel > 0 || mistakes > 0)) {
+                        modelLabel = '목표';
                         markup = Coach.quantity(target.goal) || Coach.guidance[target.op];
                     }
                     if (!markup) markup = Coach.guidance[target.op];
                 }
+                if (markup.startsWith('<svg') && modelLabel)
+                    markup = '<span class="kc-guide-label">' + modelLabel + '</span>' + markup;
                 if (lastHintMarkup !== markup) {
                     lastHintMarkup = markup;
                     hint.innerHTML = markup;

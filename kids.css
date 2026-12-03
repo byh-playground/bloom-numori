@@ -900,15 +900,15 @@
 }
 .kc-key-dots {
     display: grid;
-    grid-template-columns: repeat(3, 3px);
+    grid-template-columns: repeat(3, 4px);
     gap: 2px;
-    width: 13px;
+    width: 16px;
     align-content: center;
 }
 .kc-key-dots i {
     display: block;
-    width: 3px;
-    height: 3px;
+    width: 4px;
+    height: 4px;
     border-radius: 50%;
     background: currentColor;
 }
@@ -1086,4 +1086,30 @@
         grid-column: 1 / -1;
         min-height: 22px;
     }
+}
+
+.kc-guide-label {
+    flex: none;
+    margin-right: 3px;
+    font-size: 10px;
+    color: #53614f;
+}
+.kc-count-token {
+    cursor: pointer;
+    outline: none;
+}
+.kc-count-token:focus-visible circle:nth-child(2) {
+    stroke: #80541a;
+    stroke-width: 2;
+}
+.kc-count-token[aria-pressed='true'] circle:nth-child(2) {
+    fill: #216c4d;
+    stroke: #216c4d;
+}
+.kc-count-token[aria-pressed='true'] .kc-face {
+    display: none;
+}
+.kc-count-label {
+    fill: #fffdf0;
+    pointer-events: none;
 }

@@ -107,6 +107,13 @@ try {
             path: capture + '/' + label + '-practice.jpg',
         });
         if (viewport.width === 390) {
+            const tokens = page.locator('.kc-count-token');
+            assert.equal(await tokens.count(), 3);
+            await tokens.nth(0).click();
+            await tokens.nth(0).click();
+            await tokens.nth(1).click();
+            assert.equal(await page.locator('.kc-count-token[aria-pressed="true"]').count(), 2);
+            assert.deepEqual(await tokens.locator('.kc-count-label').allTextContents(), ['1', '2', '']);
             await page.locator('[data-coach-number="2"]').click();
             assert.equal(await page.locator('[data-coach="next"]').isDisabled(), true);
             for (const n of [3, 4, 0, 7, 5, 3]) {
@@ -134,6 +141,16 @@ try {
             quality: 60,
             path: capture + '/' + label + '-after.jpg',
         });
+        const wrongDigit = await page.evaluate((s) => {
+            const side = globalThis.Numori.economy.sides[0];
+            return globalThis.MathCore.numbers.find(n => n !== s.b && (side.inventory[n] || 0) > Number(n === s.a));
+        }, s);
+        assert.ok(wrongDigit);
+        await key(page, s.a).click();
+        await key(page, wrongDigit).click();
+        assert.equal(await state(page).getAttribute('data-answer-state'), 'wrong');
+        assert.equal(await page.locator('.ki-example .kc-model').count(), 1);
+        assert.equal(await page.locator('.ki-numbers .is-suggested').count(), 0);
         await page.locator('[data-action="hint"]').click();
         assert.equal(await state(page).getAttribute('data-hint-level'), '1');
         assert.equal(await state(page).getAttribute('data-learning-hold'), 'true');
