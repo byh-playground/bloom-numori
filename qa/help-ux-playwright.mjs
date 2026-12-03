@@ -64,7 +64,7 @@ async function check(view) {
     await page.screenshot({ path: shots + '/' + view.name + '-help.png' });
     await page.locator('.help-more summary').click();
     assert.match(await page.locator('.help-more').innerText(), /식 담기/);
-    assert.match(await page.locator('.help-more').innerText(), /병력 준비/);
+    assert.match(await page.locator('.help-more').innerText(), /조합 준비/);
     assert.match(await page.locator('.help-more').innerText(), /일꾼 배정/);
     await page.locator('#modal [data-act="close"]').click();
 
