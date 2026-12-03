@@ -113,6 +113,8 @@ async function prepareTwo(page) {
     const hold = page.locator('.ne-hold');
     assert.equal((await hold.textContent())?.trim(), '병력 준비');
     assert.equal(await page.locator('[data-action="produce"]').isDisabled(), true);
+    const holdRect = await hold.boundingBox();
+    assert.ok(holdRect && holdRect.width >= 44 && holdRect.height >= 44);
     await hold.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal(await page.locator('.ne-queue-button').isDisabled(), true);
@@ -134,12 +136,19 @@ async function prepareTwo(page) {
     assert.equal(await hold.isDisabled(), true);
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '조합 대기');
+    assert.equal(await hold.isVisible(), false, 'the release slot replaces the redundant waiting control');
+    const releaseRect = await page.locator('.ne-queue-button').boundingBox();
+    assert.ok(releaseRect && Math.abs(releaseRect.x - holdRect.x) <= 1);
+    assert.ok(Math.abs(releaseRect.y - holdRect.y) <= 1);
+    assert.equal(releaseRect.width, holdRect.width);
+    assert.equal(await page.locator('.ne-foot').isVisible(), false);
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 1);
     // The player selects chargers for the second order (30), independent of its value.
     await page.waitForFunction(() =>
         globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'),
     );
     assert.equal(await page.locator('.ne-combo-bars i').count(), 3);
+    return holdRect;
 }
 
 async function view(page, label, type) {
@@ -148,7 +157,7 @@ async function view(page, label, type) {
     await start(page);
     const initialY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
     const initialBrandHeight = (await page.locator('.gamehead .brand').boundingBox())?.height;
-    await prepareTwo(page);
+    const holdRect = await prepareTwo(page);
     const preparedY = (await page.locator('.ne-key[data-number="8"]').boundingBox())?.y;
     const preparedBrandHeight = (await page.locator('.gamehead .brand').boundingBox())?.height;
     assert.ok(
@@ -163,7 +172,6 @@ async function view(page, label, type) {
         };
         return {
             width: globalThis.innerWidth,
-            hold: rect('.ne-hold'),
             firstSlot: rect('.ne-queue-button'),
             keypad: rect('.ne-key[data-number="8"]'),
             resultLabel: rect('.ne-status'),
@@ -189,8 +197,8 @@ async function view(page, label, type) {
         metrics.combo.left - metrics.resultLabel.right >= 3,
         'combo feedback gap is under 3px',
     );
-    assert.ok(metrics.hold.right <= metrics.width + 2, 'hold button extends outside viewport');
-    assert.ok(metrics.hold.right - metrics.hold.left >= 44, 'hold button tap width is under 44px');
+    assert.ok(holdRect.x + holdRect.width <= metrics.width + 2, 'hold button extends outside viewport');
+    assert.ok(metrics.firstSlot.right - metrics.firstSlot.left >= 44, 'release tap width is under 44px');
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
     assert.equal(await page.locator('#frontRoutes [data-front]').count(), 0);
