@@ -222,7 +222,7 @@ p {
 }
 .title-play {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px 7px;
     border: 3px solid var(--cover-ink);
     border-radius: 18px;
@@ -260,28 +260,49 @@ p {
     border-color: #184432;
     color: white;
 }
-.battle-launch,
-.tutorial-launch {
+.title-play button {
     border: 2px solid var(--cover-ink);
     border-radius: 9px;
-    min-height: 48px;
+    min-height: 44px;
+    min-width: 0;
+    padding: 7px 9px;
+    font-size: clamp(13px, 1.2vw, 17px);
     font-weight: 850;
+    white-space: nowrap;
+    text-align: center;
     color: var(--cover-ink);
 }
-.battle-launch {
+.title-mode-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: inherit;
+}
+.title-mode-choices .campaign-launch,
+.title-mode-choices .mode-back {
+    grid-column: 1 / -1;
+}
+.title-play .versus-launch {
+    background: #b2e4d2;
+    color: #204536;
+}
+.title-play .campaign-launch {
+    background: #f9d985;
+    color: #4f391d;
+}
+.title-play .battle-launch {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 9px 15px;
-    font-size: clamp(17px, 1.5vw, 22px);
     background: #ffbe4e;
     box-shadow: 0 2px 0 var(--cover-ink);
 }
-.tutorial-launch {
+.title-play > .battle-launch {
+    min-height: 48px;
+    font-size: clamp(17px, 1.5vw, 22px);
+}
+.title-play .tutorial-launch {
     background: transparent;
     border-color: #b6a88e;
-    padding: 7px 10px;
-    font-size: 14px;
 }
 .title-meta {
     padding-block: 8px max(14px, env(safe-area-inset-bottom));
@@ -390,10 +411,16 @@ p {
     #difficulty button {
         min-height: 32px;
     }
-    .battle-launch,
-    .tutorial-launch {
+    .title-play button {
         min-height: 37px;
         padding-block: 4px;
+    }
+    .title-play > .battle-launch {
+        min-height: 44px;
+    }
+    .title-mode-choices .campaign-launch,
+    .title-mode-choices .mode-back {
+        grid-column: auto;
     }
     .title-meta {
         padding-block: 2px max(4px, env(safe-area-inset-bottom));
