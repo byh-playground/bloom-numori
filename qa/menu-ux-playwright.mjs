@@ -88,14 +88,23 @@ try {
         }
         const { page, context, errors } = await create(url, viewport);
         const home = await alignment(page);
-        assert.deepEqual(home.map((row) => row.name), ['gameStart', 'tutorial']);
+        assert.deepEqual(
+            home.map((row) => row.name),
+            ['gameStart', 'tutorial'],
+        );
         assert.ok(home.every((row) => row.inside && row.centerDelta <= 2));
         await shot(page, label + '-title-after');
         for (const mode of ['chooseAi', 'multiplayer', 'campaign'])
-            assert.equal(await page.locator('#titleScreen [data-act="' + mode + '"]').isVisible(), false);
+            assert.equal(
+                await page.locator('#titleScreen [data-act="' + mode + '"]').isVisible(),
+                false,
+            );
         await page.locator('#titleScreen [data-act="gameStart"]').click();
         const aligned = await alignment(page);
-        assert.deepEqual(aligned.map((row) => row.name), ['chooseAi', 'multiplayer', 'campaign', 'backModes']);
+        assert.deepEqual(
+            aligned.map((row) => row.name),
+            ['chooseAi', 'multiplayer', 'campaign', 'backModes'],
+        );
         assert.ok(
             aligned.every((row) => row.inside && row.centerDelta <= 2),
             JSON.stringify(aligned),
@@ -103,7 +112,10 @@ try {
         assert.ok(aligned.every((row) => row.height >= 37));
         await shot(page, label + '-modes-after');
         await page.locator('[data-act="backModes"]').click();
-        assert.deepEqual((await alignment(page)).map((row) => row.name), ['gameStart', 'tutorial']);
+        assert.deepEqual(
+            (await alignment(page)).map((row) => row.name),
+            ['gameStart', 'tutorial'],
+        );
         await openTitleModes(page);
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('[data-act="gameStart"]').isVisible(), true);
