@@ -78,6 +78,26 @@
         return { root: null, stored: [], selected: null };
     }
 
+    const iconPaths = Object.freeze({
+        new: '<path d="M4 4h16v11H4zM8 18h8M12 15v3M12 7v5m-3-2h6"/>',
+        undo: '<path d="M8 6 3 11l5 5M3 11h10a5 5 0 0 1 0 10"/>',
+        clear: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>',
+        research: '<path d="M9 3h6m-5 0v7L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 14h8"/>',
+        hint: '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 3H9c0-1 0-2-1-3z"/>',
+        hold: '<path d="M4 15h5l2 3h2l2-3h5v6H4zM12 3v10m-4-4 4 4 4-4"/>',
+        release: '<path d="M4 12h15m-6-6 6 6-6 6M4 5v14"/>',
+        remove: '<path d="m6 6 12 12M18 6 6 18"/>',
+        split: '<path d="M5 4v5c0 3 3 3 7 3h3m-3-4 4 4-4 4M5 20v-5c0-3 3-3 7-3"/>',
+        cancelEdit: '<path d="m5 12 4 4L19 6"/>',
+    });
+    function toolIcon(name, label) {
+        return '<svg class="ne-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+            iconPaths[name] +
+            '</svg><span class="ne-tool-label">' +
+            escapeHtml(label) +
+            '</span>';
+    }
+
     function mount(element, options) {
         let state = fresh();
         let history = [];
@@ -101,6 +121,7 @@
         const dispatchHelp = '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
         const selectionHelp = '누른 채 병종으로 밀어 놓기 · 원위치/영역 밖 취소 · 비용 없음';
         element.classList.add('numori-editor');
+        element.classList.toggle('ne-compact', Boolean(options.freeUnits));
         element.innerHTML = `
       <div class="ne-score">
         <div class="ne-sheet" role="group" aria-label="수식과 목표">
@@ -113,15 +134,17 @@
         </div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">식 담기</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">실행 취소</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">모두 지우기</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" hidden>연구</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false">힌트</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누르고 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
       </div>
       <div class="ne-keyboard"><div class="ne-palette">
-        <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers"></div></div>
-        <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators"></div></div>
+        <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers" role="group" aria-label="숫자 블록"></div></div>
+        <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators" role="group" aria-label="연산 블록"></div></div>
       </div>
       <div class="ne-deploy"><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span></div></div>
-      <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯"><button type="button" data-action="hold" class="ne-hold">병력 준비</button><div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
+      <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯"><button type="button" data-action="hold" class="ne-hold">${toolIcon('hold', '병력 준비')}</button><div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
+        // One strategy slot owns prepare OR release; the campaign keeps two slots.
+        if (options.freeUnits) find('.ne-toolbar').append(find('.ne-hold-actions'));
         const write = (selector, html) => {
             if (cache.get(selector) === html) return;
             cache.set(selector, html);
@@ -483,7 +506,7 @@
             else if (state.root && incompleteAt !== null) prompt = '숫자 블록을 선택하세요';
             write('.ne-context', prompt);
             const toolButton = (key, label) =>
-                `<button type="button" data-action="${key}">${label}</button>`;
+                `<button type="button" data-action="${key}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${toolIcon(key, label)}</button>`;
             write(
                 '.ne-actions',
                 selected
@@ -501,13 +524,10 @@
                 })
                 .join('');
             write('.ne-shelf', shelf ? '<span class="ne-bank-label">보관식</span>' + shelf : '');
-            find('.ne-foot').hidden = !(
-                prompt ||
-                shelf ||
-                heldCount ||
-                valid ||
-                find('.ne-actions').childElementCount
-            );
+            const editing = find('.ne-actions').childElementCount > 0;
+            find('.ne-foot').hidden = options.freeUnits
+                ? !(shelf || editing)
+                : !(prompt || shelf || heldCount || valid || editing);
             for (const button of element.querySelectorAll(
                 '.ne-expression button, .ne-shelf button, .ne-actions button',
             )) {
@@ -537,7 +557,7 @@
                 keyButton.disabled = blocked || (!free && available === 0);
                 if (title !== keyButton.title) {
                     keyButton.title = title;
-                    keyButton.lastElementChild.textContent = free ? '' : available + '개';
+                    keyButton.lastElementChild.textContent = free ? '' : String(available);
                     keyButton.setAttribute(
                         'aria-label',
                         free
@@ -655,7 +675,10 @@
                 'aria-expanded',
                 String(Boolean(research) || (picker.visible && picker.mode === 'research')),
             );
-            toggle.textContent = research ? '연구 취소' : '연구';
+            const researchLabel = research ? '연구 취소' : '연구';
+            write('#researchOpen', toolIcon(research ? 'remove' : 'research', researchLabel));
+            toggle.title = research ? '연구 취소' : '연구 · 누르고 병종 선택';
+            toggle.setAttribute('aria-label', researchLabel);
             toggle.classList.toggle('research-ready', !!view?.ready);
             element.classList.toggle('has-research', Boolean(view));
             element.classList.toggle('is-research', Boolean(research));
@@ -912,7 +935,10 @@
                     ' · 등호 1개로 선택한 전선에 출격" aria-label="' +
                     escapeHtml(label) +
                     ' 출격">' +
-                    escapeHtml(label) +
+                    (options.freeUnits
+                        ? toolIcon('release', unitName(order) + ' ' + count) +
+                          '<small class="ne-slot-hint">단독 출격</small>'
+                        : escapeHtml(label)) +
                     '</button>'
                 );
             });
@@ -924,20 +950,18 @@
                 options.active?.() === false ||
                 comboWaiting ||
                 (batchReady ? equals < held.length : !holdValid);
-            holdButton.textContent = comboWaiting
-                ? '조합 대기'
-                : batchReady
-                  ? '함께 출격'
-                  : '병력 준비';
+            const holdLabel = comboWaiting ? '조합 대기' : batchReady ? '함께 출격' : '병력 준비';
+            write('.ne-hold', toolIcon(batchReady ? 'release' : 'hold', holdLabel));
+            holdButton.hidden = comboWaiting;
             holdButton.title = comboWaiting
                 ? '다음 수식으로 조합하거나 준비 병력을 단독 출격하세요.'
                 : batchReady
                   ? '등호 2개로 준비한 두 부대를 함께 출격시켜요.'
                   : '숫자·연산자 블록만 사용해 준비해요. 등호는 출격 시 사용해요.';
-            holdButton.setAttribute('aria-label', holdButton.title);
+            holdButton.setAttribute('aria-label', holdLabel + ' · ' + holdButton.title);
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false || equals < 1;
-            find('.ne-hold-actions').hidden = !held.length && !holdValid;
+            find('.ne-hold-actions').hidden = !options.freeUnits && !held.length && !holdValid;
             write('.ne-notice', escapeHtml(notice));
             if (gesture && !gesture.cancelled && !gestureValid(gesture)) cancelGesture();
             if (picker.visible)
@@ -1434,6 +1458,7 @@
                     'has-research',
                     'is-research',
                     'research-urgent',
+                    'ne-compact',
                 );
             },
         };
