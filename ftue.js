@@ -350,12 +350,11 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function onExpression(ast) {
-            if (
-                !active ||
-                stage === 'success' ||
-                (practice && (launched || economy.sides[side].research))
-            )
+            if (!active || stage === 'success') return;
+            if (practice && (launched || economy.sides[side].research)) {
+                refresh();
                 return;
+            }
             if (!ast) {
                 show('start', 'number');
                 return;
