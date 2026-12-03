@@ -201,10 +201,7 @@ async function view(page, label, type) {
             globalThis.Numori.economy.sides[0].stats.combinations === 1 &&
             globalThis.Numori.battle.units.some((u) => u.side === 0),
     );
-    assert.equal(
-        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']),
-        1,
-    );
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']), 1);
     const combo = await page.evaluate(() =>
         globalThis.Numori.battle.units
             .filter((u) => u.side === 0)
@@ -228,10 +225,7 @@ async function view(page, label, type) {
     await flick(page, '[data-action="release-0"]', 'upper', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.byRoute.upper === 24);
-    assert.equal(
-        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']),
-        1,
-    );
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']), 1);
     await flick(page, '[data-action="produce"]', 'bridge', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.equal(
