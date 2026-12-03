@@ -190,12 +190,18 @@ async function review(view) {
         const world = await page.locator('#world').boundingBox();
         await page.locator('[data-act="fieldFocus"]').click();
         assert.equal(await page.locator('.desk').isVisible(), false);
-        assert.equal(await page.locator('[data-act="fieldFocus"]').getAttribute('aria-expanded'), 'true');
+        assert.equal(
+            await page.locator('[data-act="fieldFocus"]').getAttribute('aria-expanded'),
+            'true',
+        );
         const expanded = await page.locator('#world').boundingBox();
         assert.ok(expanded.width * expanded.height > world.width * world.height);
         await page.locator('[data-act="fieldFocus"]').click();
         assert.equal(await page.locator('.desk').isVisible(), true);
-        assert.equal(await page.locator('[data-act="fieldFocus"]').getAttribute('aria-expanded'), 'false');
+        assert.equal(
+            await page.locator('[data-act="fieldFocus"]').getAttribute('aria-expanded'),
+            'false',
+        );
     }
     assert.deepEqual(errors, [], view.name + ': browser errors');
     console.log(
