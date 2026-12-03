@@ -1054,8 +1054,7 @@
                 return { ok: false, reason: '출격 대기 슬롯을 확인하세요.' };
             if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
-            if (!(s.inventory['='] > 0))
-                return { ok: false, reason: '출격할 등호가 부족해요.' };
+            if (!(s.inventory['='] > 0)) return { ok: false, reason: '출격할 등호가 부족해요.' };
             const order = s.held[slot];
             const others = s.held.reduce((sum, held, i) => sum + (i === slot ? 0 : held.raw), 0);
             const room = Math.max(
