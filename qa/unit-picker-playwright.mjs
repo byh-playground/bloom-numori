@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { exitGesture, pickGesture, pickLane, prepareGesture, pressGesture } from './unit-picker-gesture.mjs';
+import {
+    exitGesture,
+    pickGesture,
+    pickLane,
+    prepareGesture,
+    pressGesture,
+} from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 await mkdir('qa-out/unit-picker', { recursive: true });
