@@ -1,0 +1,30 @@
+name: Temporary equals review
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: read
+jobs:
+    review:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Report precise formatting changes
+              run: |
+                  npx prettier --write economy.js qa/tactical-ux-playwright.mjs
+                  git diff -- economy.js qa/tactical-ux-playwright.mjs
+            - name: Verify economy regression
+              run: node --test qa/tactical-hold.test.cjs qa/perks.test.cjs
+            - name: Install Chromium
+              run: npx playwright install --with-deps chromium
+            - name: Run PC and mobile tactical QA
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/numori-http.log 2>&1 &
+                  timeout 180s node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/
