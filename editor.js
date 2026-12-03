@@ -91,11 +91,13 @@
         cancelEdit: '<path d="m5 12 4 4L19 6"/>',
     });
     function toolIcon(name, label) {
-        return '<svg class="ne-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        return (
+            '<svg class="ne-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
             iconPaths[name] +
             '</svg><span class="ne-tool-label">' +
             escapeHtml(label) +
-            '</span>';
+            '</span>'
+        );
     }
 
     function mount(element, options) {
@@ -134,7 +136,7 @@
         </div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누르고 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="실행 취소" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누르고 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
       </div>
       <div class="ne-keyboard"><div class="ne-palette">
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers" role="group" aria-label="숫자 블록"></div></div>
@@ -896,8 +898,8 @@
                         ? '식 준비 가능'
                         : valid
                           ? preview.combination
-                              ? '특수 병력 1~3마리<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>'
-                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상단 / 하단→</span>`
+                              ? '특수 병력 1~3마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
+                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>`
                           : !state.root
                             ? '숫자로 시작'
                             : !complete
