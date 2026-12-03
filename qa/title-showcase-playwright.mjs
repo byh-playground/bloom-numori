@@ -89,9 +89,15 @@ async function review(testCase) {
     }
     await page.locator('.up-mini[data-mode="select"]:not([hidden])').waitFor({ timeout: 20000 });
     assert.equal(await page.locator('.up-mini [data-unit-choice]').count(), 5);
+    assert.equal(await page.locator('.title-demo-bench .ne-key').count(), 13);
+    assert.equal(await page.locator('.title-demo-tools .title-demo-tool svg').count(), 5);
+    assert.equal(await page.locator('.title-demo-bench button').count(), 0);
+    assert.equal(await page.locator('.title-demo-queue').isVisible(), false);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-picker.png' });
     await page.locator('.title-demo-lanes:not([hidden])').waitFor({ timeout: 20000 });
-    assert.equal(await page.locator('.title-demo-lanes span').count(), 3);
+    assert.equal(await page.locator('.title-demo-lanes [data-flick]:visible').count(), 4);
+    assert.equal(await page.locator('.title-demo-lanes [data-flick="hold"]').getAttribute('data-ready'), 'true');
+    assert.equal(await page.locator('.title-demo-lanes [data-flick="bridge"]').getAttribute('class'), 'selected');
     assert.equal(await page.locator('.up-mini:not([hidden])').count(), 0);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-lanes.png' });
     await page.waitForFunction(
@@ -104,12 +110,22 @@ async function review(testCase) {
     const deployed = await page.evaluate(() => globalThis.Numori.titleShowcase);
     assert.equal(deployed.wave, 24, 'match math bonus: 8 × 3 = 24');
     assert.equal(deployed.produced, 24, 'exact formula must use real economy production');
-    assert.match(await page.locator('.title-demo-expression').textContent(), /5 \+ 5 = 10/);
+    assert.match(await page.locator('.title-demo-status').textContent(), /5 \+ 5 = 10/);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-wave.png' });
     await page.locator('.title-demo-toggle').click();
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
     await page.locator('.title-demo-toggle').click();
     if (['desktop', 'portrait-320'].includes(testCase.name)) {
+        await page.waitForFunction(
+            () =>
+                globalThis.Numori.titleShowcase.chapter === 3 &&
+                document.querySelector('.title-demo-lanes [data-flick="hold"]')?.classList.contains('selected'),
+            null,
+            { timeout: 25000 },
+        );
+        assert.equal(await page.locator('.title-demo-queue').isVisible(), false);
+        assert.equal(await page.locator('.title-demo-pointer').isVisible(), true);
+        await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-snap.png' });
         await page.waitForFunction(
             () =>
                 globalThis.Numori.titleShowcase.chapter === 3 &&
@@ -120,7 +136,19 @@ async function review(testCase) {
         const prepared = await page.evaluate(() => globalThis.Numori.titleShowcase);
         assert.equal(prepared.equalsSpent, 0);
         assert.equal(prepared.produced, 0);
+        assert.equal(await page.locator('.title-demo-queue').isVisible(), true);
+        assert.match(await page.locator('.title-demo-queue').innerText(), /단독 출격/);
         await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-hold.png' });
+        await page.waitForFunction(
+            () =>
+                globalThis.Numori.titleShowcase.chapter === 3 &&
+                document.querySelector('.title-demo-lanes [data-flick="hold"]')?.getAttribute('data-ready') === 'false' &&
+                !document.querySelector('.title-demo-lanes')?.hidden,
+            null,
+            { timeout: 15000 },
+        );
+        assert.match(await page.locator('.title-demo-dispatch').textContent(), /조합 출격/);
+        await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-launch.png' });
         await page.waitForFunction(
             () => globalThis.Numori.titleShowcase.combinationDeployed > 0,
             null,
@@ -134,6 +162,26 @@ async function review(testCase) {
         assert.match(await page.locator('.title-demo-title').textContent(), /특수 병력 출격/);
         await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-result.png' });
         console.log('TITLE_COMBINATION_PASS ' + JSON.stringify(combined));
+        await page.waitForFunction(
+            () => globalThis.Numori.titleShowcase.chapter === 4 && globalThis.Numori.titleShowcase.held === 1,
+            null,
+            { timeout: 15000 },
+        );
+        assert.equal(await page.locator('.title-demo-queue').isVisible(), true);
+        assert.equal(await page.locator('.title-demo-expression').textContent(), '□');
+        assert.equal(await page.locator('.title-demo-queue.demo-active').count(), 1);
+        await page.screenshot({ path: screenshots + '/' + testCase.name + '-solo-slot.png' });
+        await page.waitForFunction(
+            () => globalThis.Numori.titleShowcase.chapter === 4 && globalThis.Numori.titleShowcase.soloReleased > 0,
+        );
+        const solo = await page.evaluate(() => globalThis.Numori.titleShowcase);
+        assert.equal(solo.held, 0);
+        assert.equal(solo.equalsSpent, 1);
+        assert.equal(solo.soloReleased, 15);
+        assert.equal(solo.produced, 15);
+        assert.equal(await page.locator('.title-demo-queue').isVisible(), false);
+        await page.screenshot({ path: screenshots + '/' + testCase.name + '-solo-released.png' });
+        console.log('TITLE_SOLO_PASS ' + JSON.stringify(solo));
     }
     if (testCase.name === 'desktop') {
         await page
