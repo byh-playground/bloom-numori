@@ -20,18 +20,30 @@ const screens = [
 ];
 const saveKey = 'numori.learning.coach.v1';
 async function pageFor(address, viewport, xp = 0, mockSpeech = false) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 1, serviceWorkers: 'block', hasTouch: viewport.width < 1000 });
+    const context = await browser.newContext({
+        viewport,
+        deviceScaleFactor: 1,
+        serviceWorkers: 'block',
+        hasTouch: viewport.width < 1000,
+    });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(({xp, mockSpeech}) => {
-        localStorage.setItem('numori.campaign.progress.v3', JSON.stringify({ xp, cleared: [] }));
-        if (mockSpeech && globalThis.speechSynthesis) {
-            globalThis.spoken = [];
-            globalThis.speechSynthesis.speak = (utterance) => globalThis.spoken.push({ text: utterance.text, lang: utterance.lang });
-            globalThis.speechSynthesis.cancel = () => {};
-        }
-    }, {xp, mockSpeech});
+    await page.addInitScript(
+        ({ xp, mockSpeech }) => {
+            localStorage.setItem(
+                'numori.campaign.progress.v3',
+                JSON.stringify({ xp, cleared: [] }),
+            );
+            if (mockSpeech && globalThis.speechSynthesis) {
+                globalThis.spoken = [];
+                globalThis.speechSynthesis.speak = (utterance) =>
+                    globalThis.spoken.push({ text: utterance.text, lang: utterance.lang });
+                globalThis.speechSynthesis.cancel = () => {};
+            }
+        },
+        { xp, mockSpeech },
+    );
     await page.goto(new URL('?debug=1&seed=193', address).href, { waitUntil: 'domcontentloaded' });
     await page.locator('#titleScreen [data-act="campaign"]').click();
     return { context, page, errors };
@@ -39,7 +51,7 @@ async function pageFor(address, viewport, xp = 0, mockSpeech = false) {
 async function enter(page, stage, skip = true) {
     await page.locator('#modal [data-stage="' + stage + '"]').click();
     const practice = page.locator('.kc-lesson');
-    if (skip && await practice.count()) await practice.locator('[data-coach="skip"]').click();
+    if (skip && (await practice.count())) await practice.locator('[data-coach="skip"]').click();
     if (skip) await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
 }
 async function fieldSize(page) {
@@ -49,7 +61,14 @@ async function sample(page) {
     return page.evaluate(() => {
         const { economy, battle, learning } = globalThis.Numori;
         const s = economy.sides[0];
-        return { goal: s.targets.summon, a: s.summonWitness.args[0].key, b: s.summonWitness.args[1].key, tick: battle.tick, xp: learning.profile.xp, hits: s.stats.hits };
+        return {
+            goal: s.targets.summon,
+            a: s.summonWitness.args[0].key,
+            b: s.summonWitness.args[1].key,
+            tick: battle.tick,
+            xp: learning.profile.xp,
+            hits: s.stats.hits,
+        };
     });
 }
 const key = (page, n) => page.locator('.ki-numbers [data-number="' + n + '"]');
@@ -68,7 +87,11 @@ try {
             const old = await pageFor(baseline, viewport);
             await enter(old.page, 1);
             before = await fieldSize(old.page);
-            await old.page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-before.jpg' });
+            await old.page.screenshot({
+                type: 'jpeg',
+                quality: 60,
+                path: capture + '/' + label + '-before.jpg',
+            });
             assert.deepEqual(old.errors, []);
             await old.context.close();
         }
@@ -77,8 +100,12 @@ try {
         await page.locator('.kc-lesson').waitFor();
         assert.equal(await page.locator('.kc-progress i').count(), 6);
         assert.equal(await page.locator('[data-coach="next"]').isDisabled(), true);
-        assert.equal(await page.evaluate(() => globalThis.Numori.battle), null);
-        await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-practice.jpg' });
+        assert.ok(await page.evaluate(() => !globalThis.Numori.battle));
+        await page.screenshot({
+            type: 'jpeg',
+            quality: 60,
+            path: capture + '/' + label + '-practice.jpg',
+        });
         if (viewport.width === 390) {
             await page.locator('[data-coach-number="2"]').click();
             assert.equal(await page.locator('[data-coach="next"]').isDisabled(), true);
@@ -97,9 +124,16 @@ try {
         assert.equal(await key(page, 3).locator('.kc-key-dots i').count(), 3);
         const after = await fieldSize(page);
         if (before) {
-            assert.ok(after.width >= before.width - 2 && after.height >= before.height - 4, 'field shrank: ' + JSON.stringify({before, after}));
+            assert.ok(
+                after.width >= before.width - 2 && after.height >= before.height - 4,
+                'field shrank: ' + JSON.stringify({ before, after }),
+            );
         }
-        await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-after.jpg' });
+        await page.screenshot({
+            type: 'jpeg',
+            quality: 60,
+            path: capture + '/' + label + '-after.jpg',
+        });
         await page.locator('[data-action="hint"]').click();
         assert.equal(await state(page).getAttribute('data-hint-level'), '1');
         assert.equal(await state(page).getAttribute('data-learning-hold'), 'true');
@@ -112,7 +146,11 @@ try {
         assert.equal(await page.locator('.ki-numbers .is-suggested').count(), 0);
         await page.locator('[data-action="hint"]').click();
         assert.equal(await page.locator('.ki-numbers .is-suggested').count(), 1);
-        await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-hint.jpg' });
+        await page.screenshot({
+            type: 'jpeg',
+            quality: 60,
+            path: capture + '/' + label + '-hint.jpg',
+        });
         await answer(page, s);
         assert.equal(await state(page).getAttribute('data-answer-state'), 'correct');
         assert.equal(await state(page).getAttribute('data-learning-hold'), 'false');
@@ -144,18 +182,29 @@ try {
             assert.ok(spoken.some((s) => s.lang === 'ko-KR' && s.text.includes('친구')));
         }
         assert.deepEqual(errors, []);
-        console.log('COACH_PASS', JSON.stringify({ label, before, after, totals: totals.results[1] }));
+        console.log(
+            'COACH_PASS',
+            JSON.stringify({ label, before, after, totals: totals.results[1] }),
+        );
         await context.close();
     }
-    for (const [stage, correctChoices] of [[2, [3, 0]], [4, [6, 6]], [5, [3, 2]]]) {
-        const {context, page, errors} = await pageFor(url, {width:390,height:844}, (stage - 1) * 150);
+    for (const [stage, correctChoices] of [
+        [2, [3, 0]],
+        [4, [6, 6]],
+        [5, [3, 2]],
+    ]) {
+        const { context, page, errors } = await pageFor(
+            url,
+            { width: 390, height: 844 },
+            (stage - 1) * 150,
+        );
         await enter(page, stage, false);
         for (const n of correctChoices) {
             await page.locator('[data-coach-number="' + n + '"]').click();
             await page.locator('[data-coach="next"]').click();
         }
-        await state(page).waitFor({timeout:30000});
-        assert.equal((await sample(page)).xp, (stage-1)*150);
+        await state(page).waitFor({ timeout: 30000 });
+        assert.equal((await sample(page)).xp, (stage - 1) * 150);
         assert.equal(await state(page).getAttribute('data-stage'), String(stage));
         assert.deepEqual(errors, []);
         console.log('COACH_PASS lesson', stage);

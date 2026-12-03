@@ -264,7 +264,8 @@
                 (progress.next === null
                     ? ''
                     : '<small>최신 스테이지에서 150 XP를 모으면 다음 단계가 열려요.</small>') +
-                '</section>' + button('learnBasics', '수 개념 연습', 'kc-open-practice') +
+                '</section>' +
+                button('learnBasics', '수 개념 연습', 'kc-open-practice') +
                 '<h3 class="campaign-chapter">기초 연산 <small>1~7</small></h3>' +
                 '<div class="learning-stages" aria-label="기초 연산 스테이지">' +
                 renderStages('kids') +
@@ -281,7 +282,12 @@
         const lesson = Learning.stage(stage);
         if (!lesson || !Learning.canPlay(learningProfile(), stage)) return;
         const profile = learningProfile();
-        if (Coach.introStages.includes(stage) && !coaching.seen(stage) && !profile.cleared.includes(stage) && Learning.progress(profile).level === stage) {
+        if (
+            Coach.introStages.includes(stage) &&
+            !coaching.seen(stage) &&
+            !profile.cleared.includes(stage) &&
+            Learning.progress(profile).level === stage
+        ) {
             openConceptPractice(stage);
             return;
         }
@@ -844,7 +850,8 @@
                   },
                   onLearningHold: setLearningHold,
                   onSuccess: (_, learningOutcome) => {
-                      if (!adultMode) coaching.record(economy.sides[localSide].kidStage, learningOutcome);
+                      if (!adultMode)
+                          coaching.record(economy.sides[localSide].kidStage, learningOutcome);
                   },
                   onExact: () => audio.play('ready'),
                   onLevelUp: () => audio.play('bonus'),
@@ -1092,7 +1099,14 @@
                 '</p></section>';
             if (stage <= 7) {
                 const counts = coaching.stats(stage);
-                rewardMessage += '<section class="learning-result"><strong>이 판의 누적 연습</strong><dl><dt>힌트 없이 한 번에</dt><dd>' + counts.independent + '회</dd><dt>다시 풀어 정답</dt><dd>' + counts.retried + '회</dd><dt>도움 받아 정답</dt><dd>' + counts.assisted + '회</dd></dl><small>연습 기록은 전투 XP와 별개예요.</small></section>';
+                rewardMessage +=
+                    '<section class="learning-result"><strong>이 판의 누적 연습</strong><dl><dt>힌트 없이 한 번에</dt><dd>' +
+                    counts.independent +
+                    '회</dd><dt>다시 풀어 정답</dt><dd>' +
+                    counts.retried +
+                    '회</dd><dt>도움 받아 정답</dt><dd>' +
+                    counts.assisted +
+                    '회</dd></dl><small>연습 기록은 전투 XP와 별개예요.</small></section>';
             }
         } else if (won && match?.role === 'solo' && !tutorialRunning) {
             const drop = NumoriPerks.recordWin(perkProfile);

@@ -60,7 +60,13 @@ globalThis.NumoriKids = (() => {
             meaningful(op, ast.args[0].key, ast.args[1].key)
         );
     }
-    function chooseGoal(inventory, level, previous = null, rng = Math.random, introductory = false) {
+    function chooseGoal(
+        inventory,
+        level,
+        previous = null,
+        rng = Math.random,
+        introductory = false,
+    ) {
         const math = globalThis.MathCore;
         const candidates = [];
         const allowed = ops(level);
@@ -89,7 +95,8 @@ globalThis.NumoriKids = (() => {
         if (!candidates.length) return null;
         // Revisit an earlier operator after mixed levels, but avoid repeating the
         // same question when more than one valid combination exists.
-        const small = introductory && level === 1 ? candidates.filter((entry) => entry.target <= 5) : [];
+        const small =
+            introductory && level === 1 ? candidates.filter((entry) => entry.target <= 5) : [];
         const suitable = small.length ? small : candidates;
         const different = suitable.filter(
             (entry) => entry.target !== previous?.target || entry.op !== previous?.op,

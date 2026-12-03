@@ -265,7 +265,10 @@ globalThis.NumoriKidsEditor = (() => {
                 } else {
                     actual = formatValue(result.value);
                     const gap = Math.abs(target.goal - result.value);
-                    message = result.value < target.goal ? formatValue(gap) + ' 더 필요해요' : formatValue(gap) + ' 더 많아요';
+                    message =
+                        result.value < target.goal
+                            ? formatValue(gap) + ' 더 필요해요'
+                            : formatValue(gap) + ' 더 많아요';
                 }
             } else if (check.matched) {
                 status = '✓ 정답';
@@ -385,21 +388,34 @@ globalThis.NumoriKidsEditor = (() => {
                 resume.setAttribute('aria-label', '학습 도움을 닫고 전투 재개');
                 const hintButton = $('[data-action="hint"]');
                 hintButton.disabled = !target.op || rawCorrect;
-                hintButton.textContent = hintLevel === 0 ? '💡 힌트' : hintLevel === 1 ? '그림 힌트' : hintLevel === 2 ? '정답 보기' : '다시 보기';
+                hintButton.textContent =
+                    hintLevel === 0
+                        ? '💡 힌트'
+                        : hintLevel === 1
+                          ? '그림 힌트'
+                          : hintLevel === 2
+                            ? '정답 보기'
+                            : '다시 보기';
                 let markup = '';
                 if (target.op) {
                     if (rawCorrect) {
-                        markup = Coach.quantity(target.goal) || Coach.model(target.op, Number(digits[0]), Number(digits[1]));
+                        markup =
+                            Coach.quantity(target.goal) ||
+                            Coach.model(target.op, Number(digits[0]), Number(digits[1]));
                     } else if (ready && check.result) {
                         markup = Coach.compare(check.result.value, target.goal);
                     }
                     if (!rawCorrect && sample && hintLevel >= 2) {
                         const a = sample[0].key;
                         const b = sample[1].key;
-                        markup = Coach.model(target.op, Number(a), Number(b)) || Coach.quantity(target.goal);
+                        markup =
+                            Coach.model(target.op, Number(a), Number(b)) ||
+                            Coach.quantity(target.goal);
                         if (hintLevel >= 3) {
                             markup = a + ' ' + K.symbol[target.op] + ' ' + b + ' = ' + target.goal;
-                            const recommended = element.querySelector('[data-number="' + sample[selected].key + '"]');
+                            const recommended = element.querySelector(
+                                '[data-number="' + sample[selected].key + '"]',
+                            );
                             recommended?.classList.add('is-suggested');
                         }
                     }
@@ -482,7 +498,9 @@ globalThis.NumoriKidsEditor = (() => {
                 const sample = target.sample?.args;
                 if (
                     sample &&
-                    (adult ? hintRequested || mistakes >= 2 || target.solved === 0 : hintLevel >= 3) &&
+                    (adult
+                        ? hintRequested || mistakes >= 2 || target.solved === 0
+                        : hintLevel >= 3) &&
                     digits[selected] === sample[selected].key
                 ) {
                     const next = digits.findIndex((digit, i) => digit !== sample[i].key);
@@ -501,7 +519,8 @@ globalThis.NumoriKidsEditor = (() => {
                     { duration: 160, easing: 'ease-out' },
                 );
             }
-            if (!adult && formula && previous !== n) Coach.speak($('.ki-feedback-message').textContent);
+            if (!adult && formula && previous !== n)
+                Coach.speak($('.ki-feedback-message').textContent);
             options.onChange?.(formula);
         }
         function pickSlot(i) {
@@ -620,7 +639,15 @@ globalThis.NumoriKidsEditor = (() => {
             else if ('slot' in node.dataset) pickSlot(Number(node.dataset.slot));
             else if (!adult && node.dataset.action === 'voice') {
                 const target = current();
-                Coach.speak(checkAnswer(target, ast()).matched ? '잘했어! 출격할 수 있어.' : Coach.guidance[target.op] + ' 목표는 ' + target.goal + '이야. ' + $('.ki-feedback-message').textContent);
+                Coach.speak(
+                    checkAnswer(target, ast()).matched
+                        ? '잘했어! 출격할 수 있어.'
+                        : Coach.guidance[target.op] +
+                              ' 목표는 ' +
+                              target.goal +
+                              '이야. ' +
+                              $('.ki-feedback-message').textContent,
+                );
             } else if (!adult && node.dataset.action === 'resume') {
                 holdDismissed = true;
                 hintLevel = 0;
@@ -633,10 +660,24 @@ globalThis.NumoriKidsEditor = (() => {
                     holdDismissed = false;
                     const target = current();
                     if (hintLevel === 3 && target.sample) {
-                        const next = digits.findIndex((digit, i) => digit !== target.sample.args[i].key);
+                        const next = digits.findIndex(
+                            (digit, i) => digit !== target.sample.args[i].key,
+                        );
                         if (next >= 0) selected = next;
                     }
-                    Coach.speak(hintLevel === 3 && target.sample ? target.sample.args[0].key + ' ' + {add:'더하기',sub:'빼기',mul:'곱하기',div:'나누기'}[target.op] + ' ' + target.sample.args[1].key + '는 ' + target.goal : Coach.guidance[target.op]);
+                    Coach.speak(
+                        hintLevel === 3 && target.sample
+                            ? target.sample.args[0].key +
+                                  ' ' +
+                                  { add: '더하기', sub: '빼기', mul: '곱하기', div: '나누기' }[
+                                      target.op
+                                  ] +
+                                  ' ' +
+                                  target.sample.args[1].key +
+                                  '는 ' +
+                                  target.goal
+                            : Coach.guidance[target.op],
+                    );
                     refresh();
                     return;
                 }
