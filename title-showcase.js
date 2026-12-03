@@ -138,8 +138,7 @@ globalThis.NumoriTitleShowcase = (() => {
         host.append(bench);
 
         const picker = NumoriUnitPicker.mini(host);
-        const lanes = view.createSnapCue();
-        lanes.classList.add('title-demo-lanes');
+        const lanes = view.createSnapCue('title-demo-lanes');
         host.append(lanes);
         const pointer = document.createElement('i');
         pointer.className = 'title-demo-pointer';
