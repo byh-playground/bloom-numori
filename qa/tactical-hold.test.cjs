@@ -39,19 +39,29 @@ function create(seed = 19) {
     };
     return { battle, economy, side, hold, produce, step };
 }
-test('one paid reservation; duplicate hold rejected; single release has no new cost', () => {
+test('zero equals can hold; duplicate hold rejected; single release pays once', () => {
     const m = create();
+    m.side.inventory['='] = 0;
     const h = m.hold();
     assert.equal(h.prepared, 24);
+    assert.equal(m.side.inventory['8'], 7);
+    assert.equal(m.side.inventory['4'], 7);
+    assert.equal(m.side.inventory.mul, 7);
+    assert.equal(m.side.stats.spent['='] ?? 0, 0);
     assert.equal(m.battle.count(0), 0);
     assert.equal(m.battle.reservedPopulation(0), 24);
     assert.equal(m.hold().ok, false);
-    assert.equal(m.side.inventory['='], 4);
+    assert.equal(m.side.inventory['='], 0);
+    assert.equal(m.economy.release(0, 0, 'supply').ok, false);
+    assert.equal(m.side.held.length, 1);
+    m.side.inventory['='] = 1;
     m.economy.time = 120;
     assert.equal(m.economy.heldCount(0, 0), 24);
     const out = m.economy.release(0, 0, 'supply');
     assert.equal(out.actual, 24);
-    assert.equal(m.side.inventory['='], 4);
+    assert.equal(m.side.inventory['='], 0);
+    assert.equal(m.side.stats.spent['='], 1);
+    assert.equal(m.economy.release(0, 0, 'supply').ok, false);
     assert.equal(m.battle.count(0), 24);
 });
 test('all fifteen material pairs, all eight results; no ordinary leftovers; eight ticks to release', () => {
@@ -62,11 +72,13 @@ test('all fifteen material pairs, all eight results; no ordinary leftovers; eigh
             for (let j = i; j < types.length; j++) {
                 const m = create(seed);
                 assert.equal(m.hold(types[i]).ok, true);
+                assert.equal(m.side.inventory['='], 5);
                 const out = m.produce(types[j], 'upper');
                 assert.equal(out.ok, true);
                 assert.equal(out.combination, true);
                 assert.equal(out.actual, Battle.specialTypes[out.unitType].count);
-                assert.equal(m.side.inventory['='], 3);
+                assert.equal(m.side.inventory['='], 4);
+                assert.equal(m.side.stats.spent['='], 1);
                 assert.equal(m.side.held.length, 0);
                 assert.equal(m.battle.reservedPopulation(0), out.actual);
                 m.step(7);

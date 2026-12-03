@@ -820,7 +820,7 @@
             }
             const perks = globalThis.NumoriPerks;
             if (combination) {
-                /* Both paid waves become one fixed-size special squad. */
+                /* Both material waves become one fixed-size special squad. */
             } else if (side === 0 && this.activePerks.length && perks) {
                 const facts = perks.equationFacts(ast, result.cost, M);
                 const flank = !forHold && perks.flankReady(this.routeHistory[side], route);
@@ -844,7 +844,7 @@
                 if ((s.inventory[k] || 0) - (reserved[k] || 0) < n)
                     return fail('사용할 수 있는 블록이 부족해요.');
             }
-            if (!(s.inventory['='] > 0)) return fail('출격할 등호가 부족해요.');
+            if (!forHold && !(s.inventory['='] > 0)) return fail('출격할 등호가 부족해요.');
             preview.ok = true;
             return preview;
         }
@@ -904,8 +904,8 @@
             else if (previous >= this.config.equalsCap || !s.equalsNextMs)
                 s.equalsNextMs = Math.round(this.time * 1000) + this.config.equalsChargeMs;
         }
-        #paySummon(s, cost) {
-            for (const [key, n] of Object.entries({ ...cost, '=': 1 })) {
+        #paySummon(s, cost, spendEquals = true) {
+            for (const [key, n] of Object.entries(spendEquals ? { ...cost, '=': 1 } : cost)) {
                 if (key === '=') this.#changeEquals(s, -n);
                 else s.inventory[key] -= n;
                 increment(s.stats.spent, key, n);
@@ -997,8 +997,7 @@
             stats.maxValue = Math.max(stats.maxValue, p.value);
             return outcome;
         }
-        // A held order is a paid summon right, NOT an AST waiting for re-validation.
-        // The two orders reserve population capacity without adding simulation units.
+        // Held orders pay for formula blocks and reserve population, but not the launch token.
         hold(side, type, ast, reserved = {}, unitType = null) {
             if (this.kidsMode && side === 0)
                 return { ok: false, reason: '학습 모드에서는 바로 출격해요.' };
@@ -1012,7 +1011,7 @@
                 };
             const p = this.preview(side, type, ast, reserved, 'bridge', true, unitType);
             if (!p.ok) return p;
-            this.#paySummon(s, p.cost);
+            this.#paySummon(s, p.cost, false);
             const order = {
                 unitType: p.unitType,
                 unitReason: p.unitReason,
@@ -1044,7 +1043,7 @@
                 prepared: order.raw,
             };
         }
-        // Preparing a unit wave is prepaid; no timer or hidden loss punishes waiting.
+        // Prepared troops do not expire; the equals token is paid on launch.
         heldCount(side, slot) {
             return this.sides[side].held[slot]?.raw ?? 0;
         }
@@ -1055,6 +1054,7 @@
                 return { ok: false, reason: '출격 대기 슬롯을 확인하세요.' };
             if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
+            if (!(s.inventory['='] > 0)) return { ok: false, reason: '출격할 등호가 부족해요.' };
             const order = s.held[slot];
             const others = s.held.reduce((sum, held, i) => sum + (i === slot ? 0 : held.raw), 0);
             const room = Math.max(
@@ -1076,6 +1076,7 @@
             const primaryActual =
                 basePrimary + Math.min(Math.max(0, room - basePrimary - copyActual), extra);
             const raw = order.raw + extra;
+            this.#paySummon(s, {});
             const bonus = waveBonus(s, order.unitType, this.time, true);
             const outcome = {
                 ...order,
@@ -1111,13 +1112,17 @@
         // Two prepared waves are released as one authoritative command.
         // Validate capacity and route first to prevent partial consumption.
         releaseAll(side, route = 'bridge') {
-            const held = this.sides[side].held;
+            const s = this.sides[side];
+            const held = s.held;
             if (this.strategyEnabled)
                 return { ok: false, reason: '다음 수식으로 조합 출격하세요.' };
             if (held.length !== HOLD_SLOTS)
                 return { ok: false, reason: '함께 출격할 병력 2개를 준비하세요.' };
             if (this.battle.winner !== -1 || !Object.hasOwn(this.battle.layout.routes, route))
                 return { ok: false, reason: '지금은 출격할 수 없어요.' };
+            if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
+            if ((s.inventory['='] || 0) < held.length)
+                return { ok: false, reason: '출격할 등호가 부족해요.' };
             const reserved = held.reduce((total, order) => total + order.raw, 0);
             if (this.battle.count(side) + reserved > this.config.armyLimit)
                 return { ok: false, reason: '병력 상한을 확인하세요.' };
