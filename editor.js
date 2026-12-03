@@ -456,7 +456,8 @@
             const formula = M.format(solution);
             const copy = '추천 ' + formula + (saving > 0 ? ' · ' + saving + '개 절약' : '');
             write('.ne-reference', escapeHtml(copy));
-            reference.title = '추천 풀이: ' + formula + (saving > 0 ? ' · 블록 ' + saving + '개 절약' : '');
+            reference.title =
+                '추천 풀이: ' + formula + (saving > 0 ? ' · 블록 ' + saving + '개 절약' : '');
             reference.hidden = false;
         }
         function renderDraft(result, heldCount, valid, blocked = false) {
