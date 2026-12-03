@@ -24,6 +24,12 @@ globalThis.NumoriTitleShowcase = (() => {
             mode: 'battle',
         },
         {
+            title: '병력을 준비하고 조합해요',
+            detail: '첫 식은 병력 준비 · 새 식은 조합 출격',
+            length: 6500,
+            mode: 'combination',
+        },
+        {
             title: '병종을 골라 연구해요',
             detail: '연구를 누르고 병종에서 놓아요. 수식 3연속 정답!',
             length: 5300,
@@ -39,6 +45,8 @@ globalThis.NumoriTitleShowcase = (() => {
     const totalDuration = chapters.reduce((sum, chapter) => sum + chapter.length, 0);
     const formula = MathCore.op('add', MathCore.num('5'), MathCore.num('5'));
     const answer = MathCore.evaluate(formula);
+    const combinationFormula = MathCore.op('mul', MathCore.num('8'), MathCore.num('4'));
+    const combinationAnswer = MathCore.evaluate(combinationFormula).value;
     if (!answer.ok || answer.value !== 10)
         throw new Error('Title showcase sample equation is invalid.');
 
@@ -77,18 +85,24 @@ globalThis.NumoriTitleShowcase = (() => {
         const demoType = 'archer';
         let previewCount = Economy.config.baseBatch[demoType] * Economy.config.troopMultiplier;
         let demoLaunched = false;
+        let demoHeld = false;
+        let demoCombination = null;
         let demoResearchStep = -1;
         let demoResearchFormula = '';
         let failed = false;
         let preparing = false;
 
-        function makeBattle(siege = false) {
+        function makeBattle(siege = false, combination = false) {
             const sim = Battle.create(siege ? 833 : 749);
             const resources = new Economy({
                 seed: siege ? 833 : 749,
                 battle: sim,
                 computerOpponent: false,
-                config: { initial: { 5: 2, add: 1, '=': 3 } },
+                config: {
+                    initial: combination
+                        ? { 5: 2, add: 1, 8: 1, 4: 1, mul: 1, '=': 3 }
+                        : { 5: 2, add: 1, '=': 3 },
+                },
             });
             resources.sides[0].targets.summon = answer.value;
             if (siege) {
@@ -136,8 +150,8 @@ globalThis.NumoriTitleShowcase = (() => {
             return { battle: sim, economy: resources };
         }
 
-        function resetScene(siege, now) {
-            ({ battle, economy } = makeBattle(siege));
+        function resetScene(siege, now, combination = false) {
+            ({ battle, economy } = makeBattle(siege, combination));
             world.resetPresentation({ battle, economy }, now);
             world.battle();
             // A fixed, wider view is easier to read at phone size than the
@@ -151,17 +165,20 @@ globalThis.NumoriTitleShowcase = (() => {
             if (index === 0) {
                 resetScene(false, now);
                 demoLaunched = false;
+                demoHeld = false;
+                demoCombination = null;
                 demoResearchStep = -1;
                 demoResearchFormula = '';
             }
-            if (index === 3) {
+            if (index === 3) resetScene(false, now, true);
+            if (index === 4) {
                 resetScene(false, now);
                 // Showcase-only stock; never reads or modifies a player's match.
                 const stock = economy.sides[0].inventory;
                 for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)])
                     stock[key] = 30;
             }
-            if (index === 4) resetScene(true, now);
+            if (index === 5) resetScene(true, now);
             picker.hide();
             lanes.hidden = true;
             expression.hidden = goal.hidden = amount.hidden = false;
@@ -223,6 +240,56 @@ globalThis.NumoriTitleShowcase = (() => {
             } else if (chapterIndex === 2) {
                 expression.textContent = '자동 이동 · 자동 전투';
             } else if (chapterIndex === 3) {
+                const s = economy.sides[0];
+                if (chapterElapsed >= 1100 && !demoHeld) {
+                    const held = economy.hold(0, 'summon', formula, {}, 'shield');
+                    if (!held.ok) throw new Error('Title preparation failed: ' + held.reason);
+                    demoHeld = true;
+                    // Two reproducible example goals in this isolated demonstration.
+                    s.targets.summon = combinationAnswer;
+                }
+                if (chapterElapsed >= 3400 && !demoCombination) {
+                    const outcome = economy.produce(
+                        0,
+                        'summon',
+                        combinationFormula,
+                        {},
+                        'bridge',
+                        demoType,
+                    );
+                    if (!outcome.ok || !outcome.combination)
+                        throw new Error('Title combination failed: ' + outcome.reason);
+                    demoCombination = outcome;
+                    world.followDeployment(outcome.route, outcome.unitType);
+                }
+                if (demoCombination) {
+                    const deployed = s.stats.byType[demoCombination.unitType] > 0;
+                    goal.textContent = '= 1개';
+                    expression.textContent = deployed
+                        ? Battle.specialTypes[demoCombination.unitType].name
+                        : '방패병 + 궁병';
+                    amount.textContent = deployed ? demoCombination.actual + '명' : '조합 중';
+                    title.textContent = deployed ? '특수 병력 출격!' : '두 병력을 조합해요';
+                    detail.textContent = deployed
+                        ? '두 재료를 소비 · 특수 병력만 출격'
+                        : '조합 출격할 때 등호 1개 사용';
+                } else if (demoHeld) {
+                    goal.textContent = '준비 완료';
+                    expression.textContent =
+                        chapterElapsed < 2000
+                            ? '방패병 대기'
+                            : MathCore.format(combinationFormula) + ' = ' + combinationAnswer;
+                    amount.textContent = '궁병';
+                    title.textContent = '새 식으로 조합 출격';
+                    detail.textContent = '대기 병력과 새 병력이 합쳐져요.';
+                } else {
+                    goal.textContent = '목표 ' + answer.value;
+                    expression.textContent = MathCore.format(formula) + ' = ' + answer.value;
+                    amount.textContent = '준비';
+                    title.textContent = '출격 대신 병력 준비';
+                    detail.textContent = '방패병 준비 · 등호는 쓰지 않아요.';
+                }
+            } else if (chapterIndex === 4) {
                 if (chapterElapsed < 1500) {
                     expression.hidden = goal.hidden = amount.hidden = true;
                     picker.show(chapterElapsed >= 700 ? demoType : null, 'research');
@@ -284,8 +351,8 @@ globalThis.NumoriTitleShowcase = (() => {
             chapterElapsed = position;
             accumulator += delta;
             while (accumulator >= 100 && battle.winner === -1) {
-                battle.step(0.1);
                 economy.tick(0.1);
+                battle.step(0.1);
                 world.capture({ battle, economy }, now);
                 accumulator -= 100;
             }
@@ -390,6 +457,13 @@ globalThis.NumoriTitleShowcase = (() => {
                     units: battle?.units.length ?? 0,
                     wave: previewCount,
                     researchLevel: battle?.researchLevels[0][demoType] ?? 0,
+                    held: economy?.sides[0].held.length ?? 0,
+                    equalsSpent: economy?.sides[0].stats.spent['='] ?? 0,
+                    combinationType: demoCombination?.unitType ?? null,
+                    combinationDeployed:
+                        (demoCombination &&
+                            economy?.sides[0].stats.byType[demoCombination.unitType]) ||
+                        0,
                     produced: economy?.sides[0].stats.produced ?? 0,
                     backend: world?.renderStats.backend ?? null,
                     drawCalls: world?.renderStats.drawCalls ?? 0,

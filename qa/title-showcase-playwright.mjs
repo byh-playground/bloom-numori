@@ -109,6 +109,32 @@ async function review(testCase) {
     await page.locator('.title-demo-toggle').click();
     assert.equal((await page.evaluate(() => globalThis.Numori.titleShowcase)).playing, false);
     await page.locator('.title-demo-toggle').click();
+    if (['desktop', 'portrait-320'].includes(testCase.name)) {
+        await page.waitForFunction(
+            () =>
+                globalThis.Numori.titleShowcase.chapter === 3 &&
+                globalThis.Numori.titleShowcase.held === 1,
+            null,
+            { timeout: 25000 },
+        );
+        const prepared = await page.evaluate(() => globalThis.Numori.titleShowcase);
+        assert.equal(prepared.equalsSpent, 0);
+        assert.equal(prepared.produced, 0);
+        await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-hold.png' });
+        await page.waitForFunction(
+            () => globalThis.Numori.titleShowcase.combinationDeployed > 0,
+            null,
+            { timeout: 15000 },
+        );
+        const combined = await page.evaluate(() => globalThis.Numori.titleShowcase);
+        assert.equal(combined.held, 0);
+        assert.equal(combined.equalsSpent, 1);
+        assert.equal(combined.produced, combined.combinationDeployed);
+        assert.ok(combined.combinationDeployed >= 1 && combined.combinationDeployed <= 3);
+        assert.match(await page.locator('.title-demo-title').textContent(), /특수 병력 출격/);
+        await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-result.png' });
+        console.log('TITLE_COMBINATION_PASS ' + JSON.stringify(combined));
+    }
     if (testCase.name === 'desktop') {
         await page
             .locator('.up-mini[data-mode="research"]:not([hidden])')

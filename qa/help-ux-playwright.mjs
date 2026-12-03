@@ -97,7 +97,12 @@ async function check(view) {
     assert.equal(await page.locator('.help-simple > p').count(), 5);
     await page.locator('#modal [data-act="close"]').click();
     await page.locator('#gameScreen [data-act="units"]').click();
-    assert.equal(await page.locator('.unit-key > li').count(), 5);
+    const unitRows = await page.locator('.unit-key > li > b').allTextContents();
+    const expectedUnits = await page.evaluate(() =>
+        Object.values(globalThis.Battle.allTypes).map((unit) => unit.name),
+    );
+    assert.equal(unitRows.length, 13);
+    assert.deepEqual(unitRows.slice().sort(), expectedUnits.slice().sort());
     assert.equal(await page.locator('.unit-key .role-description').count(), 0);
     await page.locator('#modal [data-act="close"]').click();
 
@@ -108,7 +113,7 @@ async function check(view) {
                 view: view.name,
                 coreChars: core.length,
                 practiceSteps: 3,
-                unitRows: 5,
+                unitRows: unitRows.length,
                 advancedClosed: true,
             }),
     );

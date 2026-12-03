@@ -1,5 +1,5 @@
 /* First-time experience observes authoritative solo-match actions.
- * Only the explicit tutorial may request the Economy's first-research practice support.
+ * Only the explicit tutorial may request the Economy's practice support.
  * Normal AI and campaign coaching never modify match resources or rules. */
 globalThis.NumoriFTUE = (() => {
     'use strict';
@@ -85,6 +85,7 @@ globalThis.NumoriFTUE = (() => {
         let launched = false;
         let lessonDone = false;
         let recommendedType = null;
+        let combinationType = null;
         let lastResearchResult = null;
 
         function removeFocus() {
@@ -98,7 +99,7 @@ globalThis.NumoriFTUE = (() => {
             }
             suggested?.classList.add('is-ftue-suggested');
         }
-        function paintResearch(next, caption, copy, node) {
+        function paintPractice(next, caption, copy, node) {
             if (!active) return;
             stage = next;
             need = '';
@@ -109,7 +110,7 @@ globalThis.NumoriFTUE = (() => {
             if (label.textContent !== caption) label.textContent = caption;
             if (message.textContent !== copy) message.textContent = copy;
             skip.textContent = '건너뛰기';
-            skip.setAttribute('aria-label', '연구 안내 건너뛰기');
+            skip.setAttribute('aria-label', '연습 안내 건너뛰기');
             focus(node);
         }
         function editorControl(selector) {
@@ -120,7 +121,7 @@ globalThis.NumoriFTUE = (() => {
             const option = document.querySelector(
                 '.up-picker[data-mode="research"]:not([hidden]) [data-unit-choice="' + unit + '"]',
             );
-            paintResearch(
+            paintPractice(
                 'research-ready',
                 '연구 연습 · 문제당 ' + economy.researchDuration(1) / 1000 + '초',
                 retry
@@ -137,7 +138,7 @@ globalThis.NumoriFTUE = (() => {
             const formula = M.format(sample) + ' = ' + r.question.target;
             const result = ast && M.evaluate(ast);
             if (Economy.researchMatches(result, r.question)) {
-                paintResearch(
+                paintPractice(
                     'research-submit',
                     caption,
                     '정답! 연구 제출을 눌러요. · ' +
@@ -152,10 +153,74 @@ globalThis.NumoriFTUE = (() => {
             const copy = step
                 ? step.label + ' 선택 · ' + formula
                 : '예: ' + formula + ' · 식을 고쳐봐요.';
-            paintResearch(
+            paintPractice(
                 'research-solve',
                 caption,
                 copy,
+                step
+                    ? editorControl(step.selector)
+                    : editorControl('[data-action="clear"]:enabled'),
+            );
+        }
+        function combinationPractice(s) {
+            const deployed = Battle.specialKeys.find((type) => s.stats.byType[type] > 0);
+            if (deployed) {
+                combinationType = deployed;
+                complete();
+                return;
+            }
+            if (s.pendingCombinations.length) {
+                paintPractice(
+                    'combo-reveal',
+                    '조합 연습 · 3/3',
+                    '조합 중! 특수 병력이 출격해요.',
+                    null,
+                );
+                return;
+            }
+            const held = s.held.length > 0;
+            const reserved = editor.otherCosts();
+            if (economy.prepareCombinationPractice(side, reserved)) editor.refresh();
+            const goal = s.targets.summon;
+            const sample = economy.summonHint(side, reserved);
+            const ast = editor.ast();
+            const result = economy.preview(
+                side,
+                'summon',
+                ast,
+                reserved,
+                route(),
+                !held,
+                editor.selectedType?.() ?? null,
+            );
+            const caption = held ? '조합 연습 · 2/3' : '조합 연습 · 1/3';
+            if (result.ok) {
+                paintPractice(
+                    held ? 'combo-launch' : 'combo-hold',
+                    caption,
+                    held
+                        ? '조합 출격! 두 병력이 특수 병력으로 바뀌어요. 등호 1개 사용.'
+                        : '출격 대신 병력 준비를 눌러요. 등호는 쓰지 않아요.',
+                    editorControl(held ? '[data-action="produce"]' : '[data-action="hold"]'),
+                );
+                return;
+            }
+            if (held && !(s.inventory['='] > 0) && MathCore.matches(MathCore.evaluate(ast), goal)) {
+                paintPractice(
+                    'combo-charge',
+                    caption,
+                    '식은 완성됐어요. 등호가 충전되면 조합 출격해요.',
+                    null,
+                );
+                return;
+            }
+            const step = guideActions(sample).find((action) => action.ast === JSON.stringify(ast));
+            const example = sample ? MathCore.format(sample) + ' = ' + goal : '';
+            const prefix = held ? '새 식을 만들어요. ' : '병력 준비용 식을 만들어요. ';
+            paintPractice(
+                'combo-solve',
+                caption,
+                prefix + (step ? step.label + ' 선택 · ' + example : example || '블록을 모아요.'),
                 step
                     ? editorControl(step.selector)
                     : editorControl('[data-action="clear"]:enabled'),
@@ -167,10 +232,12 @@ globalThis.NumoriFTUE = (() => {
             if (practice) {
                 const result = economy.sides[side].researchResult;
                 const detail = result && Battle.research[result.type][result.level - 1]?.detail;
-                label.textContent = '연구 완료!';
-                message.textContent = detail
-                    ? Battle.types[result.type].name + ' · ' + detail + ' 강화! 적 본진을 부숴요.'
-                    : '출격과 연구 연습 성공! 적 본진을 부숴요.';
+                label.textContent = '조합 완료!';
+                message.textContent =
+                    Battle.specialTypes[combinationType].name +
+                    ' 출격! ' +
+                    (detail ? '연구도 완료했어요. ' : '') +
+                    '적 본진을 부숴요.';
             }
             window.clearTimeout(timer);
             timer = window.setTimeout(() => dismiss(false), 4600);
@@ -185,7 +252,7 @@ globalThis.NumoriFTUE = (() => {
             if (Object.values(economy.battle.researchLevels[side]).some(Boolean)) {
                 lessonDone = true;
                 if (launched) {
-                    complete();
+                    combinationPractice(s);
                     return;
                 }
                 // A player may learn research before deploying; resume the unfinished lesson.
@@ -278,7 +345,7 @@ globalThis.NumoriFTUE = (() => {
             } else {
                 label.textContent = '첫 출격 성공!';
                 message.textContent =
-                    '병사는 자동으로 싸워요. 연구도 누르고 병종에서 놓아요. 적 본진을 부수세요!';
+                    '병력 준비 후 새 식으로 조합 출격할 수 있어요. 적 본진을 부수세요!';
             }
             skip.textContent = stage === 'success' ? '닫기' : '건너뛰기';
             skip.setAttribute(
@@ -288,12 +355,11 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function onExpression(ast) {
-            if (
-                !active ||
-                stage === 'success' ||
-                (practice && (launched || economy.sides[side].research))
-            )
+            if (!active || stage === 'success') return;
+            if (practice && (launched || economy.sides[side].research)) {
+                refresh();
                 return;
+            }
             if (!ast) {
                 show('start', 'number');
                 return;
@@ -323,7 +389,11 @@ globalThis.NumoriFTUE = (() => {
             if (practice) {
                 if (launched) return;
                 launched = true;
-                recommendedType = outcome.unitType ?? editor.selectedType?.() ?? 'archer';
+                recommendedType =
+                    outcome.materials?.[0] ??
+                    outcome.unitType ??
+                    editor.selectedType?.() ??
+                    'archer';
                 if (
                     !lessonDone &&
                     !Object.values(economy.battle.researchLevels[side]).some(Boolean)
@@ -331,6 +401,8 @@ globalThis.NumoriFTUE = (() => {
                     researchReady();
                     return;
                 }
+                refresh();
+                return;
             }
             complete();
         }
@@ -363,6 +435,7 @@ globalThis.NumoriFTUE = (() => {
                     practice,
                     launched,
                     lessonDone,
+                    combinationType,
                 };
             },
         };

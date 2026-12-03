@@ -243,9 +243,78 @@ async function tutorialResearch(view) {
                 step + 1,
             );
     }
-    await page.locator('#guide[data-step="success"]').waitFor();
+    await page.locator('#guide[data-step="combo-solve"]').waitFor();
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 1);
-    assert.match(await banner.innerText(), /체력|방패병/);
+    assert.match(await banner.innerText(), /병력 준비/);
+    const snapshot = () =>
+        page.evaluate(() => {
+            const { economy } = globalThis.Numori;
+            const s = economy.sides[0];
+            return {
+                spent: s.stats.spent['='] ?? 0,
+                held: s.held.length,
+                combinations: s.stats.combinations,
+                pending: s.pendingCombinations.length,
+                special: globalThis.Battle.specialKeys.reduce(
+                    (sum, type) => sum + (s.stats.byType[type] || 0),
+                    0,
+                ),
+            };
+        });
+    const beforeCombo = await snapshot();
+    const solveCombo = async (targetStage) => {
+        for (let step = 0; step < 12; step++) {
+            const stage = await banner.getAttribute('data-step');
+            if (stage === targetStage) return;
+            if (stage === 'combo-charge') {
+                await page.locator('#guide[data-step="combo-launch"]').waitFor({ timeout: 10000 });
+                return;
+            }
+            assert.equal(stage, 'combo-solve');
+            const next = page.locator('#editor .ne-key.is-ftue-suggested');
+            await next.waitFor();
+            await next.click();
+            await page.waitForTimeout(160);
+        }
+        assert.fail('combination hint did not reach ' + targetStage);
+    };
+    await solveCombo('combo-hold');
+    await page.locator('#guide[data-step="combo-hold"]').waitFor();
+    assert.match(await banner.innerText(), /등호는 쓰지 않아요/);
+    const hold = page.locator('#editor [data-action="hold"]');
+    assert.ok(await hold.evaluate((node) => node.classList.contains('is-ftue-suggested')));
+    await page.screenshot({ path: captures + '/' + view.name + '-combo-prepare.png' });
+    await hold.click();
+    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].held.length === 1);
+    const prepared = await snapshot();
+    assert.equal(prepared.spent, beforeCombo.spent, 'preparation spends no equals');
+    assert.equal(prepared.special, 0);
+    await page.locator('#guide[data-step="combo-solve"]').waitFor();
+    await pickGesture(page, '#editor [data-action="produce"]', 'archer');
+    await solveCombo('combo-launch');
+    await page.locator('#guide[data-step="combo-launch"]').waitFor();
+    assert.match(await banner.innerText(), /등호 1개/);
+    assert.match(await submit.innerText(), /조합 출격/);
+    await page.screenshot({ path: captures + '/' + view.name + '-combo-launch.png' });
+    await submit.click();
+    await page.locator('#guide[data-step="success"]').waitFor();
+    const combined = await snapshot();
+    assert.equal(combined.spent, beforeCombo.spent + 1, 'two materials spend one equals');
+    assert.equal(combined.held, 0);
+    assert.equal(combined.pending, 0);
+    assert.equal(combined.combinations, beforeCombo.combinations + 1);
+    assert.ok(combined.special >= 1 && combined.special <= 3);
+    const special = await page.evaluate(() => {
+        const { ftue, battle } = globalThis.Numori;
+        return {
+            type: ftue.combinationType,
+            count: battle.units.filter(
+                (unit) => unit.side === 0 && unit.type === ftue.combinationType,
+            ).length,
+        };
+    });
+    assert.ok(special.type && special.count === combined.special, 'real special units deployed');
+    assert.match(await banner.innerText(), /조합 완료|출격/);
     assert.ok((await page.evaluate(() => globalThis.Numori.battle.tick)) >= tickBefore);
     assert.equal(await page.evaluate(() => globalThis.Numori.ftue.lessonDone), true);
     assert.equal(
@@ -265,6 +334,8 @@ async function tutorialResearch(view) {
                 view: view.name,
                 level: 1,
                 threeRealAnswers: true,
+                combination: special,
+                equalsSpent: combined.spent - beforeCombo.spent,
                 practiceClock: 5,
                 retry: view.name === 'pc',
                 highlighted: true,
