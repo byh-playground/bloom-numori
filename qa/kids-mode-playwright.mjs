@@ -53,10 +53,7 @@ async function run(level, screen, number) {
     const recommendedAges = [
         6, 6, 7, 7, 8, 8, 8, 9, 12, 14, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17,
     ];
-    assert.deepEqual(
-        ageLabels,
-        recommendedAges.map((age) => '권장 만 ' + age + '세+'),
-    );
+    assert.deepEqual(ageLabels, recommendedAges.map((age) => '권장 만 ' + age + '세+'));
     assert.equal(
         await page.locator('#modal .learning-stage:disabled .stage-age').count(),
         21 - level.level,
