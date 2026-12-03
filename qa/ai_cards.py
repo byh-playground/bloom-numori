@@ -138,6 +138,8 @@ def trial(browser, origin, view, output, baseline):
         }""", [test, ticks])
         assert ok, (test, page.evaluate("Numori.battle.tick"), page.evaluate("Numori.economy.aiWork"))
 
+    press('[data-act="gameStart"]')
+
     press('[data-act="chooseAi"]')
     page.evaluate(CLOCK)
     press('#difficulty [data-level="normal"]')

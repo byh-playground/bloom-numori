@@ -101,6 +101,7 @@ def trial(browser, source, out, view, route, baseline):
     if baseline:
         press('[data-level="normal"]')
     else:
+        press('[data-act="gameStart"]')
         press('[data-act="chooseAi"]')
     page.evaluate(CLOCK)
     # Playwright actionability waits for native animation frames; start once with force

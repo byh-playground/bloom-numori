@@ -29,6 +29,7 @@ def test_surface(browser, url, name, width, height, touch):
     if not touch:
         act('tutorial')
     else:
+        act('gameStart')
         act('chooseAi')
         press('#difficulty [data-level="easy"]')
     if not touch:

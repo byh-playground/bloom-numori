@@ -81,6 +81,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
     if baseline:
         press('[data-level="normal"]')
     else:
+        press('[data-act="gameStart"]')
         press('[data-act="chooseAi"]')
     page.evaluate(CLOCK)
     start=page.locator('[data-act="start"]' if baseline else '#difficulty [data-level="normal"]').first
