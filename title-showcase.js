@@ -24,8 +24,8 @@ globalThis.NumoriTitleShowcase = (() => {
             mode: 'battle',
         },
         {
-            title: '병력을 준비하고 조합해요',
-            detail: '첫 식은 병력 준비 · 새 식은 조합 출격',
+            title: '조합 준비하고 출격해요',
+            detail: '위로 밀어 조합 준비 · 새 식으로 조합 출격',
             length: 6500,
             mode: 'combination',
         },
@@ -281,13 +281,13 @@ globalThis.NumoriTitleShowcase = (() => {
                             : MathCore.format(combinationFormula) + ' = ' + combinationAnswer;
                     amount.textContent = '궁병';
                     title.textContent = '새 식으로 조합 출격';
-                    detail.textContent = '대기 병력과 새 병력이 합쳐져요.';
+                    detail.textContent = '대기 병력은 단독 출격도 가능해요.';
                 } else {
                     goal.textContent = '목표 ' + answer.value;
                     expression.textContent = MathCore.format(formula) + ' = ' + answer.value;
                     amount.textContent = '준비';
-                    title.textContent = '출격 대신 병력 준비';
-                    detail.textContent = '방패병 준비 · 등호는 쓰지 않아요.';
+                    title.textContent = '↑ 조합 준비';
+                    detail.textContent = '출격 버튼을 위로 밀어요 · 등호 0개';
                 }
             } else if (chapterIndex === 4) {
                 if (chapterElapsed < 1500) {
