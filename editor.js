@@ -108,9 +108,9 @@
         return toolIcon('release', Battle.types[order.unitType].name + ' ' + count) +
             '<small class="ne-slot-hint">단독 출격</small>';
     }
-    function createSnapCue() {
+    function createSnapCue(className = 'ne-flick-cue') {
         const cue = document.createElement('div');
-        cue.className = 'ne-flick-cue';
+        cue.className = 'ne-snap-view ' + className;
         cue.hidden = true;
         cue.setAttribute('aria-hidden', 'true');
         cue.innerHTML =
