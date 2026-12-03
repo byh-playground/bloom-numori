@@ -1,0 +1,64 @@
+name: Temporary combination snap review
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: read
+jobs:
+    browser:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                scenario: [tactical-ux, unit-picker, ftue, ui-polish, help-ux, title-showcase, strategy]
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format diff
+              if: matrix.scenario == 'ui-polish'
+              run: |
+                  for f in editor.js editor.css ftue.js game.js title-showcase.js README.md version.js qa/tactical-ux-playwright.mjs qa/unit-picker-gesture.mjs qa/unit-picker-playwright.mjs qa/ftue-playwright.mjs qa/ui-polish-playwright.mjs qa/help-ux-playwright.mjs; do
+                      npx prettier "$f" > "$RUNNER_TEMP/formatted"
+                      diff -u "$f" "$RUNNER_TEMP/formatted" || true
+                  done
+            - run: npx playwright install --with-deps chromium
+            - name: Browser regression
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  timeout 180s node qa/${{ matrix.scenario }}-playwright.mjs http://127.0.0.1:8765/
+            - name: Capture preview
+              if: always() && matrix.scenario == 'ftue'
+              run: |
+                  python3 - <<'PY'
+                  import base64, pathlib
+                  files=list(pathlib.Path('qa-out').rglob('mobile-320-combo-snap.png'))
+                  if files:
+                      data=base64.b64encode(files[0].read_bytes()).decode()
+                      for i in range(0,len(data),8000):
+                          print('SNAP_CAPTURE', i//8000, data[i:i+8000])
+                  PY
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: snap-${{ matrix.scenario }}
+                  path: qa-out/
+                  if-no-files-found: ignore
+    simulation:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+            - run: node --test qa/tactical-hold.test.cjs qa/perks.test.cjs
+            - run: node qa/learning-curriculum.mjs
