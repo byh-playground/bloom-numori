@@ -1054,7 +1054,7 @@
     user-select: none;
     -webkit-user-select: none;
 }
-.ne-flick-cue {
+.ne-snap-view {
     position: fixed;
     z-index: 50;
     display: grid;
@@ -1071,11 +1071,11 @@
         750 12px/1.15 system-ui,
         sans-serif;
 }
-.ne-flick-cue[hidden],
-.ne-flick-cue [hidden] {
+.ne-snap-view[hidden],
+.ne-snap-view [hidden] {
     display: none;
 }
-.ne-flick-cue span {
+.ne-snap-view span {
     display: grid;
     place-items: center;
     padding: 8px 3px;
@@ -1083,7 +1083,7 @@
     border: 1px solid transparent;
     white-space: nowrap;
 }
-.ne-flick-cue [data-flick='hold'] {
+.ne-snap-view [data-flick='hold'] {
     grid-column: 2;
     grid-row: 1;
     min-height: 44px;
@@ -1093,21 +1093,21 @@
     background: #fff2d1;
     border-color: #c6a369;
 }
-.ne-flick-cue[data-prepare='true'] [data-flick='upper'],
-.ne-flick-cue[data-prepare='true'] [data-flick='bridge'],
-.ne-flick-cue[data-prepare='true'] [data-flick='supply'] {
+.ne-snap-view[data-prepare='true'] [data-flick='upper'],
+.ne-snap-view[data-prepare='true'] [data-flick='bridge'],
+.ne-snap-view[data-prepare='true'] [data-flick='supply'] {
     grid-row: 2;
 }
-.ne-flick-cue [data-flick='hold'] small {
+.ne-snap-view [data-flick='hold'] small {
     font-size: 10px;
     font-weight: 600;
 }
-.ne-flick-cue span[data-ready='false'] {
+.ne-snap-view span[data-ready='false'] {
     color: #72776f;
     background: #eef0e8;
     border-color: #c8cec0;
 }
-.ne-flick-cue span[data-ready='false'].selected {
+.ne-snap-view span[data-ready='false'].selected {
     color: #696d66;
     background: #e4e7df;
     border-color: #7f877b;
@@ -1116,13 +1116,13 @@
     white-space: nowrap;
     font-weight: 650;
 }
-.ne-flick-cue [data-flick='upper'] {
+.ne-snap-view [data-flick='upper'] {
     color: #355e89;
 }
-.ne-flick-cue [data-flick='supply'] {
+.ne-snap-view [data-flick='supply'] {
     color: #815522;
 }
-.ne-flick-cue span.selected {
+.ne-snap-view span.selected {
     background: #22634d;
     color: #fff;
     border-color: #194734;
@@ -1774,7 +1774,7 @@
 .numori-editor .ne-produce[data-mode='select'] .ne-equals-track i {
     background: #76995e;
 }
-.ne-flick-cue span {
+.ne-snap-view span {
     min-height: 44px;
     box-sizing: border-box;
 }

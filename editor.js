@@ -100,6 +100,44 @@
         );
     }
 
+    // Pure presentation pieces used by the match and the passive title workbench.
+    function keyFace(key, isOp) {
+        return '<b>' + escapeHtml(isOp ? MathCore.ops[key].symbol : key) + '</b><small></small>';
+    }
+    function heldFace(order, count) {
+        return (
+            toolIcon('release', Battle.types[order.unitType].name + ' ' + count) +
+            '<small class="ne-slot-hint">단독 출격</small>'
+        );
+    }
+    function createSnapCue(className = 'ne-flick-cue') {
+        const cue = document.createElement('div');
+        cue.className = 'ne-snap-view ' + className;
+        cue.hidden = true;
+        cue.setAttribute('aria-hidden', 'true');
+        cue.innerHTML =
+            '<span data-flick="hold" hidden>↑ 조합 준비<small>등호 0개</small></span>' +
+            '<span data-flick="upper">← 상단</span>' +
+            '<span data-flick="bridge">중앙</span>' +
+            '<span data-flick="supply">하단 →</span>';
+        return cue;
+    }
+    function paintSnapCue(cue, { prepare, canHold, canLaunch, held, selected }) {
+        cue.dataset.prepare = String(prepare);
+        for (const child of cue.children) {
+            const isHold = child.dataset.flick === 'hold';
+            const ready = isHold ? canHold : !prepare || canLaunch;
+            if (isHold) {
+                child.hidden = !prepare;
+                const label = ready ? '등호 0개' : held ? '대기 중' : '준비 불가';
+                if (child.lastElementChild.textContent !== label)
+                    child.lastElementChild.textContent = label;
+            }
+            child.dataset.ready = String(ready);
+            child.classList.toggle('selected', child.dataset.flick === selected);
+        }
+    }
+
     function mount(element, options) {
         let state = fresh();
         let history = [];
@@ -545,7 +583,7 @@
                 keys
                     .map(
                         (key) =>
-                            `<button type="button" class="ne-key" data-${attr}="${key}"><b>${escapeHtml(isOp ? M.ops[key].symbol : key)}</b><small></small></button>`,
+                            `<button type="button" class="ne-key" data-${attr}="${key}">${keyFace(key, isOp)}</button>`,
                     )
                     .join(''),
             );
@@ -969,10 +1007,7 @@
                     ' · 등호 1개로 선택한 전선에 출격" aria-label="' +
                     escapeHtml(label) +
                     ' 출격">' +
-                    (options.freeUnits
-                        ? toolIcon('release', unitName(order) + ' ' + count) +
-                          '<small class="ne-slot-hint">단독 출격</small>'
-                        : escapeHtml(label)) +
+                    (options.freeUnits ? heldFace(order, count) : escapeHtml(label)) +
                     '</button>'
                 );
             });
@@ -1011,44 +1046,23 @@
         const flickThresholdPx = 30;
         let gesture = null;
         let suppressedPointerClick = null;
-        const flickCue = document.createElement('div');
-        flickCue.className = 'ne-flick-cue';
-        flickCue.hidden = true;
-        flickCue.setAttribute('aria-hidden', 'true');
-        flickCue.innerHTML =
-            '<span data-flick="hold" hidden>↑ 조합 준비<small>등호 0개</small></span>' +
-            '<span data-flick="upper">← 상단</span>' +
-            '<span data-flick="bridge">중앙</span>' +
-            '<span data-flick="supply">하단 →</span>';
+        const flickCue = createSnapCue();
         document.body.append(flickCue);
         function routeFromFlick(dx) {
             return dx <= -flickThresholdPx ? 'upper' : dx >= flickThresholdPx ? 'supply' : 'bridge';
         }
-        function updateCueReady(current) {
-            for (const child of flickCue.children) {
-                const ready =
-                    child.dataset.flick === 'hold'
-                        ? current.button.dataset.canHold === 'true'
-                        : !current.prepareSnap || current.button.dataset.canLaunch === 'true';
-                child.dataset.ready = String(ready);
-                if (child.dataset.flick === 'hold') {
-                    const label = ready
-                        ? '등호 0개'
-                        : (options.held?.() ?? []).length
-                          ? '대기 중'
-                          : '준비 불가';
-                    if (child.lastElementChild.textContent !== label)
-                        child.lastElementChild.textContent = label;
-                }
-            }
+        function updateCueReady(current, selected = current.route) {
+            paintSnapCue(flickCue, {
+                prepare: current.prepareSnap,
+                canHold: current.button.dataset.canHold === 'true',
+                canLaunch: current.button.dataset.canLaunch === 'true',
+                held: (options.held?.() ?? []).length > 0,
+                selected,
+            });
         }
         function routeCue(route, visible) {
             flickCue.hidden = !visible;
-            if (visible) {
-                updateCueReady(gesture);
-                for (const child of flickCue.children)
-                    child.classList.toggle('selected', child.dataset.flick === route);
-            }
+            if (visible) updateCueReady(gesture, route);
             options.onAim?.(visible && route !== 'hold' ? route : null);
         }
         function pickerItems(mode, view = null) {
@@ -1262,8 +1276,6 @@
             if (!pickerMode) {
                 picker.hide();
                 button.setAttribute('aria-expanded', 'true');
-                flickCue.dataset.prepare = String(gesture.prepareSnap);
-                flickCue.querySelector('[data-flick="hold"]').hidden = !gesture.prepareSnap;
                 routeCue('bridge', true);
                 const height = flickCue.offsetHeight;
                 flickCue.style.top =
@@ -1551,5 +1563,8 @@
             },
         };
     }
-    globalThis.NumoriEditor = Object.freeze({ mount });
+    globalThis.NumoriEditor = Object.freeze({
+        mount,
+        view: Object.freeze({ toolIcon, keyFace, heldFace, createSnapCue, paintSnapCue }),
+    });
 })();
