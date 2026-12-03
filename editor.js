@@ -107,7 +107,7 @@
           <div class="ne-expression"></div>
           <div class="ne-rhs"><span class="ne-equals" aria-hidden="true">=</span><span class="ne-actual" hidden><strong class="ne-result"></strong><span class="ne-not-equal" aria-hidden="true">≠</span></span><span class="ne-goal-cell"><small>목표</small><strong class="ne-goal"></strong></span><span class="ne-correct-mark" aria-label="정답" hidden>✓</span></div>
         </div>
-        <div class="ne-feedback"><div class="ne-status"><div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div><div class="ne-notice" role="status"></div></div>
+        <div class="ne-feedback"><div class="ne-status"><div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div><div class="ne-notice" role="status"></div><div class="ne-reference" hidden></div></div>
           <button type="button" class="ne-unit" data-action="choose-unit" aria-expanded="false" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><div><b class="ne-unit-name"></b><span class="ne-unit-reason"></span></div></button>
           <span class="ne-research-title" hidden></span><span class="ne-combo" role="status"></span>
         </div>
@@ -443,6 +443,22 @@
             find('.ne-result').setAttribute('aria-label', '계산 결과 ' + actual);
             find('.ne-goal').setAttribute('aria-label', '목표 ' + (hasTarget ? target : '없음'));
         }
+        function renderReference(result, solution) {
+            const reference = find('.ne-reference');
+            if (!solution) {
+                reference.hidden = true;
+                write('.ne-reference', '');
+                reference.removeAttribute('title');
+                return;
+            }
+            const count = (cost) => Object.values(cost).reduce((sum, n) => sum + n, 0);
+            const saving = count(result.cost) - count(M.cost(solution));
+            const formula = M.format(solution);
+            const copy = '추천 ' + formula + (saving > 0 ? ' · ' + saving + '개 절약' : '');
+            write('.ne-reference', escapeHtml(copy));
+            reference.title = '추천 풀이: ' + formula + (saving > 0 ? ' · 블록 ' + saving + '개 절약' : '');
+            reference.hidden = false;
+        }
         function renderDraft(result, heldCount, valid, blocked = false) {
             const bankCandidate = completedForBank(state.root);
             find('[data-action="new"]').disabled =
@@ -557,6 +573,7 @@
             const matched = Economy.researchMatches(result, view.question);
             score.classList.toggle('is-qualified', matched);
             renderEquation(result, view.question.target);
+            renderReference(result, matched && !blocked ? view.question.witness : null);
             write('.ne-research-title', escapeHtml(view.unitName + ' Lv.' + view.level));
             write(
                 '.ne-combo',
@@ -728,6 +745,10 @@
             const score = find('.ne-score');
             if (score.dataset.state !== stateKind) score.dataset.state = stateKind;
             renderEquation(result, hasTarget ? target : null);
+            renderReference(
+                result,
+                M.matches(result, target) ? options.summonReview?.(result, otherCosts()) : null,
+            );
             const band = hasTarget
                 ? `출격 범위: ${decimalText(range.min)}~${decimalText(range.max)}`
                 : '';
