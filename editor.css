@@ -1548,6 +1548,24 @@
     font-size: 11px;
     line-height: 1.2;
 }
+/* Keep the feedback row and keypad fixed: the answer review occupies its
+   second text line only while an exact result is present. */
+.numori-editor .ne-status .ne-reference {
+    color: #315b43;
+    font-size: 11px;
+    font-weight: 750;
+    line-height: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.numori-editor .ne-feedback:has(.ne-reference:not([hidden])) {
+    padding-block: 1px;
+}
+.numori-editor .ne-status:has(.ne-reference:not([hidden])) .ne-delta,
+.numori-editor .ne-status:has(.ne-reference:not([hidden])) .ne-notice {
+    line-height: 11px;
+}
 .numori-editor .ne-status > :empty,
 .numori-editor .ne-status:has(.ne-delta:not(:empty)) .ne-rule,
 .numori-editor .ne-status:has(.ne-notice:not(:empty)) .ne-rule,
