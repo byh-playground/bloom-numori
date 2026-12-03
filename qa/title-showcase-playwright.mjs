@@ -96,8 +96,14 @@ async function review(testCase) {
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-picker.png' });
     await page.locator('.title-demo-lanes:not([hidden])').waitFor({ timeout: 20000 });
     assert.equal(await page.locator('.title-demo-lanes [data-flick]:visible').count(), 4);
-    assert.equal(await page.locator('.title-demo-lanes [data-flick="hold"]').getAttribute('data-ready'), 'true');
-    assert.equal(await page.locator('.title-demo-lanes [data-flick="bridge"]').getAttribute('class'), 'selected');
+    assert.equal(
+        await page.locator('.title-demo-lanes [data-flick="hold"]').getAttribute('data-ready'),
+        'true',
+    );
+    assert.equal(
+        await page.locator('.title-demo-lanes [data-flick="bridge"]').getAttribute('class'),
+        'selected',
+    );
     assert.equal(await page.locator('.up-mini:not([hidden])').count(), 0);
     await page.screenshot({ path: screenshots + '/' + testCase.name + '-lanes.png' });
     await page.waitForFunction(
@@ -119,7 +125,9 @@ async function review(testCase) {
         await page.waitForFunction(
             () =>
                 globalThis.Numori.titleShowcase.chapter === 3 &&
-                globalThis.document.querySelector('.title-demo-lanes [data-flick="hold"]')?.classList.contains('selected'),
+                globalThis.document
+                    .querySelector('.title-demo-lanes [data-flick="hold"]')
+                    ?.classList.contains('selected'),
             null,
             { timeout: 25000 },
         );
@@ -142,7 +150,9 @@ async function review(testCase) {
         await page.waitForFunction(
             () =>
                 globalThis.Numori.titleShowcase.chapter === 3 &&
-                globalThis.document.querySelector('.title-demo-lanes [data-flick="hold"]')?.getAttribute('data-ready') === 'false' &&
+                globalThis.document
+                    .querySelector('.title-demo-lanes [data-flick="hold"]')
+                    ?.getAttribute('data-ready') === 'false' &&
                 !globalThis.document.querySelector('.title-demo-lanes')?.hidden,
             null,
             { timeout: 15000 },
@@ -163,7 +173,9 @@ async function review(testCase) {
         await page.screenshot({ path: screenshots + '/' + testCase.name + '-combo-result.png' });
         console.log('TITLE_COMBINATION_PASS ' + JSON.stringify(combined));
         await page.waitForFunction(
-            () => globalThis.Numori.titleShowcase.chapter === 4 && globalThis.Numori.titleShowcase.held === 1,
+            () =>
+                globalThis.Numori.titleShowcase.chapter === 4 &&
+                globalThis.Numori.titleShowcase.held === 1,
             null,
             { timeout: 15000 },
         );
@@ -172,7 +184,9 @@ async function review(testCase) {
         assert.equal(await page.locator('.title-demo-queue.demo-active').count(), 1);
         await page.screenshot({ path: screenshots + '/' + testCase.name + '-solo-slot.png' });
         await page.waitForFunction(
-            () => globalThis.Numori.titleShowcase.chapter === 4 && globalThis.Numori.titleShowcase.soloReleased > 0,
+            () =>
+                globalThis.Numori.titleShowcase.chapter === 4 &&
+                globalThis.Numori.titleShowcase.soloReleased > 0,
         );
         const solo = await page.evaluate(() => globalThis.Numori.titleShowcase);
         assert.equal(solo.held, 0);

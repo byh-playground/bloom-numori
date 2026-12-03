@@ -178,8 +178,14 @@ globalThis.NumoriTitleShowcase = (() => {
             write(expression, ast ? M.format(ast) : '□');
             write(goal, '목표 ' + (target ?? '—'));
             score.dataset.exact = String(exact);
-            write(status, receipt || (exact ? '✓ 정답 · 추천 ' + M.format(ast) : '숫자와 연산자 선택'));
-            write(unit, research ? '연구 ' + research.correct + '/3' : Battle.types[type].name + ' ▾');
+            write(
+                status,
+                receipt || (exact ? '✓ 정답 · 추천 ' + M.format(ast) : '숫자와 연산자 선택'),
+            );
+            write(
+                unit,
+                research ? '연구 ' + research.correct + '/3' : Battle.types[type].name + ' ▾',
+            );
             write(amount, exact && !research ? '3배' : '');
             const order = side.held[0];
             queue.hidden = !order || !!research;
@@ -199,13 +205,22 @@ globalThis.NumoriTitleShowcase = (() => {
             launch.dataset.mode = research ? 'research' : selection ? 'select' : 'route';
             write(
                 launchLabel,
-                research ? '연구 제출' : selection ? '▾ 병종 선택' : order ? '● 조합 출격' : '● 출격',
+                research
+                    ? '연구 제출'
+                    : selection
+                      ? '▾ 병종 선택'
+                      : order
+                        ? '● 조합 출격'
+                        : '● 출격',
             );
             write(
                 launchDetail,
                 research
                     ? (solved ? '✓ 정답' : '수식 완성') + ' · ' + research.seconds + '초'
-                    : '= ' + (side.inventory['='] || 0) + '/5' + (exact && !order ? ' · ↑조합' : ''),
+                    : '= ' +
+                          (side.inventory['='] || 0) +
+                          '/5' +
+                          (exact && !order ? ' · ↑조합' : ''),
             );
             if (pickerMode) picker.show(pickerType, pickerMode);
             else picker.hide();
@@ -221,14 +236,19 @@ globalThis.NumoriTitleShowcase = (() => {
             let destination = control;
             if (snap) destination = lanes.querySelector('[data-flick="' + snap.selected + '"]');
             else if (pickerMode && pickerType)
-                destination = host.querySelector('.up-mini [data-unit-choice="' + pickerType + '"]');
+                destination = host.querySelector(
+                    '.up-mini [data-unit-choice="' + pickerType + '"]',
+                );
             pointer.hidden = !control || !destination;
             if (!pointer.hidden) {
                 const a = center(control);
                 const b = center(destination);
                 pointer.style.transform =
-                    'translate(' + (a.x + (b.x - a.x) * slide) + 'px,' +
-                    (a.y + (b.y - a.y) * slide) + 'px)';
+                    'translate(' +
+                    (a.x + (b.x - a.x) * slide) +
+                    'px,' +
+                    (a.y + (b.y - a.y) * slide) +
+                    'px)';
             }
         }
         function hide() {
@@ -244,8 +264,7 @@ globalThis.NumoriTitleShowcase = (() => {
         const M = MathCore;
         if (progress < 0) return { ast: null };
         if (progress < 1 / 3) return { ast: ast.args[0], focus: ast.args[0].key };
-        if (progress < 2 / 3)
-            return { ast: M.op(ast.id, ast.args[0], null), focus: ast.id };
+        if (progress < 2 / 3) return { ast: M.op(ast.id, ast.args[0], null), focus: ast.id };
         return { ast, focus: progress < 1 ? ast.args[1].key : null };
     }
 
@@ -414,7 +433,14 @@ globalThis.NumoriTitleShowcase = (() => {
                     view.slide = Math.min(1, t / 650);
                 } else {
                     if (!demoLaunched) {
-                        const outcome = economy.produce(0, 'summon', formula, {}, 'bridge', demoType);
+                        const outcome = economy.produce(
+                            0,
+                            'summon',
+                            formula,
+                            {},
+                            'bridge',
+                            demoType,
+                        );
                         if (!outcome.ok || !outcome.matched)
                             throw new Error('Title sample failed: ' + outcome.reason);
                         previewCount = outcome.actual;
@@ -435,7 +461,12 @@ globalThis.NumoriTitleShowcase = (() => {
                 }
                 if (t >= 7000 && !demoCombination) {
                     const outcome = economy.produce(
-                        0, 'summon', combinationFormula, {}, 'bridge', demoType,
+                        0,
+                        'summon',
+                        combinationFormula,
+                        {},
+                        'bridge',
+                        demoType,
                     );
                     if (!outcome.ok || !outcome.combination)
                         throw new Error('Title combination failed: ' + outcome.reason);
@@ -446,7 +477,10 @@ globalThis.NumoriTitleShowcase = (() => {
                     const deployed = side.stats.byType[demoCombination.unitType] > 0;
                     title.textContent = deployed ? '특수 병력 출격!' : '두 병력을 조합해요';
                     view.receipt = deployed
-                        ? Battle.specialTypes[demoCombination.unitType].name + ' ' + demoCombination.actual + '마리'
+                        ? Battle.specialTypes[demoCombination.unitType].name +
+                          ' ' +
+                          demoCombination.actual +
+                          '마리'
                         : '방패병 + 궁병 · 조합 중';
                     detail.textContent = deployed
                         ? '두 재료를 소비 · 특수 병력만 출격'
@@ -484,7 +518,8 @@ globalThis.NumoriTitleShowcase = (() => {
                 view.type = 'shield';
                 if (t >= 1700 && !demoSolo) {
                     demoSolo = economy.release(0, 0, 'bridge');
-                    if (!demoSolo.ok) throw new Error('Title solo release failed: ' + demoSolo.reason);
+                    if (!demoSolo.ok)
+                        throw new Error('Title solo release failed: ' + demoSolo.reason);
                     world.followDeployment(demoSolo.route, demoSolo.unitType);
                 }
                 if (demoSolo) {
@@ -504,7 +539,8 @@ globalThis.NumoriTitleShowcase = (() => {
                 } else {
                     if (demoResearchStep < 0) {
                         const outcome = economy.startResearch(0, demoType);
-                        if (!outcome.ok) throw new Error('Title research failed: ' + outcome.reason);
+                        if (!outcome.ok)
+                            throw new Error('Title research failed: ' + outcome.reason);
                         demoResearchStep = 0;
                     }
                     const r = side.research;
@@ -520,7 +556,10 @@ globalThis.NumoriTitleShowcase = (() => {
                         view.target = next.question.target;
                         view.research = {
                             correct: next.correct,
-                            seconds: Math.max(0, Math.ceil((next.deadlineMs - economy.time * 1000) / 1000)),
+                            seconds: Math.max(
+                                0,
+                                Math.ceil((next.deadlineMs - economy.time * 1000) / 1000),
+                            ),
                         };
                         view.solved = ms >= 700;
                         if (ms >= 1100) view.focus = 'produce';
@@ -530,7 +569,8 @@ globalThis.NumoriTitleShowcase = (() => {
                     }
                 }
             } else {
-                view.receipt = battle.bases[1].hp <= 0 ? '✓ 적 본진 파괴 · 승리!' : '적 본진 공격 중';
+                view.receipt =
+                    battle.bases[1].hp <= 0 ? '✓ 적 본진 파괴 · 승리!' : '적 본진 공격 중';
             }
             workbench.render(view);
             progress.style.transform =

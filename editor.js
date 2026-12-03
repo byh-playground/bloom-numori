@@ -105,8 +105,10 @@
         return '<b>' + escapeHtml(isOp ? MathCore.ops[key].symbol : key) + '</b><small></small>';
     }
     function heldFace(order, count) {
-        return toolIcon('release', Battle.types[order.unitType].name + ' ' + count) +
-            '<small class="ne-slot-hint">단독 출격</small>';
+        return (
+            toolIcon('release', Battle.types[order.unitType].name + ' ' + count) +
+            '<small class="ne-slot-hint">단독 출격</small>'
+        );
     }
     function createSnapCue(className = 'ne-flick-cue') {
         const cue = document.createElement('div');
@@ -1005,9 +1007,7 @@
                     ' · 등호 1개로 선택한 전선에 출격" aria-label="' +
                     escapeHtml(label) +
                     ' 출격">' +
-                    (options.freeUnits
-                        ? heldFace(order, count)
-                        : escapeHtml(label)) +
+                    (options.freeUnits ? heldFace(order, count) : escapeHtml(label)) +
                     '</button>'
                 );
             });
