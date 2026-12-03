@@ -345,6 +345,7 @@
     }
 
     class Economy {
+        #reviewCache = [null, null];
         #aiView = null;
         #aiDraft = null;
         #lastAIInput = '';
@@ -765,6 +766,34 @@
                 fallback ??= ast;
             }
             return fallback;
+        }
+        // Read-only feedback after an exact answer. Search the shortest stocked
+        // solution within the same three-digit-block limit as goal generation.
+        summonReview(side, result, reserved = {}) {
+            const s = this.sides[side];
+            const goal = s.targets.summon;
+            const M = MathCore;
+            if (!M.matches(result, goal)) return null;
+            const stock = availableInventory(s.inventory, reserved);
+            const keys = [...M.numbers, ...BASIC];
+            const signature = [goal, ...keys.map((key) => Math.min(3, Math.max(0, stock[key] || 0)))].join('/');
+            const previous = this.#reviewCache[side];
+            if (previous?.signature === signature && previous.witness === s.summonWitness)
+                return previous.ast;
+            const count = (value) => Object.values(value.cost).reduce((sum, n) => sum + n, 0);
+            const witness = s.summonWitness && M.evaluate(s.summonWitness);
+            const usable =
+                M.matches(witness, goal) &&
+                Object.entries(witness.cost).every(([key, n]) => (stock[key] || 0) >= n);
+            const best = globalThis.NumoriAISolver.solve(stock, goal, { cards: 3 }, (_, value) =>
+                M.matches(value, goal) ? -count(value) : -Infinity,
+            );
+            const ast =
+                usable && (!best || count(witness) <= count(best.result))
+                    ? s.summonWitness
+                    : best?.ast ?? null;
+            this.#reviewCache[side] = { signature, witness: s.summonWitness, ast };
+            return ast;
         }
         preview(
             side,
