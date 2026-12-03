@@ -16,7 +16,16 @@ for (const name of [
 ])
     vm.runInContext(readFileSync(join(__dirname, '..', name), 'utf8'), context, { filename: name });
 const { Battle, Economy, MathCore } = context;
-const expectedCount = { blast: 4, flame: 4, electric: 4, gunner: 6, roller: 2, leaper: 4, sweeper: 2, bowler: 2 };
+const expectedCount = {
+    blast: 4,
+    flame: 4,
+    electric: 4,
+    gunner: 6,
+    roller: 2,
+    leaper: 4,
+    sweeper: 2,
+    bowler: 2,
+};
 const expression = () => MathCore.op('mul', MathCore.num('8'), MathCore.num('4'));
 function create(seed = 19) {
     const battle = Battle.create(seed),
@@ -75,7 +84,15 @@ test('all fifteen material pairs, all eight results; no ordinary leftovers; eigh
                 assert.equal(m.hold(types[i]).ok, true);
                 assert.equal(m.side.inventory['='], 5);
                 m.side.targets.summon = 32;
-                const preview = m.economy.preview(0, 'summon', expression(), {}, 'upper', false, types[j]);
+                const preview = m.economy.preview(
+                    0,
+                    'summon',
+                    expression(),
+                    {},
+                    'upper',
+                    false,
+                    types[j],
+                );
                 assert.equal(preview.actual, 6);
                 assert.equal(preview.raw, 6);
                 assert.equal(Math.min(...preview.pool.map((entry) => entry.count)), 2);
@@ -129,7 +146,9 @@ test('population check reserves the largest possible result and rejected combina
             assert.equal(m.side.held.length, 0);
             assert.equal(result.actual, expectedCount[result.unitType]);
             assert.equal(m.battle.reservedPopulation(0), result.actual);
-            assert.ok(m.battle.count(0) + m.battle.reservedPopulation(0) <= Battle.settings.armyLimit);
+            assert.ok(
+                m.battle.count(0) + m.battle.reservedPopulation(0) <= Battle.settings.armyLimit,
+            );
         }
     }
 });

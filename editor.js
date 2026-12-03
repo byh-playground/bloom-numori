@@ -832,9 +832,10 @@
                 : '';
             const near = globalThis.Economy?.config?.nearMultiplier ?? 2;
             const actual = valid ? preview.actual : 0;
-            const combinationCount = valid && preview.combination
-                ? Math.min(...preview.pool.map((entry) => entry.count)) + '~' + actual
-                : '';
+            const combinationCount =
+                valid && preview.combination
+                    ? Math.min(...preview.pool.map((entry) => entry.count)) + '~' + actual
+                    : '';
             if (lastPayable !== valid) {
                 lastPayable = valid;
                 options.payable?.(valid);
@@ -969,7 +970,9 @@
                             : '등호 충전 대기'
                         : valid
                           ? preview.combination
-                              ? '특수 병력 ' + combinationCount + '마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
+                              ? '특수 병력 ' +
+                                combinationCount +
+                                '마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
                               : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
                           : !state.root
                             ? '숫자로 시작'
