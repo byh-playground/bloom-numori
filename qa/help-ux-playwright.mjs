@@ -90,6 +90,40 @@ async function check(view) {
     await page.locator('#guide [data-act="guideEnd"]').click();
     assert.equal(await page.locator('#guide').isVisible(), false);
 
+    // A three-digit target must be generated with a usable mental-arithmetic clue.
+    const largeGoal = await page.evaluate(() => {
+        const { economy, editor, loop } = globalThis.Numori;
+        loop.stop();
+        const s = economy.sides[0];
+        s.inventory = { 4: 1, 5: 1, 6: 1, mul: 2, '=': 3 };
+        for (let i = 0; i < 32; i++) {
+            economy.refreshTarget(0);
+            if (s.targets.summon === 120) break;
+        }
+        editor.refresh();
+        return s.targets.summon;
+    });
+    assert.equal(largeGoal, 120);
+    await page.locator('#editor [data-act="hint"]').click();
+    assert.match(await page.locator('#hintClue').textContent(), /10의 배수/);
+    assert.doesNotMatch(await page.locator('#hintClue').textContent(), /= 120/);
+    await page.screenshot({ path: shots + '/' + view.name + '-mental-clue.png' });
+    await page.locator('[data-act="hintReveal"]').click();
+    assert.match(await page.locator('#hintClue').textContent(), /= 120/);
+    await page.locator('[data-act="hintClose"]').click();
+    await digit('4').click();
+    await page.locator('#editor [data-op="mul"]').click();
+    await digit('5').click();
+    await page.locator('#editor [data-op="mul"]').click();
+    await digit('6').click();
+    const before = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced);
+    await page.locator('#editor [data-action="produce"]').click();
+    assert.ok(
+        (await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced)) > before,
+        'real three-digit deployment succeeds',
+    );
+    await page.evaluate(() => globalThis.Numori.loop.start());
+
     // In-match help uses exactly the same content; the unit table remains useful.
     await page.locator('#gameScreen [data-act="menu"]').click();
     await page.locator('#modal [data-act="help"]').click();
@@ -115,6 +149,7 @@ async function check(view) {
                 practiceSteps: 3,
                 unitRows: unitRows.length,
                 advancedClosed: true,
+                mentalGoal: largeGoal,
             }),
     );
     await context.close();
