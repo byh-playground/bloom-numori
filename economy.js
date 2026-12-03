@@ -309,6 +309,41 @@
         }
     }
 
+    // Three-digit goals must have a recognizable mental-arithmetic shortcut
+    // using the actual three stocked digits, not just an arbitrary factorization.
+    function largeGoalPattern(ast, target) {
+        if (target < 100 || target > 999 || ast?.id !== 'mul') return null;
+        const branch = ast.args.find((node) => node?.type === 'op');
+        const leaf = ast.args.find((node) => node?.type === 'num');
+        if (branch?.id !== 'mul' || !leaf || !branch.args.every((node) => node?.type === 'num'))
+            return null;
+        const digits = [...branch.args, leaf];
+        const M = MathCore;
+        const pairs = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 2, 0],
+        ];
+        const grouped = (i, j, k, clue) => ({
+            ast: M.op('mul', M.op('mul', digits[i], digits[j]), digits[k]),
+            clue,
+        });
+        for (const [i, j, k] of pairs) {
+            const product = Number(digits[i].key) * Number(digits[j].key);
+            if (product % 10 === 0)
+                return grouped(i, j, k, '10의 배수를 먼저 만든 뒤 곱해 보세요.');
+            if (product === 25) return grouped(i, j, k, '25를 먼저 만든 뒤 곱해 보세요.');
+        }
+        // Familiar squares through 20²: a repeated digit squared, times 4 or 9.
+        if (Number.isInteger(Math.sqrt(target)) && target <= 20 ** 2) {
+            for (const [i, j, k] of pairs) {
+                if (digits[i].key === digits[j].key && ['4', '9'].includes(digits[k].key))
+                    return grouped(i, j, k, '제곱수예요. 같은 숫자 두 개를 먼저 곱해 보세요.');
+            }
+        }
+        return null;
+    }
+
     class Economy {
         #aiView = null;
         #aiDraft = null;
@@ -672,12 +707,21 @@
                 ties = 0;
             // Finish sampling before the tie-break draws from the same match RNG.
             const requireCalculation = this.freeCampaign && side === 0;
-            const usable = (option) =>
-                positiveInteger(option.r) && (!requireCalculation || option.r.value >= 12);
-            let candidates = [...basicCandidates(stock, this.rng, 96)].filter(usable);
+            const readable = (option) => {
+                if (!positiveInteger(option.r) || (requireCalculation && option.r.value < 12))
+                    return null;
+                if (option.r.value < 100) return option;
+                const pattern = largeGoalPattern(option.ast, option.r.value);
+                return pattern ? { ...option, ast: pattern.ast } : null;
+            };
+            let candidates = [...basicCandidates(stock, this.rng, 96)]
+                .map(readable)
+                .filter(Boolean);
             if (requireCalculation && !candidates.length) {
                 // Find any real stocked solution before asking the player to wait.
-                candidates = [...basicCandidates(stock, () => 0, Infinity)].filter(usable);
+                candidates = [...basicCandidates(stock, () => 0, Infinity)]
+                    .map(readable)
+                    .filter(Boolean);
             }
             for (const option of candidates) {
                 const { r, depth } = option;
@@ -712,10 +756,15 @@
                 return summonWitness;
 
             // At most three digit blocks and two operators. A fixed traversal keeps hints off the match RNG.
+            let fallback = null;
             for (const { ast, r } of basicCandidates(stock, () => 0, Infinity)) {
-                if (r.value === goal && math.matches(r, goal)) return ast;
+                if (r.value !== goal || !math.matches(r, goal)) continue;
+                if (goal < 100) return ast;
+                const pattern = largeGoalPattern(ast, goal);
+                if (pattern) return pattern.ast;
+                fallback ??= ast;
             }
-            return null;
+            return fallback;
         }
         preview(
             side,
@@ -1810,6 +1859,7 @@
     }
     researchCandidates();
     Economy.researchMatches = researchMatches;
+    Economy.summonClue = (ast, goal) => largeGoalPattern(ast, goal)?.clue ?? null;
     Economy.holdSlots = HOLD_SLOTS;
     Economy.config = Object.freeze(CONFIG);
     Economy.types = TYPES;

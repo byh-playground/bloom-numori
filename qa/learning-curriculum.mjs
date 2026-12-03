@@ -649,6 +649,89 @@ assert.equal(normal.economy.learningTempo, null);
 assert.ok(normal.produce(normal.economy.sides[0].summonWitness).ok);
 assert.equal(normal.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
 normal.close();
+
+// Free-form goals must have an affordable, recognizable solution at three digits.
+const triple = (a, b, c) => M.op('mul', M.op('mul', M.num(a), M.num(b)), M.num(c));
+for (const [a, b, c] of [
+    [4, 5, 5],
+    [4, 5, 6],
+    [5, 5, 5],
+    [4, 6, 6],
+    [4, 7, 7],
+    [4, 8, 8],
+    [4, 9, 9],
+]) {
+    const ast = triple(a, b, c);
+    assert.ok(scope.Economy.summonClue(ast, M.evaluate(ast).value));
+}
+for (const [a, b, c] of [
+    [2, 7, 9],
+    [3, 7, 8],
+    [6, 6, 6],
+    [7, 7, 7],
+    [7, 8, 9],
+    [9, 9, 9],
+]) {
+    const ast = triple(a, b, c);
+    assert.equal(scope.Economy.summonClue(ast, M.evaluate(ast).value), null);
+}
+const arbitrarySum = M.op('mul', M.op('add', M.num(7), M.num(9)), M.num(8));
+assert.equal(scope.Economy.summonClue(arbitrarySum, 128), null);
+let readableGoals = 0;
+let threeDigitGoals = 0;
+const readableValues = new Set();
+for (const mode of ['normal', 'campaign']) {
+    for (let seed = 1; seed <= 64; seed++) {
+        const session = Match.create({
+            seed,
+            ...(mode === 'campaign'
+                ? { kidsMode: 'adult', learningStage: 8, learningProfile: { xp: 1200 } }
+                : {}),
+        });
+        session.open();
+        const e = session.economy;
+        const s = e.sides[0];
+        for (const hand of [
+            Object.fromEntries([...M.numbers, ...Object.keys(M.ops), '='].map((k) => [k, 3])),
+            { 4: 1, 5: 2, 6: 1, mul: 2, '=': 1 },
+            { 7: 1, 8: 1, 9: 1, mul: 2, '=': 1 },
+        ]) {
+            s.inventory = { ...hand };
+            for (let i = 0; i < 8; i++) {
+                e.refreshTarget(0);
+                const goal = s.targets.summon;
+                const solution = s.summonWitness;
+                assert.ok(goal > 0);
+                const value = M.evaluate(solution);
+                assert.ok(M.matches(value, goal));
+                for (const [key, n] of Object.entries(value.cost)) assert.ok(n <= (hand[key] || 0));
+                if (mode === 'campaign') assert.ok(goal >= 12);
+                if (goal >= 100) {
+                    threeDigitGoals++;
+                    readableValues.add(goal);
+                    assert.ok(scope.Economy.summonClue(solution, goal));
+                    const pair = M.evaluate(solution.args[0]).value;
+                    const square = Number.isInteger(Math.sqrt(goal)) && goal <= 400;
+                    assert.ok(pair % 10 === 0 || pair === 25 || square);
+                    assert.ok(M.matches(M.evaluate(e.summonHint(0)), goal));
+                }
+                readableGoals++;
+            }
+        }
+        // Reserving a digit must not create a target requiring the reserved block.
+        s.inventory = { 4: 1, 5: 1, 6: 1, mul: 2, '=': 1 };
+        e.refreshTarget(0, { 5: 1 });
+        assert.ok(s.targets.summon < 100);
+        assert.equal(M.evaluate(s.summonWitness).cost['5'] ?? 0, 0);
+        session.close();
+    }
+}
+assert.ok(threeDigitGoals > 0 && readableValues.size > 2);
+console.log({
+    readableGoals,
+    threeDigitGoals,
+    readableValues: [...readableValues].sort((a, b) => a - b),
+});
 console.log({
     generated,
     matches,
