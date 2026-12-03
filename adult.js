@@ -53,7 +53,11 @@ globalThis.NumoriAdult = (() => {
     const firstStage = globalThis.NumoriKids.stages.length + 1;
     const stages = [
         { name: '자유 사칙연산', ops: [], free: true, recommendedAge: 9 },
-        ...definitions.map(([id, name]) => ({ name, ops: [id], recommendedAge: recommendedAges[id] })),
+        ...definitions.map(([id, name]) => ({
+            name,
+            ops: [id],
+            recommendedAge: recommendedAges[id],
+        })),
         { name: '종합 복습', ops: definitions.map(([id]) => id), recommendedAge: 17 },
     ];
     const lastStage = firstStage + stages.length - 1;
