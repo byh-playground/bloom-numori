@@ -114,8 +114,8 @@ async function prepareTwo(page) {
     assert.equal(await page.locator('.ne-hold').count(), 0);
     assert.equal(await page.locator('.ne-hold-actions').isVisible(), false);
     assert.equal(await launch.isEnabled(), true);
-    assert.equal(await launch.getAttribute('data-canHold'), 'true');
-    assert.equal(await launch.getAttribute('data-canLaunch'), 'false');
+    assert.equal(await launch.getAttribute('data-can-hold'), 'true');
+    assert.equal(await launch.getAttribute('data-can-launch'), 'false');
     await launch.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
@@ -140,7 +140,7 @@ async function prepareTwo(page) {
     await pickGesture(page, '.ne-produce', 'charger');
     await equation(page, '2', 'mul', '8');
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
-    assert.equal(await launch.getAttribute('data-canHold'), 'false');
+    assert.equal(await launch.getAttribute('data-can-hold'), 'false');
     await prepareGesture(page, false, true);
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal(
