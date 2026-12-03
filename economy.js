@@ -776,7 +776,10 @@
             if (!M.matches(result, goal)) return null;
             const stock = availableInventory(s.inventory, reserved);
             const keys = [...M.numbers, ...BASIC];
-            const signature = [goal, ...keys.map((key) => Math.min(3, Math.max(0, stock[key] || 0)))].join('/');
+            const signature = [
+                goal,
+                ...keys.map((key) => Math.min(3, Math.max(0, stock[key] || 0))),
+            ].join('/');
             const previous = this.#reviewCache[side];
             if (previous?.signature === signature && previous.witness === s.summonWitness)
                 return previous.ast;
@@ -791,7 +794,7 @@
             const ast =
                 usable && (!best || count(witness) <= count(best.result))
                     ? s.summonWitness
-                    : best?.ast ?? null;
+                    : (best?.ast ?? null);
             this.#reviewCache[side] = { signature, witness: s.summonWitness, ast };
             return ast;
         }
