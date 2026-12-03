@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { exitGesture, pickGesture, pickLane, pressGesture } from './unit-picker-gesture.mjs';
+import {
+    exitGesture,
+    pickGesture,
+    pickLane,
+    prepareGesture,
+    pressGesture,
+} from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 await mkdir('qa-out/unit-picker', { recursive: true });
@@ -109,15 +115,11 @@ try {
         }
         await stock(32, 0);
         assert.equal(await mode(), 'route');
-        assert.equal(await launch.isDisabled(), true);
+        assert.equal(await launch.isEnabled(), true);
+        assert.equal(await launch.getAttribute('data-can-hold'), 'true');
+        assert.equal(await launch.getAttribute('data-can-launch'), 'false');
+        await launch.click();
         await stock();
-        await exitGesture(
-            page,
-            '.ne-produce',
-            '.ne-flick-cue',
-            '.ne-flick-cue [data-flick="upper"]',
-        );
-        await pickLane(page, '.ne-produce', 'upper', true);
         assert.equal(
             await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced),
             0,
@@ -142,7 +144,7 @@ try {
         );
         await pickGesture(page, '.ne-produce', 'charger');
         await equation();
-        await page.locator('.ne-hold').click();
+        await prepareGesture(page, true, true);
         const held = await page.evaluate(() => globalThis.Numori.economy.sides[0].held[0]);
         assert.equal(held.unitType, 'charger');
         assert.equal(held.raw, 30);

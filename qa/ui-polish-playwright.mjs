@@ -59,12 +59,14 @@ async function review(view) {
     const startScore = await page.locator('.ne-score').boundingBox();
     assert.equal(await state(page), 'empty');
     assert.equal(await page.locator('.ne-foot').isVisible(), false);
-    for (const name of ['new', 'undo', 'clear', 'research', 'hold']) {
+    for (const name of ['new', 'undo', 'clear', 'research']) {
         const control = page.locator('#editor [data-action="' + name + '"]');
         assert.equal(await control.locator('svg').count(), 1);
         assert.ok(await control.getAttribute('aria-label'));
     }
     assert.equal(await page.locator('.ne-hint svg').count(), 1);
+    assert.equal(await page.locator('.ne-hold').count(), 0);
+    assert.equal(await page.locator('.ne-hold-actions').isVisible(), false);
     assert.equal(await page.locator('.ne-key[data-number="8"] small').textContent(), '2');
     const toolbar = await page.locator('.ne-toolbar').boundingBox();
     const desk = await page.locator('.desk').boundingBox();
@@ -118,11 +120,8 @@ async function review(view) {
         Math.max(...channels) < 175,
         view.name + ': ready text must not sit on a pale transitioning button: ' + activeBackground,
     );
-    assert.equal(
-        await page.locator('.ne-route-hint').isVisible(),
-        !view.isMobile,
-        view.name + ': context-only route hint should not crowd the mobile CTA',
-    );
+    assert.equal(await page.locator('.ne-prep-hint').isVisible(), true);
+    assert.match(await page.locator('.ne-prep-hint').textContent(), /↑조합/);
 
     const normalAnimation = await page
         .locator('.ne-dispatch-count')

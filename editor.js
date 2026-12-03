@@ -120,7 +120,9 @@
         };
         const cache = new Map();
         const M = globalThis.MathCore;
-        const dispatchHelp = '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
+        const dispatchHelp = options.freeUnits
+            ? '탭: 중앙 · 좌우: 상단/하단 · 위로: 조합 준비 (Shift+Enter)'
+            : '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
         const selectionHelp = '누른 채 병종으로 밀어 놓기 · 원위치/영역 밖 취소 · 비용 없음';
         element.classList.add('numori-editor');
         element.classList.toggle('ne-compact', Boolean(options.freeUnits));
@@ -143,9 +145,9 @@
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators" role="group" aria-label="연산 블록"></div></div>
       </div>
       <div class="ne-deploy"><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span></div></div>
-      <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯"><button type="button" data-action="hold" class="ne-hold">${toolIcon('hold', '병력 준비')}</button><div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
+      <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯">${options.freeUnits ? '' : `<button type="button" data-action="hold" class="ne-hold">${toolIcon('hold', '병력 준비')}</button>`}<div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
-        // One strategy slot owns prepare OR release; the campaign keeps two slots.
+        // The strategy queue is a contextual solo-release control, not a prepare button.
         if (options.freeUnits) find('.ne-toolbar').append(find('.ne-hold-actions'));
         const write = (selector, html) => {
             if (cache.get(selector) === html) return;
@@ -317,7 +319,7 @@
                 }
                 notice =
                     name === 'hold'
-                        ? '병력 준비 완료 · ' +
+                        ? (options.freeUnits ? '조합 준비 완료 · ' : '병력 준비 완료 · ') +
                           (outcome.slot + 1) +
                           '번 슬롯 · ' +
                           outcome.prepared +
@@ -584,6 +586,7 @@
             write('.ne-notice', escapeHtml(view.notice || notice));
             const launch = find('.ne-produce');
             launch.dataset.mode = 'research';
+            launch.setAttribute('aria-keyshortcuts', 'Enter');
             launch.dataset.destination = '';
             launch.dataset.charging = 'false';
             launch.title = '연구 수식 제출 (Enter 또는 =)';
@@ -656,6 +659,17 @@
                     event.preventDefault();
                     cancelGesture();
                 }
+                return true;
+            }
+            if (!research && options.freeUnits && event.key === 'Enter' && event.shiftKey) {
+                event.preventDefault();
+                if (
+                    !awaitingHost &&
+                    options.active?.() !== false &&
+                    !find('.ne-produce').disabled &&
+                    find('.ne-produce').dataset.canHold === 'true'
+                )
+                    void action('hold');
                 return true;
             }
             if (!research) return false;
@@ -848,8 +862,14 @@
             updateKeys('.ne-basic-operators', Object.keys(M.ops), true, inventory, used);
             const launch = find('[data-action="produce"]');
             launch.dataset.mode = selection ? 'select' : 'route';
+            launch.dataset.canHold = String(!!options.freeUnits && holdValid);
+            launch.dataset.canLaunch = String(valid);
+            launch.setAttribute(
+                'aria-keyshortcuts',
+                options.freeUnits ? 'Enter Shift+Enter' : 'Enter',
+            );
             launch.disabled =
-                (!selection && !valid) ||
+                (!selection && !valid && !(options.freeUnits && holdValid)) ||
                 awaitingHost ||
                 !!view?.busy ||
                 options.active?.() === false;
@@ -874,7 +894,15 @@
             }
             write(
                 '.ne-produce-arrow',
-                selection ? '▾' : route === 'supply' ? '→' : route === 'upper' ? '←' : '↑',
+                selection
+                    ? '▾'
+                    : route === 'supply'
+                      ? '→'
+                      : route === 'upper'
+                        ? '←'
+                        : options.freeUnits
+                          ? '●'
+                          : '↑',
             );
             write(
                 '.ne-produce-label',
@@ -895,11 +923,13 @@
                     : selection
                       ? escapeHtml(Battle.types[selectedType].name) + ' · 선택'
                       : charge?.count === 0
-                        ? '식 준비 가능'
+                        ? options.freeUnits && holdValid
+                            ? '↑ 조합 준비 가능'
+                            : '등호 충전 대기'
                         : valid
                           ? preview.combination
                               ? '특수 병력 1~3마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
-                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>`
+                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
                           : !state.root
                             ? '숫자로 시작'
                             : !complete
@@ -916,8 +946,10 @@
             } else if (valid) {
                 launch.setAttribute(
                     'aria-label',
-                    `${destination} · ${unitName(preview)} ${decimalText(actual)}마리 출격`,
+                    `${destination} · ${unitName(preview)} ${decimalText(actual)}마리 출격${options.freeUnits && holdValid ? ' · 위로 밀어 조합 준비' : ''}`,
                 );
+            } else if (options.freeUnits && holdValid) {
+                launch.setAttribute('aria-label', '위로 밀어 조합 준비 · 등호 소모 없음');
             } else {
                 launch.removeAttribute('aria-label');
             }
@@ -945,27 +977,28 @@
                 );
             });
             write('.ne-queue', heldButtons.join(''));
-            const holdButton = find('.ne-hold');
-            holdButton.dataset.action = batchReady ? 'release-all' : 'hold';
-            holdButton.disabled =
-                awaitingHost ||
-                options.active?.() === false ||
-                comboWaiting ||
-                (batchReady ? equals < held.length : !holdValid);
-            const holdLabel = comboWaiting ? '조합 대기' : batchReady ? '함께 출격' : '병력 준비';
-            write('.ne-hold', toolIcon(batchReady ? 'release' : 'hold', holdLabel));
-            holdButton.hidden = comboWaiting;
-            holdButton.title = comboWaiting
-                ? '다음 수식으로 조합하거나 준비 병력을 단독 출격하세요.'
-                : batchReady
-                  ? '등호 2개로 준비한 두 부대를 함께 출격시켜요.'
-                  : '숫자·연산자 블록만 사용해 준비해요. 등호는 출격 시 사용해요.';
-            holdButton.setAttribute('aria-label', holdLabel + ' · ' + holdButton.title);
+            if (!options.freeUnits) {
+                const holdButton = find('.ne-hold');
+                holdButton.dataset.action = batchReady ? 'release-all' : 'hold';
+                holdButton.disabled =
+                    awaitingHost ||
+                    options.active?.() === false ||
+                    (batchReady ? equals < held.length : !holdValid);
+                const holdLabel = batchReady ? '함께 출격' : '병력 준비';
+                write('.ne-hold', toolIcon(batchReady ? 'release' : 'hold', holdLabel));
+                holdButton.title = batchReady
+                    ? '등호 2개로 준비한 두 부대를 함께 출격시켜요.'
+                    : '숫자·연산자 블록만 사용해 준비해요. 등호는 출격 시 사용해요.';
+                holdButton.setAttribute('aria-label', holdLabel + ' · ' + holdButton.title);
+            }
             for (const button of find('.ne-queue').children)
                 button.disabled = awaitingHost || options.active?.() === false || equals < 1;
-            find('.ne-hold-actions').hidden = !options.freeUnits && !held.length && !holdValid;
+            find('.ne-hold-actions').hidden = options.freeUnits
+                ? !held.length
+                : !held.length && !holdValid;
             write('.ne-notice', escapeHtml(notice));
             if (gesture && !gesture.cancelled && !gestureValid(gesture)) cancelGesture();
+            if (gesture && !gesture.cancelled && !flickCue.hidden) updateCueReady(gesture);
             if (picker.visible)
                 picker.update(
                     pickerItems(picker.mode, view),
@@ -983,6 +1016,7 @@
         flickCue.hidden = true;
         flickCue.setAttribute('aria-hidden', 'true');
         flickCue.innerHTML =
+            '<span data-flick="hold" hidden>↑ 조합 준비<small>등호 0개</small></span>' +
             '<span data-flick="upper">← 상단</span>' +
             '<span data-flick="bridge">중앙</span>' +
             '<span data-flick="supply">하단 →</span>';
@@ -990,13 +1024,32 @@
         function routeFromFlick(dx) {
             return dx <= -flickThresholdPx ? 'upper' : dx >= flickThresholdPx ? 'supply' : 'bridge';
         }
+        function updateCueReady(current) {
+            for (const child of flickCue.children) {
+                const ready =
+                    child.dataset.flick === 'hold'
+                        ? current.button.dataset.canHold === 'true'
+                        : !current.prepareSnap || current.button.dataset.canLaunch === 'true';
+                child.dataset.ready = String(ready);
+                if (child.dataset.flick === 'hold') {
+                    const label = ready
+                        ? '등호 0개'
+                        : (options.held?.() ?? []).length
+                          ? '대기 중'
+                          : '준비 불가';
+                    if (child.lastElementChild.textContent !== label)
+                        child.lastElementChild.textContent = label;
+                }
+            }
+        }
         function routeCue(route, visible) {
             flickCue.hidden = !visible;
             if (visible) {
+                updateCueReady(gesture);
                 for (const child of flickCue.children)
                     child.classList.toggle('selected', child.dataset.flick === route);
             }
-            options.onAim?.(visible ? route : null);
+            options.onAim?.(visible && route !== 'hold' ? route : null);
         }
         function pickerItems(mode, view = null) {
             const researchChoices =
@@ -1183,6 +1236,8 @@
                 anchor: button.getBoundingClientRect(),
                 route: 'bridge',
                 moved: false,
+                snap: Boolean(options.freeUnits && !pickerMode),
+                prepareSnap: Boolean(options.freeUnits && !pickerMode && command === 'produce'),
             };
             if (pickerMode) openPicker(button, pickerMode);
             const rect = button.getBoundingClientRect();
@@ -1207,6 +1262,8 @@
             if (!pickerMode) {
                 picker.hide();
                 button.setAttribute('aria-expanded', 'true');
+                flickCue.dataset.prepare = String(gesture.prepareSnap);
+                flickCue.querySelector('[data-flick="hold"]').hidden = !gesture.prepareSnap;
                 routeCue('bridge', true);
                 const height = flickCue.offsetHeight;
                 flickCue.style.top =
@@ -1220,11 +1277,27 @@
         function cueHit(x, y) {
             if (flickCue.hidden) return null;
             for (const node of flickCue.children) {
+                if (node.hidden) continue;
                 const r = node.getBoundingClientRect();
                 if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
                     return node.dataset.flick;
             }
             return null;
+        }
+        // Snap gestures always resolve to a direction on release, including a return
+        // to the center. Native interruption and invalid actions still cannot spend.
+        function snapChoice(current, x, y) {
+            const dx = x - current.x;
+            const dy = y - current.y;
+            const hit = cueHit(x, y);
+            if (
+                current.prepareSnap &&
+                (hit === 'hold' || (dy <= -flickThresholdPx && Math.abs(dx) <= 12))
+            )
+                return 'hold';
+            if (hit) return hit;
+            if (current.prepareSnap && dy <= -flickThresholdPx && -dy > Math.abs(dx)) return 'hold';
+            return routeFromFlick(dx);
         }
         function pointerMoved(event) {
             if (gesture?.kind !== 'pointer' || gesture.id !== event.pointerId || gesture.cancelled)
@@ -1232,7 +1305,10 @@
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
-            if (!gestureValid(gesture) || !withinArea(gesture, event.clientX, event.clientY)) {
+            if (
+                !gestureValid(gesture) ||
+                (!gesture.snap && !withinArea(gesture, event.clientX, event.clientY))
+            ) {
                 cancelGesture();
                 return;
             }
@@ -1248,7 +1324,9 @@
                 }
                 return;
             }
-            const route = cueHit(event.clientX, event.clientY) ?? routeFromFlick(dx);
+            const route = gesture.snap
+                ? snapChoice(gesture, event.clientX, event.clientY)
+                : (cueHit(event.clientX, event.clientY) ?? routeFromFlick(dx));
             if (route !== gesture.route) {
                 if (route !== 'bridge') haptic(6);
                 gesture.route = route;
@@ -1269,16 +1347,24 @@
                 !cancelled &&
                 !current.cancelled &&
                 gestureValid(current) &&
-                withinArea(current, x, y);
+                (current.snap || withinArea(current, x, y));
             const picked =
                 canCommit && current.pickerMode && moved && !inRect(current.anchor, x, y)
                     ? picker.hit(x, y)
                     : null;
             const routeHit = canCommit && !current.pickerMode ? cueHit(x, y) : null;
+            const snap = canCommit && current.snap ? snapChoice(current, x, y) : null;
             suppressedPointerClick = current.button;
             closeGestureVisuals(current);
             if (canCommit && picked && !returned) {
                 chooseUnit(picked, current.pickerMode);
+            } else if (snap) {
+                if (snap === 'hold') {
+                    if (current.button.dataset.canHold === 'true') void action('hold');
+                    else hint('이미 조합 준비 중이거나 준비 조건이 부족해요.');
+                } else if (!current.prepareSnap || current.button.dataset.canLaunch === 'true') {
+                    void action(current.command, snap);
+                } else hint('출격 조건을 확인하세요. 등호가 없어도 조합 준비할 수 있어요.');
             } else if (canCommit && !current.pickerMode && !returned) {
                 const vertical = Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 0.75;
                 if (routeHit || (!vertical && (!moved || Math.abs(dx) >= flickThresholdPx)))

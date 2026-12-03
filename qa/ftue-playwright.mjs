@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { pickGesture, pressGesture } from './unit-picker-gesture.mjs';
+import { pickGesture, prepareGesture, pressGesture } from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 const captures = process.env.NUMORI_FTUE_CAPTURES ?? 'qa-out/ftue';
@@ -249,7 +249,7 @@ async function tutorialResearch(view) {
     }
     await page.locator('#guide[data-step="combo-solve"]').waitFor();
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 1);
-    assert.match(await banner.innerText(), /병력 준비/);
+    assert.match(await banner.innerText(), /조합 준비/);
     const snapshot = () =>
         page.evaluate(() => {
             const { economy } = globalThis.Numori;
@@ -285,10 +285,10 @@ async function tutorialResearch(view) {
     await solveCombo('combo-hold');
     await page.locator('#guide[data-step="combo-hold"]').waitFor();
     assert.match(await banner.innerText(), /등호는 쓰지 않아요/);
-    const hold = page.locator('#editor [data-action="hold"]');
+    const hold = page.locator('#editor [data-action="produce"]');
     assert.ok(await hold.evaluate((node) => node.classList.contains('is-ftue-suggested')));
     await page.screenshot({ path: captures + '/' + view.name + '-combo-prepare.png' });
-    await hold.click();
+    await prepareGesture(page, true, false, captures + '/' + view.name + '-combo-snap.png');
     await page.waitForFunction(() => globalThis.Numori.economy.sides[0].held.length === 1);
     const prepared = await snapshot();
     assert.equal(prepared.spent, beforeCombo.spent, 'preparation spends no equals');

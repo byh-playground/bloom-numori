@@ -200,8 +200,8 @@ globalThis.NumoriFTUE = (() => {
                     caption,
                     held
                         ? '조합 출격! 두 병력이 특수 병력으로 바뀌어요. 등호 1개 사용.'
-                        : '출격 대신 병력 준비를 눌러요. 등호는 쓰지 않아요.',
-                    editorControl(held ? '[data-action="produce"]' : '[data-action="hold"]'),
+                        : '출격 버튼을 위로 밀어 조합 준비! 등호는 쓰지 않아요.',
+                    editorControl('[data-action="produce"]'),
                 );
                 return;
             }
@@ -216,7 +216,7 @@ globalThis.NumoriFTUE = (() => {
             }
             const step = guideActions(sample).find((action) => action.ast === JSON.stringify(ast));
             const example = sample ? MathCore.format(sample) + ' = ' + goal : '';
-            const prefix = held ? '새 식을 만들어요. ' : '병력 준비용 식을 만들어요. ';
+            const prefix = held ? '새 식을 만들어요. ' : '조합 준비용 식을 만들어요. ';
             paintPractice(
                 'combo-solve',
                 caption,
@@ -345,7 +345,7 @@ globalThis.NumoriFTUE = (() => {
             } else {
                 label.textContent = '첫 출격 성공!';
                 message.textContent =
-                    '병력 준비 후 새 식으로 조합 출격할 수 있어요. 적 본진을 부수세요!';
+                    '출격 버튼을 위로 밀어 조합 준비하고 새 식으로 출격해요. 적 본진을 부수세요!';
             }
             skip.textContent = stage === 'success' ? '닫기' : '건너뛰기';
             skip.setAttribute(

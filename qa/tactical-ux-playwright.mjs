@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { pickGesture } from './unit-picker-gesture.mjs';
+import { pickGesture, prepareGesture, pressGesture } from './unit-picker-gesture.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:8765/';
 const screenshots = process.env.NUMORI_UX_CAPTURES ?? 'qa-out/tactical-ux';
@@ -110,12 +110,18 @@ async function prepareTwo(page) {
     });
     await equation(page, '8', 'mul', '4');
     assert.match(await page.locator('.ne-result').textContent(), /32/);
-    const hold = page.locator('.ne-hold');
-    assert.equal((await hold.textContent())?.trim(), '병력 준비');
-    assert.equal(await page.locator('[data-action="produce"]').isDisabled(), true);
-    const holdRect = await hold.boundingBox();
+    const launch = page.locator('.ne-produce');
+    assert.equal(await page.locator('.ne-hold').count(), 0);
+    assert.equal(await page.locator('.ne-hold-actions').isVisible(), false);
+    assert.equal(await launch.isEnabled(), true);
+    assert.equal(await launch.getAttribute('data-can-hold'), 'true');
+    assert.equal(await launch.getAttribute('data-can-launch'), 'false');
+    await launch.click();
+    assert.equal(await page.locator('.ne-queue-button').count(), 0);
+    assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
+    await prepareGesture(page);
+    const holdRect = await page.locator('.ne-queue-button').boundingBox();
     assert.ok(holdRect && holdRect.width >= 44 && holdRect.height >= 44);
-    await hold.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal(await page.locator('.ne-queue-button').isDisabled(), true);
     assert.equal(
@@ -133,13 +139,13 @@ async function prepareTwo(page) {
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '16');
     await pickGesture(page, '.ne-produce', 'charger');
     await equation(page, '2', 'mul', '8');
-    assert.equal(await hold.isDisabled(), true);
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
-    assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '조합 대기');
+    assert.equal(await launch.getAttribute('data-can-hold'), 'false');
+    await prepareGesture(page, false, true);
+    assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal(
-        await hold.isVisible(),
-        false,
-        'the release slot replaces the redundant waiting control',
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0),
+        0,
     );
     const releaseRect = await page.locator('.ne-queue-button').boundingBox();
     assert.ok(releaseRect && Math.abs(releaseRect.x - holdRect.x) <= 1);
@@ -278,29 +284,34 @@ async function threeRoutes(page, type) {
         results.push({ route, type, count: result.troopCount, clickedOnce: true });
     }
 }
-async function verticalDragCancels(page) {
+async function returnToCenterCommits(page) {
     await start(page);
     await equation(page, '8', 'mul', '4');
-    const button = await page.locator('[data-action="produce"]').boundingBox();
-    const x = button.x + button.width / 2,
-        y = button.y + button.height / 2;
-    const before = await page.evaluate(
-        () => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0,
-    );
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y - 90, { steps: 4 });
-    await page.mouse.move(x, y, { steps: 4 });
-    await page.mouse.up();
+    const press = await pressGesture(page, '.ne-produce');
+    const cue = page.locator('.ne-flick-cue:not([hidden])');
+    await cue.waitFor();
+    await press.move({ x: press.start.x, y: press.start.y - 40 });
+    await cue.locator('[data-flick="hold"].selected').waitFor();
+    await press.move(press.start);
+    await cue.locator('[data-flick="bridge"].selected').waitFor();
+    await press.finish();
+    await expectWave(page, 'bridge');
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']), 1);
+    results.push({ returnToCenterCommits: true, noCancelDirection: true });
+}
+
+async function keyboardPrepare(page) {
+    await start(page);
+    await equation(page, '8', 'mul', '4');
+    await page.locator('.ne-produce').focus();
+    await page.keyboard.press('Shift+Enter');
+    assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal(
         await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0),
-        before,
+        0,
     );
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
-    assert.equal((await page.locator('.ne-result').textContent())?.trim(), '32');
-    await flick(page, '[data-action="produce"]', 'bridge', 'mouse');
-    await expectWave(page, 'bridge');
-    results.push({ verticalCancel: true, noResourceSpend: true });
+    results.push({ keyboardPrepare: true });
 }
 
 // Arithmetic should stay inline: adding × to a finished sum wraps that sum immediately.
@@ -379,7 +390,8 @@ try {
     await view(await small.newPage(), 'mobile-320', 'touch');
     await automaticParentheses(await desktop.newPage());
     await regular(await desktop.newPage());
-    await verticalDragCancels(await desktop.newPage());
+    await returnToCenterCommits(await desktop.newPage());
+    await keyboardPrepare(await desktop.newPage());
     await threeRoutes(await desktop.newPage(), 'mouse');
     await threeRoutes(await mobile.newPage(), 'touch');
     for (const result of results) console.log('UX_RESULT ' + JSON.stringify(result));
