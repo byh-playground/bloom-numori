@@ -58,6 +58,7 @@ async function testView(view) {
     const page = await context.newPage();
     const errors = await setup(page);
     const keypadY = (await digit(page, 8).boundingBox()).y;
+    assert.equal(await page.locator('.ne-foot').isVisible(), false);
 
     // Consecutive numbers replace the previous number without implicit banking.
     await digit(page, 5).click();
@@ -89,6 +90,7 @@ async function testView(view) {
     assert.equal(await save(page).isEnabled(), true);
     await save(page).click();
     assert.equal(await shelf(page).count(), 1);
+    assert.equal(await page.locator('.ne-foot').isVisible(), true);
     assert.equal(
         (await shelf(page).first().locator('.ne-bank-formula').textContent()).trim(),
         '2 + 8',
@@ -136,6 +138,7 @@ async function testView(view) {
     assert.equal(await ast(page), '4 × (2 + 8)');
     assert.equal(await shelf(page).count(), 0);
 
+    assert.equal(await page.locator('.ne-foot').isVisible(), false);
     const finalY = (await digit(page, 8).boundingBox()).y;
     if (view.name.startsWith('portrait'))
         assert.ok(
