@@ -183,6 +183,19 @@
     }
     const button = (act, label, cls = '') =>
         '<button class="' + cls + '" data-act="' + act + '">' + label + '</button>';
+    function setTitleModeSelection(expanded, focus = true) {
+        const startButton = $('#titleScreen [data-act="gameStart"]');
+        const tutorialButton = $('#titleScreen [data-act="tutorial"]');
+        const choices = $('#titleModeChoices');
+        startButton.setAttribute('aria-expanded', String(expanded));
+        startButton.hidden = expanded;
+        tutorialButton.hidden = expanded;
+        choices.hidden = !expanded;
+        if (focus)
+            (expanded ? choices.querySelector('[data-act="chooseAi"]') : startButton).focus({
+                preventScroll: true,
+            });
+    }
     function openPanel(title, body, page) {
         closePractice();
         modalPage = page;
@@ -205,6 +218,7 @@
         modalPage = '';
     }
     function openLearningStages() {
+        if (!$('#titleScreen').hidden) setTitleModeSelection(true, false);
         const profile = learningProfile();
         const progress = Learning.progress(profile);
         const xpText =
@@ -638,6 +652,7 @@
     }
     function returnToTitle() {
         cleanup();
+        setTitleModeSelection(false, false);
         $('#gameScreen').hidden = true;
         $('#titleScreen').hidden = false;
         titleShowcase.start();
@@ -761,6 +776,7 @@
     }
     function enterMatch(instance, tutorial, kids = false) {
         titleShowcase.stop();
+        setTitleModeSelection(false, false);
         tutorialRunning = !!tutorial || !!kids;
         kidsMode = !!kids;
         adultMode = kids === 'adult';
@@ -1457,6 +1473,12 @@
                 b.setAttribute('aria-expanded', String(!$('#laborPanel').hidden));
                 hud();
                 break;
+            case 'gameStart':
+                setTitleModeSelection(true);
+                break;
+            case 'backModes':
+                setTitleModeSelection(false);
+                break;
             case 'chooseAi':
                 $('#perkCollection').open = false;
                 renderPerks();
@@ -1593,6 +1615,16 @@
         audio.update();
     });
     document.addEventListener('keydown', (e) => {
+        if (
+            e.key === 'Escape' &&
+            !$('#titleScreen').hidden &&
+            !$('#titleModeChoices').hidden &&
+            !document.querySelector('dialog[open]')
+        ) {
+            e.preventDefault();
+            setTitleModeSelection(false);
+            return;
+        }
         if (!battle || e.repeat || e.altKey || e.metaKey) return;
         if (!modal.open && editor?.researchKey?.(e)) return;
         if (e.key === 'Escape' && !modal.open && battle.winner < 0) {

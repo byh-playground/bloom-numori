@@ -80,6 +80,13 @@ def serve(source):
 
 
 async def press(page, selector, touch=False):
+    if selector in ('[data-act="multiplayer"]', '[data-act="chooseAi"]'):
+        start = page.locator('[data-act="gameStart"]')
+        if await start.is_visible():
+            if touch:
+                await start.tap()
+            else:
+                await start.click()
     loc = page.locator(selector)
     if touch:
         await loc.tap()

@@ -1,19 +1,4 @@
 /* Kids-only view: stable two-slot equation and large accessible number keys. */
-.title-play {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.title-play .kids-launch {
-    min-width: 0;
-    min-height: 44px;
-    border: 2px solid var(--cover-ink);
-    border-radius: 9px;
-    background: #f9d985;
-    color: #4f391d;
-    font:
-        850 clamp(13px, 1.2vw, 17px)/1.1 system-ui,
-        sans-serif;
-    cursor: pointer;
-}
 #gameScreen.kids-mode #enemyForces,
 #gameScreen.kids-mode[data-kids-route-count='1'] .nr-capture-status,
 #gameScreen.kids-mode[data-kids-route-count='2'] .nr-capture-status {
@@ -412,9 +397,6 @@
     transform: scale(0.96);
 }
 @media (max-width: 720px) and (orientation: portrait) {
-    .title-play .kids-launch {
-        min-height: 48px;
-    }
     .kids-editor {
         gap: 3px;
     }
@@ -542,14 +524,6 @@
 .ki-stage-toast strong {
     font-size: 14px;
     color: #226548;
-}
-.title-play .tutorial-launch {
-    grid-column: 1 / -1;
-    grid-row: 3;
-}
-.title-play .campaign-launch {
-    grid-row: 2;
-    grid-column: 1 / -1;
 }
 .adult-editor .ki-goal {
     min-width: 0;

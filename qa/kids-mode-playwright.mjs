@@ -2,6 +2,7 @@
  * real solo Economy and Battle, two number inputs, seven lessons,
  * exact production, lane gating, stage replay and mobile control areas.
  */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -46,6 +47,7 @@ async function run(level, screen, number) {
             ),
         level.xp,
     );
+    await openTitleModes(page);
     await page.locator('#titleScreen [data-act="campaign"]').click();
     await page.locator('#modal [data-stage="' + level.level + '"]').waitFor();
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level.level);
@@ -348,6 +350,7 @@ async function checkTerrain() {
                 JSON.stringify({ xp: 900, cleared: [] }),
             ),
         );
+        await openTitleModes(page);
         await page.locator('#titleScreen [data-act="campaign"]').click();
         await page.locator('#modal [data-stage="' + stage + '"]').click();
         await page.locator('#gameScreen.kids-mode .kids-editor').waitFor();

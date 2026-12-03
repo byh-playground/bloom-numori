@@ -1,5 +1,6 @@
 /* Stable game UX acceptance: contextual action hierarchy, reward feedback, keyboard
  * focus, touch targets, and reduced motion. Does not change battle/AST state. */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -34,6 +35,7 @@ async function enter(page) {
             return original.call(this, cue, ...args);
         };
     });
+    await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({

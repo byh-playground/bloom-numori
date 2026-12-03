@@ -1,5 +1,6 @@
 /* Menu acceptance: consistent title alignment, primary actions and optional disclosure. */
 import assert from 'node:assert/strict';
+import { openTitleModes } from './title-mode.mjs';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
@@ -36,7 +37,7 @@ async function create(address, viewport) {
     return { page, context, errors };
 }
 async function alignment(page) {
-    return page.locator('.title-play button').evaluateAll((nodes) =>
+    return page.locator('.title-play button:visible').evaluateAll((nodes) =>
         nodes.map((node) => {
             const box = node.getBoundingClientRect();
             const range = globalThis.document.createRange();
@@ -62,6 +63,7 @@ async function shot(page, name) {
     }
 }
 async function enterAi(page) {
+    await openTitleModes(page);
     await page.locator('#titleScreen [data-act="chooseAi"]').click();
     await page.locator('#difficulty [data-level="normal"]').click();
     await page
@@ -85,14 +87,43 @@ try {
             await old.context.close();
         }
         const { page, context, errors } = await create(url, viewport);
+        const home = await alignment(page);
+        assert.deepEqual(
+            home.map((row) => row.name),
+            ['gameStart', 'tutorial'],
+        );
+        assert.ok(home.every((row) => row.inside && row.centerDelta <= 2));
+        await shot(page, label + '-title-after');
+        for (const mode of ['chooseAi', 'multiplayer', 'campaign'])
+            assert.equal(
+                await page.locator('#titleScreen [data-act="' + mode + '"]').isVisible(),
+                false,
+            );
+        await page.locator('#titleScreen [data-act="gameStart"]').click();
         const aligned = await alignment(page);
-        assert.equal(aligned.length, 4);
+        assert.deepEqual(
+            aligned.map((row) => row.name),
+            ['chooseAi', 'multiplayer', 'campaign', 'backModes'],
+        );
         assert.ok(
             aligned.every((row) => row.inside && row.centerDelta <= 2),
             JSON.stringify(aligned),
         );
         assert.ok(aligned.every((row) => row.height >= 37));
-        await shot(page, label + '-title-after');
+        await shot(page, label + '-modes-after');
+        await page.locator('[data-act="backModes"]').click();
+        assert.deepEqual(
+            (await alignment(page)).map((row) => row.name),
+            ['gameStart', 'tutorial'],
+        );
+        await openTitleModes(page);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('[data-act="gameStart"]').isVisible(), true);
+        await openTitleModes(page);
+        await page.locator('#titleScreen [data-act="multiplayer"]').click();
+        assert.equal(await page.locator('#lobby').isVisible(), true);
+        await page.locator('#lobby .lobby-close').click();
+        assert.equal(await page.locator('#titleModeChoices').isVisible(), true);
         await page.locator('#titleScreen [data-act="chooseAi"]').click();
         const picker = page.locator('#difficulty');
         const perks = page.locator('#perkCollection');
@@ -104,6 +135,7 @@ try {
         await perks.locator('summary').click();
         assert.equal(await page.locator('#perkChoices').isVisible(), true);
         await page.locator('[data-act="closeAi"]').click();
+        assert.equal(await page.locator('#titleModeChoices').isVisible(), true);
         await page.locator('#titleScreen [data-act="chooseAi"]').click();
         assert.equal(await perks.getAttribute('open'), null);
         await picker.locator('[data-level="normal"]').click();
@@ -146,13 +178,19 @@ try {
         await shot(page, label + '-menu-expanded');
         await act(page, 'leave').click();
         await page.locator('#titleScreen:not([hidden])').waitFor();
+        assert.equal(await page.locator('[data-act="gameStart"]').isVisible(), true);
+        assert.equal(await page.locator('#titleModeChoices').isVisible(), false);
         assert.deepEqual(errors, []);
-        console.log('MENU_PASS', JSON.stringify({ label, previous, aligned }));
+        console.log('MENU_PASS', JSON.stringify({ label, previous, home, aligned }));
         await context.close();
     }
     const { page, context, errors } = await create(url, { width: 390, height: 844 });
+    await openTitleModes(page);
     await page.locator('#titleScreen [data-act="campaign"]').click();
     assert.equal(await page.locator('#modal .learning-stage').count(), 21);
+    await act(page, 'close').click();
+    assert.equal(await page.locator('#titleModeChoices').isVisible(), true);
+    await page.locator('#titleScreen [data-act="campaign"]').click();
     assert.equal(await page.locator('#modal .stage-age').count(), 21);
     await page.locator('#modal [data-stage="1"]').click();
     await page.locator('[data-coach="skip"]').click();

@@ -1,5 +1,6 @@
 /* Real first-time flow: a match is learned by three user actions, never Next.
  * Run against static source: node qa/ftue-playwright.mjs http://127.0.0.1:8765/ */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -25,6 +26,7 @@ const cases = [
 ];
 
 async function startAI(page) {
+    await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({

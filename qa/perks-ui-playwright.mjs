@@ -1,4 +1,5 @@
 /* Browser smoke: AI sub-menu, collection persistence, and slide-only lane cues. */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -16,6 +17,7 @@ async function open(page) {
     await page.goto(new URL('?debug=1&seed=193', origin).href, { waitUntil: 'domcontentloaded' });
     page.on('pageerror', (error) => failures.push(error.message));
     assert.equal(await page.locator('#frontRoutes').count(), 0, 'obsolete route UI still mounted');
+    await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
     await page.locator('#aiDifficultyDialog[open]').waitFor();
     assert.equal(await page.locator('#difficulty [data-level]').count(), 3);
@@ -100,6 +102,7 @@ try {
     assert.match(await page.locator('.perk-reward').textContent(), /새 퍽 획득/);
     assert.match(await page.evaluate(() => localStorage.getItem('numori-perks-v1')), /unlocked/);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
     assert.match(await page.locator('#perkSummary').textContent(), /1\/5/);
     await page.locator('#perkCollection summary').click();

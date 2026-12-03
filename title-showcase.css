@@ -584,13 +584,9 @@
         min-height: 44px;
         padding-block: 5px;
     }
-    #titleScreen .title-play .tutorial-launch {
-        grid-column: 1;
-        grid-row: 2;
-    }
-    #titleScreen .title-play .campaign-launch {
-        grid-column: 2;
-        grid-row: 2;
+    #titleScreen .title-mode-choices .campaign-launch,
+    #titleScreen .title-mode-choices .mode-back {
+        grid-column: auto;
     }
     .title-demo-card {
         padding: 6px 8px;

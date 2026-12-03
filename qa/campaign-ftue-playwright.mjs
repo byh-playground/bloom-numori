@@ -1,5 +1,6 @@
 /* Reusable campaign first-learning acceptance: concept practice, real production,
  * assist pause, persistence and responsive field area. */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
@@ -45,6 +46,7 @@ async function pageFor(address, viewport, xp = 0, mockSpeech = false) {
         { xp, mockSpeech },
     );
     await page.goto(new URL('?debug=1&seed=193', address).href, { waitUntil: 'domcontentloaded' });
+    await openTitleModes(page);
     await page.locator('#titleScreen [data-act="campaign"]').click();
     return { context, page, errors };
 }

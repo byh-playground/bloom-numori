@@ -98,32 +98,57 @@
                     <button
                         type="button"
                         class="battle-launch"
-                        data-act="chooseAi"
-                        aria-haspopup="dialog"
-                        aria-controls="aiDifficultyDialog"
+                        data-act="gameStart"
+                        aria-expanded="false"
+                        aria-controls="titleModeChoices"
                     >
-                        AI 대전
-                    </button>
-                    <button
-                        type="button"
-                        class="versus-launch"
-                        data-act="multiplayer"
-                        aria-haspopup="dialog"
-                    >
-                        1대1 대전
+                        게임 시작
                     </button>
                     <button type="button" class="tutorial-launch" data-act="tutorial">
                         튜토리얼
                     </button>
-                    <button
-                        type="button"
-                        class="kids-launch campaign-launch"
-                        data-act="campaign"
-                        aria-haspopup="dialog"
-                        aria-controls="modal"
+                    <div
+                        id="titleModeChoices"
+                        class="title-mode-choices"
+                        role="group"
+                        aria-label="게임 모드"
+                        hidden
                     >
-                        캠페인
-                    </button>
+                        <button
+                            type="button"
+                            class="battle-launch"
+                            data-act="chooseAi"
+                            aria-haspopup="dialog"
+                            aria-controls="aiDifficultyDialog"
+                        >
+                            AI 대전
+                        </button>
+                        <button
+                            type="button"
+                            class="versus-launch"
+                            data-act="multiplayer"
+                            aria-haspopup="dialog"
+                            aria-controls="lobby"
+                        >
+                            1대1 대전
+                        </button>
+                        <button
+                            type="button"
+                            class="campaign-launch"
+                            data-act="campaign"
+                            aria-haspopup="dialog"
+                            aria-controls="modal"
+                        >
+                            캠페인
+                        </button>
+                        <button
+                            type="button"
+                            class="tutorial-launch mode-back"
+                            data-act="backModes"
+                        >
+                            뒤로
+                        </button>
+                    </div>
                 </section>
             </div>
             <footer class="title-meta">
