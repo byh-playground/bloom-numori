@@ -12,7 +12,7 @@ globalThis.NumoriTitleShowcase = (() => {
             mode: 'formula',
         },
         {
-            title: '식 완성! 전선만 고르면 돼요',
+            title: '전선을 골라 출격해요',
             detail: '탭은 중앙 · 좌우로 밀면 상단/하단 출격',
             length: 3600,
             mode: 'launch',
@@ -42,7 +42,7 @@ globalThis.NumoriTitleShowcase = (() => {
             mode: 'research',
         },
         {
-            title: '상대 본진을 무너뜨리세요',
+            title: '적 본진을 무너뜨려요',
             detail: '적 본진을 먼저 파괴하면 승리!',
             length: 4000,
             mode: 'victory',
