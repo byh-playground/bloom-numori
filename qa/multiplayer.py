@@ -338,6 +338,7 @@ async def run(url, local, archive, disconnect_only=False):
                 assert await page.evaluate("Numori.battle.station.recruits.every(n=>n===0) && !!Numori.battle.station.giantKind")
             await pump_ms(host,guest,1000)
             await press(guest, '[data-act="menu"]', touch)
+            await press(guest, '[data-menu-section="match"] summary', touch)
             await press(guest, '[data-act="askSurrender"]', touch)
             await press(guest, '[data-act="surrender"]', touch)
             await asyncio.sleep(.15)

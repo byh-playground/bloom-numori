@@ -108,6 +108,7 @@ async function campaignTransition(screen) {
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.levelXp), 1200);
     assert.equal(await page.locator('#campaignHud').isVisible(), false);
     await page.locator('[data-act="menu"]').click();
+    await page.locator('#modal [data-menu-section="match"] summary').click();
     await page.locator('#modal [data-act="stages"]').click();
     assert.match(await page.locator('#modal [data-stage="7"]').textContent(), /클리어/);
     assert.match(await page.locator('#modal [data-stage="8"]').textContent(), /클리어/);

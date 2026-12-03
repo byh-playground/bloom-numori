@@ -375,6 +375,7 @@ async function skipAndReplay() {
 
     // The deliberate tutorial button still replays the same learn-by-doing steps.
     await page.locator('#gameScreen [data-act="menu"]').click();
+    await page.locator('#modal [data-menu-section="match"] summary').click();
     await page.locator('#modal [data-act="leave"]').click();
     await page.locator('#titleScreen [data-act="tutorial"]').click();
     await page.locator('#guide:not([hidden])').waitFor({ timeout: 30000 });
