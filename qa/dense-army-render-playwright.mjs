@@ -1,6 +1,7 @@
 /* Repro for disappearing/flickering soldiers at the old 450-unit density cutoff.
    Serve the repository and run:
    node qa/dense-army-render-playwright.mjs http://127.0.0.1:8765/ */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -40,6 +41,7 @@ async function testScenario(scenario) {
     const params =
         '?debug=1&seed=193' + (scenario.renderer ? '&renderer=' + scenario.renderer : '');
     await page.goto(new URL(params, origin).href, { waitUntil: 'domcontentloaded' });
+    await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .nr-field').waitFor({ timeout: 30000 });

@@ -1,6 +1,7 @@
 /* Browser regression for the light-weight formula bank and successive digit editing.
    Start: python3 -m http.server 8765 --bind 127.0.0.1
    Run: node qa/partial-bank-ux-playwright.mjs http://127.0.0.1:8765/ */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -28,6 +29,7 @@ async function setup(page) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(new URL('?debug=1&seed=193', origin).href, { waitUntil: 'domcontentloaded' });
+    await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
     await page.locator('#difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({

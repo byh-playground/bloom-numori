@@ -1,4 +1,5 @@
 /* Browser acceptance: actual guided input, exact deployment, persistence and responsive layouts. */
+import { openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -30,6 +31,7 @@ async function campaignTransition(screen) {
             JSON.stringify({ xp: 1049, cleared: [] }),
         ),
     );
+    await openTitleModes(page);
     await page.locator('#titleScreen [data-act="campaign"]').click();
     assert.equal(await page.locator('#modal .learning-stage').count(), 21);
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 7);
@@ -129,6 +131,7 @@ async function campaignTransition(screen) {
     assert.equal(await page.evaluate(() => globalThis.Numori.learning.profile.levelXp), 1200);
     // Reload verifies the actual durable profile, not only the in-memory result.
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await openTitleModes(page);
     await page.locator('[data-act="campaign"]').click();
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), 9);
     assert.equal(await page.locator('#modal [data-stage="10"]').isDisabled(), true);
@@ -162,6 +165,7 @@ try {
                 ),
             xp,
         );
+        await openTitleModes(page);
         await page.locator('#titleScreen [data-act="campaign"]').click();
         await page.locator('#modal [data-stage="' + level + '"]').waitFor();
         assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level);
