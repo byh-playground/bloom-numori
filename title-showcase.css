@@ -302,22 +302,262 @@
     display: none !important;
 }
 
-.title-demo-lanes {
+/* Passive workbench: exactly the same key faces, toolbar icons and snap
+   options as the live editor, arranged in a small read-only excerpt. */
+.title-demo-math {
+    position: relative;
+    display: block;
+    padding: 4px;
+    border-color: #9cad98;
+    background: #f6f8f0;
+    overflow: hidden;
+}
+.title-demo-bench.numori-editor {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 38px 28px 75px;
     gap: 3px;
-    width: 100%;
-    font-size: 11px;
+    color: #284b35;
+    container-type: normal;
+    pointer-events: none;
+}
+.title-demo-score {
+    display: grid;
+    grid-template-rows: 24px 14px;
+    min-width: 0;
+    border: 1px solid #a4b5a0;
+    border-radius: 4px;
+    background: #fffdf5;
+    overflow: hidden;
+}
+.title-demo-equation,
+.title-demo-info {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 3px;
+    padding: 0 4px;
+}
+.title-demo-equation {
+    border-bottom: 1px solid #d3ded0;
+}
+.title-demo-expression {
+    flex: 1 1 auto;
+    text-align: left;
+    font-size: 15px;
+    color: #203e2d;
+}
+.title-demo-equals {
     font-weight: 800;
+    font-size: 13px;
+}
+.title-demo-score[data-exact='true'] .title-demo-goal {
+    background: #32704b;
+    color: #fff;
+}
+.title-demo-goal {
+    padding: 2px 4px;
+    font-size: 11px;
+}
+.title-demo-info {
+    justify-content: flex-end;
+    font-size: 9px;
+    line-height: 1.1;
+}
+.title-demo-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.title-demo-unit {
+    flex: none;
+    white-space: nowrap;
+    font-weight: 750;
+}
+.title-demo-wave {
+    padding: 1px 3px;
+    font-size: 9px;
+}
+.title-demo-tools {
+    display: flex;
+    gap: 2px;
+    min-width: 0;
+}
+.title-demo-tool,
+.title-demo-queue {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1px;
+    border: 1px solid #a8b7a3;
+    border-radius: 4px;
+    background: #fffdf5;
+    color: #365341;
+}
+.title-demo-tool .ne-icon,
+.title-demo-queue .ne-icon {
+    width: 13px;
+    height: 13px;
+}
+.title-demo-tool .ne-tool-label,
+.title-demo-queue .ne-tool-label,
+.title-demo-queue .ne-slot-hint {
+    font-size: 8px;
+    line-height: 1;
+}
+.title-demo-queue {
+    flex: 0 0 54px;
+    display: grid;
+    grid-template-columns: 11px minmax(0, 1fr);
+    grid-template-rows: 10px 10px;
+    align-content: center;
+    gap: 1px 1px;
+    padding: 1px 2px;
+    background: #ddf4e9;
+    color: #184f43;
+    border-color: #4c8879;
     text-align: center;
 }
-.title-demo-lanes span {
-    padding: 6px 1px;
-    border-radius: 5px;
-    background: #dce9d4;
+.title-demo-queue .ne-icon {
+    grid-row: 1 / span 2;
+    width: 11px;
+    height: 11px;
+}
+.title-demo-keys {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2.6fr);
+    grid-template-rows: 49px 24px;
+    gap: 2px 4px;
+}
+.title-demo-digits,
+.title-demo-operators {
+    display: grid;
+    gap: 2px;
+}
+.title-demo-digits {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+.title-demo-operators {
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.title-demo-bench.numori-editor .ne-key {
+    min-height: 0;
+    padding: 1px;
+    border-radius: 3px;
+}
+.title-demo-bench.numori-editor .ne-key b {
+    font-size: 14px;
+}
+.title-demo-bench.numori-editor .ne-key small {
+    top: 1px;
+    right: 2px;
+    min-width: 8px;
+    padding: 0 1px;
+    font-size: 8px;
+    line-height: 8px;
+}
+.title-demo-bench .ne-key[data-unavailable='true'] {
+    background: #eff0e9;
+    color: #778477;
+    border-color: #d0d5c9;
+}
+.title-demo-dispatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    border-radius: 4px;
+    background: #245d48;
+    color: #fff;
+    font-size: 10px;
+    line-height: 1.05;
     white-space: nowrap;
 }
-.title-demo-lanes .selected {
-    background: #326348;
-    color: #fff;
+.title-demo-dispatch small {
+    font-size: 8px;
+}
+.title-demo-dispatch[data-mode='select'] {
+    border: 1px solid #91aa85;
+    background: #e7efdb;
+    color: #304c36;
+}
+.title-demo-dispatch[data-mode='research'] {
+    background: #805b2e;
+}
+.title-demo-bench .demo-active {
+    outline: 2px solid #ce8f19;
+    outline-offset: -2px;
+    box-shadow: 0 0 0 1px #fff0c5;
+}
+.title-demo-math .up-mini {
+    position: absolute;
+    z-index: 2;
+    left: 4px;
+    bottom: 32px;
+    width: calc(100% - 8px);
+    padding: 4px;
+    border: 1px solid #819a7e;
+    border-radius: 6px;
+    background: #f9fbf1;
+    box-shadow: 0 2px 5px #182e2a55;
+    pointer-events: none;
+}
+.title-demo-math .title-demo-lanes {
+    position: absolute;
+    inset: auto 4px 31px;
+    z-index: 2;
+    width: auto;
+    padding: 4px;
+    gap: 3px;
+    border-radius: 6px;
+    font-size: 10px;
+}
+.title-demo-math .title-demo-lanes span {
+    min-height: 26px;
+    padding: 3px 1px;
+}
+.title-demo-math .title-demo-lanes [data-flick='hold'] small {
+    font-size: 8px;
+}
+.title-demo-pointer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    width: 19px;
+    height: 19px;
+    margin: -9px 0 0 -9px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #e9ac3b9e;
+    box-shadow: 0 0 0 1px #976319;
+    pointer-events: none;
+}
+.title-demo-detail {
+    min-height: 2.7em;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .title-demo-bench.numori-editor {
+        grid-template-rows: 36px 26px 69px;
+    }
+    .title-demo-score {
+        grid-template-rows: 22px 14px;
+    }
+    .title-demo-keys {
+        grid-template-rows: 45px 22px;
+    }
 }
