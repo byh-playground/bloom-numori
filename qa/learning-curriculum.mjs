@@ -727,6 +727,39 @@ for (const mode of ['normal', 'campaign']) {
     }
 }
 assert.ok(threeDigitGoals > 0 && readableValues.size > 2);
+
+// Answer review is read-only and never exposes a solution for a near answer.
+const reviewMatch = Match.create({ seed: 193 });
+reviewMatch.open();
+const reviewEconomy = reviewMatch.economy;
+const reviewSide = reviewEconomy.sides[0];
+reviewSide.inventory = { 1: 1, 2: 1, 3: 1, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1, add: 2, mul: 2, '=': 3 };
+reviewSide.targets.summon = 63;
+reviewSide.summonWitness = M.op('mul', M.num(7), M.op('add', M.num(8), M.num(1)));
+const longAnswer = M.op(
+    'add',
+    M.op('mul', M.op('add', M.num(5), M.num(5)), M.num(6)),
+    M.num(3),
+);
+const nearAnswer = M.op('sub', M.op('mul', M.num(7), M.num(9)), M.num(1));
+const reviewBefore = JSON.stringify(reviewSide);
+assert.equal(reviewEconomy.summonReview(0, M.evaluate(null)), null);
+assert.equal(reviewEconomy.summonReview(0, M.evaluate(nearAnswer)), null);
+const shortReview = reviewEconomy.summonReview(0, M.evaluate(longAnswer));
+assert.equal(M.format(shortReview), '7 × 9');
+assert.equal(JSON.stringify(reviewSide), reviewBefore);
+assert.equal(reviewEconomy.summonReview(0, M.evaluate(longAnswer)), shortReview);
+const reservedReview = reviewEconomy.summonReview(0, M.evaluate(longAnswer), { 7: 1 });
+if (reservedReview) {
+    assert.ok(M.matches(M.evaluate(reservedReview), 63));
+    assert.equal(M.cost(reservedReview)['7'] ?? 0, 0);
+}
+reviewSide.inventory = { 7: 1, 8: 1, 1: 1, add: 1, mul: 1 };
+const intended = reviewEconomy.summonReview(0, M.evaluate(longAnswer));
+assert.equal(intended, reviewSide.summonWitness);
+reviewSide.targets.summon = 64;
+assert.equal(reviewEconomy.summonReview(0, M.evaluate(longAnswer)), null);
+reviewMatch.close();
 console.log({
     readableGoals,
     threeDigitGoals,
