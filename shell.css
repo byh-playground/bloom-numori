@@ -1641,7 +1641,7 @@ dialog label {
 }
 
 @media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
-    #gameScreen:has(#editor.ne-compact) .desk {
+    #gameScreen:not(.field-focused):has(#editor.ne-compact) .desk {
         display: flex;
         flex-direction: column;
         padding-block: 0;
