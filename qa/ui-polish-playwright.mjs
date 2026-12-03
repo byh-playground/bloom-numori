@@ -58,6 +58,17 @@ async function review(view) {
     const startY = (await number(page, 8).boundingBox()).y;
     const startScore = await page.locator('.ne-score').boundingBox();
     assert.equal(await state(page), 'empty');
+    assert.equal(await page.locator('.ne-foot').isVisible(), false);
+    for (const name of ['new', 'undo', 'clear', 'research', 'hold']) {
+        const control = page.locator('#editor [data-action="' + name + '"]');
+        assert.equal(await control.locator('svg').count(), 1);
+        assert.ok(await control.getAttribute('aria-label'));
+    }
+    assert.equal(await page.locator('.ne-hint svg').count(), 1);
+    assert.equal(await page.locator('.ne-key[data-number="8"] small').textContent(), '2');
+    const toolbar = await page.locator('.ne-toolbar').boundingBox();
+    const desk = await page.locator('.desk').boundingBox();
+    assert.ok(toolbar.x >= desk.x && toolbar.x + toolbar.width <= desk.x + desk.width + 1);
     assert.equal(await page.locator('.ne-expression').textContent(), '□');
     assert.equal(await page.locator('.ne-goal').textContent(), '32');
     assert.equal(await page.locator('.ne-actual').isVisible(), false);
@@ -174,6 +185,18 @@ async function review(view) {
     await page.locator('.ne-produce').click();
     assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 24);
     assert.equal(await page.locator('.ne-score').getAttribute('data-state'), 'empty');
+    assert.equal(await page.locator('.ne-foot').isVisible(), false);
+    if (view.isMobile) {
+        const world = await page.locator('#world').boundingBox();
+        await page.locator('[data-act="fieldFocus"]').click();
+        assert.equal(await page.locator('.desk').isVisible(), false);
+        assert.equal(await page.locator('[data-act="fieldFocus"]').getAttribute('aria-expanded'), 'true');
+        const expanded = await page.locator('#world').boundingBox();
+        assert.ok(expanded.width * expanded.height > world.width * world.height);
+        await page.locator('[data-act="fieldFocus"]').click();
+        assert.equal(await page.locator('.desk').isVisible(), true);
+        assert.equal(await page.locator('[data-act="fieldFocus"]').getAttribute('aria-expanded'), 'false');
+    }
     assert.deepEqual(errors, [], view.name + ': browser errors');
     console.log(
         'UI_POLISH_PASS ' +
