@@ -521,7 +521,7 @@
             while (first.type === 'op') first = first.args[0];
             message = reveal
                 ? MathCore.format(solution) + ' = ' + goal
-                : '첫 숫자 ' + first.key + '부터 시작해 보세요.';
+                : (Economy.summonClue(solution, goal) ?? '첫 숫자 ' + first.key + '부터 시작해 보세요.');
         }
         $('#hintClue').textContent = message;
         $('[data-act="hintReveal"]').hidden = !solution || reveal;
