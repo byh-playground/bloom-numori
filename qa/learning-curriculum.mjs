@@ -736,11 +736,7 @@ const reviewSide = reviewEconomy.sides[0];
 reviewSide.inventory = { 1: 1, 2: 1, 3: 1, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1, add: 2, mul: 2, '=': 3 };
 reviewSide.targets.summon = 63;
 reviewSide.summonWitness = M.op('mul', M.num(7), M.op('add', M.num(8), M.num(1)));
-const longAnswer = M.op(
-    'add',
-    M.op('mul', M.op('add', M.num(5), M.num(5)), M.num(6)),
-    M.num(3),
-);
+const longAnswer = M.op('add', M.op('mul', M.op('add', M.num(5), M.num(5)), M.num(6)), M.num(3));
 const nearAnswer = M.op('sub', M.op('mul', M.num(7), M.num(9)), M.num(1));
 const reviewBefore = JSON.stringify(reviewSide);
 assert.equal(reviewEconomy.summonReview(0, M.evaluate(null)), null);
