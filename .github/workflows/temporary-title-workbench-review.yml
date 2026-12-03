@@ -1,0 +1,52 @@
+name: Temporary title workbench review
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: read
+jobs:
+    browser:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                scenario: [title-showcase, ftue, unit-picker, ui-polish]
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - name: Format diff
+              if: matrix.scenario == 'title-showcase'
+              run: |
+                  for f in editor.js title-showcase.js title-showcase.css index.html version.js README.md qa/title-showcase-playwright.mjs; do
+                      npx prettier "$f" > "$RUNNER_TEMP/formatted"
+                      diff -u "$f" "$RUNNER_TEMP/formatted" || true
+                  done
+            - run: npx playwright install --with-deps chromium
+            - name: Browser regression
+              run: |
+                  python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+                  timeout 180s node qa/${{ matrix.scenario }}-playwright.mjs http://127.0.0.1:8765/
+            - name: Capture review
+              if: always() && matrix.scenario == 'title-showcase'
+              run: |
+                  python3 - <<'PY'
+                  import base64, pathlib
+                  for name in ['portrait-320-title','portrait-320-combo-snap','portrait-320-combo-launch','portrait-320-solo-slot','portrait-360-small-title','landscape-780-title','desktop-title']:
+                      file=pathlib.Path('qa-out/title-showcase')/(name+'.png')
+                      if file.exists():
+                          data=base64.b64encode(file.read_bytes()).decode()
+                          for i in range(0,len(data),8000): print('TITLE_CAPTURE',name,i//8000,data[i:i+8000])
+                  PY
+            - uses: actions/upload-artifact@v5
+              if: always()
+              with:
+                  name: showcase-${{ matrix.scenario }}
+                  path: qa-out/
+                  if-no-files-found: ignore
