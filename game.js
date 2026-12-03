@@ -328,8 +328,8 @@
                     series
                         ? button('askSurrender', '기권하기', 'wide')
                         : button('restart', '다시 시작') +
-                          (kidsMode ? button('stages', '스테이지 선택') : '') +
-                          button('leave', '메인 화면', kidsMode ? 'wide' : ''),
+                              (kidsMode ? button('stages', '스테이지 선택') : '') +
+                              button('leave', '메인 화면', kidsMode ? 'wide' : ''),
                 ) +
                 '</div>',
             'menu',

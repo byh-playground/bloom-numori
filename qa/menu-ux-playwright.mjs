@@ -36,10 +36,10 @@ async function create(address, viewport) {
     return { page, context, errors };
 }
 async function alignment(page) {
-    return page.locator('.title-play button').evaluateAll(nodes =>
-        nodes.map(node => {
+    return page.locator('.title-play button').evaluateAll((nodes) =>
+        nodes.map((node) => {
             const box = node.getBoundingClientRect();
-            const range = document.createRange();
+            const range = globalThis.document.createRange();
             range.selectNodeContents(node);
             const text = range.getBoundingClientRect();
             return {
@@ -47,7 +47,11 @@ async function alignment(page) {
                 centerDelta: Math.abs((box.left + box.right - text.left - text.right) / 2),
                 height: box.height,
                 width: box.width,
-                inside: box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && box.bottom <= innerHeight + 1,
+                inside:
+                    box.left >= 0 &&
+                    box.right <= globalThis.innerWidth + 1 &&
+                    box.top >= 0 &&
+                    box.bottom <= globalThis.innerHeight + 1,
             };
         }),
     );
@@ -60,7 +64,9 @@ async function shot(page, name) {
 async function enterAi(page) {
     await page.locator('#titleScreen [data-act="chooseAi"]').click();
     await page.locator('#difficulty [data-level="normal"]').click();
-    await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({ timeout: 30000 });
+    await page
+        .locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]')
+        .waitFor({ timeout: 30000 });
 }
 try {
     for (const viewport of screens) {
@@ -81,8 +87,11 @@ try {
         const { page, context, errors } = await create(url, viewport);
         const aligned = await alignment(page);
         assert.equal(aligned.length, 4);
-        assert.ok(aligned.every(row => row.inside && row.centerDelta <= 2), JSON.stringify(aligned));
-        assert.ok(aligned.every(row => row.height >= 37));
+        assert.ok(
+            aligned.every((row) => row.inside && row.centerDelta <= 2),
+            JSON.stringify(aligned),
+        );
+        assert.ok(aligned.every((row) => row.height >= 37));
         await shot(page, label + '-title-after');
         await page.locator('#titleScreen [data-act="chooseAi"]').click();
         const picker = page.locator('#difficulty');
@@ -98,12 +107,15 @@ try {
         await page.locator('#titleScreen [data-act="chooseAi"]').click();
         assert.equal(await perks.getAttribute('open'), null);
         await picker.locator('[data-level="normal"]').click();
-        await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({ timeout: 30000 });
+        await page
+            .locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]')
+            .waitFor({ timeout: 30000 });
         await page.locator('#gameScreen [data-act="menu"]').click();
         assert.equal(await act(page, 'resumeMatch').isVisible(), true);
         assert.equal(await act(page, 'pause').isVisible(), true);
         assert.equal(await act(page, 'help').isVisible(), true);
-        for (const name of ['audio','meter','restart','leave']) assert.equal(await act(page, name).isVisible(), false, name);
+        for (const name of ['audio', 'meter', 'restart', 'leave'])
+            assert.equal(await act(page, name).isVisible(), false, name);
         const menu = page.locator('#modal');
         const rect = await menu.boundingBox();
         assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= viewport.height + 1);
