@@ -136,7 +136,11 @@ async function prepareTwo(page) {
     assert.equal(await hold.isDisabled(), true);
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
     assert.equal((await page.locator('.ne-hold').textContent())?.trim(), '조합 대기');
-    assert.equal(await hold.isVisible(), false, 'the release slot replaces the redundant waiting control');
+    assert.equal(
+        await hold.isVisible(),
+        false,
+        'the release slot replaces the redundant waiting control',
+    );
     const releaseRect = await page.locator('.ne-queue-button').boundingBox();
     assert.ok(releaseRect && Math.abs(releaseRect.x - holdRect.x) <= 1);
     assert.ok(Math.abs(releaseRect.y - holdRect.y) <= 1);
@@ -197,8 +201,14 @@ async function view(page, label, type) {
         metrics.combo.left - metrics.resultLabel.right >= 3,
         'combo feedback gap is under 3px',
     );
-    assert.ok(holdRect.x + holdRect.width <= metrics.width + 2, 'hold button extends outside viewport');
-    assert.ok(metrics.firstSlot.right - metrics.firstSlot.left >= 44, 'release tap width is under 44px');
+    assert.ok(
+        holdRect.x + holdRect.width <= metrics.width + 2,
+        'hold button extends outside viewport',
+    );
+    assert.ok(
+        metrics.firstSlot.right - metrics.firstSlot.left >= 44,
+        'release tap width is under 44px',
+    );
     assert.ok(metrics.firstSlot.right <= metrics.width + 2, 'held slot extends outside viewport');
     await page.screenshot({ path: screenshots + '/' + label + '-prepared.png' });
     assert.equal(await page.locator('#frontRoutes [data-front]').count(), 0);
