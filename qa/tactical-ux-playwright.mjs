@@ -103,12 +103,27 @@ async function expectWave(page, route, n = 24) {
     return data;
 }
 async function prepareTwo(page) {
+    await page.evaluate(() => {
+        const side = globalThis.Numori.economy.sides[0];
+        side.inventory['='] = 0;
+        globalThis.Numori.editor.refresh();
+    });
     await equation(page, '8', 'mul', '4');
     assert.match(await page.locator('.ne-result').textContent(), /32/);
     const hold = page.locator('.ne-hold');
     assert.equal((await hold.textContent())?.trim(), '병력 준비');
+    assert.equal(await page.locator('[data-action="produce"]').isDisabled(), true);
     await hold.click();
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
+    assert.equal(await page.locator('.ne-queue-button').isDisabled(), true);
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0),
+        0,
+    );
+    await page.evaluate(() => {
+        globalThis.Numori.economy.sides[0].inventory['='] = 2;
+        globalThis.Numori.editor.refresh();
+    });
     assert.equal(await page.locator('.ne-combo-bars .is-lit').count(), 1);
     await page.waitForFunction(() =>
         globalThis.document.querySelector('#armyHud')?.textContent.includes('대기 24'),
@@ -186,6 +201,10 @@ async function view(page, label, type) {
             globalThis.Numori.economy.sides[0].stats.combinations === 1 &&
             globalThis.Numori.battle.units.some((u) => u.side === 0),
     );
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']),
+        1,
+    );
     const combo = await page.evaluate(() =>
         globalThis.Numori.battle.units
             .filter((u) => u.side === 0)
@@ -209,6 +228,10 @@ async function view(page, label, type) {
     await flick(page, '[data-action="release-0"]', 'upper', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.byRoute.upper === 24);
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['=']),
+        1,
+    );
     await flick(page, '[data-action="produce"]', 'bridge', type);
     assert.equal(await page.locator('.ne-queue-button').count(), 0);
     assert.equal(
