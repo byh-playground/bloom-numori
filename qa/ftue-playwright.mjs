@@ -288,7 +288,7 @@ async function tutorialResearch(view) {
     const hold = page.locator('#editor [data-action="produce"]');
     assert.ok(await hold.evaluate((node) => node.classList.contains('is-ftue-suggested')));
     await page.screenshot({ path: captures + '/' + view.name + '-combo-prepare.png' });
-    await prepareGesture(page);
+    await prepareGesture(page, true, false, captures + '/' + view.name + '-combo-snap.png');
     await page.waitForFunction(() => globalThis.Numori.economy.sides[0].held.length === 1);
     const prepared = await snapshot();
     assert.equal(prepared.spent, beforeCombo.spent, 'preparation spends no equals');
