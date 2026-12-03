@@ -220,6 +220,8 @@ async function tutorialResearch(view) {
         );
         await key(witness.args[1].key).click();
         await page.locator('#guide[data-step="research-submit"]').waitFor();
+        assert.equal(await page.locator('.ne-reference').isVisible(), true);
+        assert.match(await page.locator('.ne-reference').textContent(), /추천 /);
         assert.ok(await submit.evaluate((node) => node.classList.contains('is-ftue-suggested')));
         assert.equal(
             await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield),
@@ -237,11 +239,13 @@ async function tutorialResearch(view) {
             await page.screenshot({ path: captures + '/' + view.name + '-research-submit.png' });
         }
         await submit.click();
-        if (step < 2)
+        if (step < 2) {
             await page.waitForFunction(
                 (n) => globalThis.Numori.economy.sides[0].research?.correct === n,
                 step + 1,
             );
+            assert.equal(await page.locator('.ne-reference').isVisible(), false);
+        }
     }
     await page.locator('#guide[data-step="combo-solve"]').waitFor();
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield), 1);
