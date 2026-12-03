@@ -743,10 +743,11 @@
     background: #e5f3d9;
 }
 .learning-stage:disabled {
-    color: #777e74;
+    color: #53614f;
     background: #eceee9;
     border-color: #cfd4ca;
     cursor: default;
+    opacity: 1;
 }
 .stage-number {
     flex: 0 0 24px;
