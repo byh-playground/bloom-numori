@@ -578,13 +578,18 @@
     const dockedTools = matchMedia(
         '(min-height: 365px) and (max-height: 500px) and (orientation: landscape)',
     );
+    const compactDockedTools = matchMedia(
+        '(min-height: 390px) and (max-height: 500px) and (orientation: landscape)',
+    );
     function placeFieldTools() {
         const bar = $('.field-tools');
-        const inDesk = dockedTools.matches && !$('#gameScreen').classList.contains('field-focused');
+        const dock = economy?.strategyEnabled ? compactDockedTools : dockedTools;
+        const inDesk = dock.matches && !$('#gameScreen').classList.contains('field-focused');
         const host = $(inDesk ? '#fieldToolsDock' : '.field');
         if (bar.parentNode !== host) host.appendChild(bar);
     }
     dockedTools.addEventListener('change', placeFieldTools);
+    compactDockedTools.addEventListener('change', placeFieldTools);
     function fieldFocus(expanded) {
         $('#gameScreen').classList.toggle('field-focused', expanded);
         const control = $('[data-act="fieldFocus"]');
