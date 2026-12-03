@@ -695,6 +695,7 @@
                     s.kidStage,
                     { target: s.targets.summon, op: s.kidOp },
                     this.rng,
+                    s.stats.hits < 3,
                 );
                 s.summonWitness = choice?.ast ?? null;
                 s.kidOp = choice?.op ?? null;

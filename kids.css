@@ -841,3 +841,222 @@
     grid-column: 1 / -1;
     height: 3px;
 }
+
+/* Basic-campaign concept help uses the existing guide row and key height. */
+.kids-editor:not(.adult-editor) .ki-guide {
+    gap: 4px;
+}
+.kids-editor:not(.adult-editor) .ki-example {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    font-size: 12px;
+}
+.kids-editor:not(.adult-editor) .ki-example[hidden] {
+    display: none;
+}
+.kids-editor:not(.adult-editor) .kc-model {
+    display: block;
+    width: 100%;
+    max-width: 165px;
+    height: 28px;
+}
+.kids-editor:not(.adult-editor) .ki-guide button {
+    flex: none;
+    min-width: 44px;
+    min-height: 32px;
+    padding: 2px 5px;
+    border: 1px solid #ceb06b;
+    border-radius: 8px;
+    color: #644918;
+    background: #fff1cb;
+    font-size: 12px;
+    font-weight: 850;
+}
+.kids-editor:not(.adult-editor) .ki-guide .ki-voice {
+    min-width: 32px;
+}
+.kids-editor:not(.adult-editor) .ki-guide [data-action='resume'] {
+    background: #e8f0dd;
+    color: #214537;
+    border-color: #94b59c;
+}
+.kids-editor[data-learning-hold='true'] .ki-guide {
+    background: #fff1cb;
+    border-radius: 8px;
+}
+.kids-editor:not(.adult-editor) .ki-numbers button {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: center;
+    justify-content: center;
+    column-gap: 3px;
+    row-gap: 1px;
+}
+.kids-editor:not(.adult-editor) .ki-numbers button small {
+    grid-column: 1 / -1;
+    margin: 0;
+    line-height: 1;
+}
+.kc-key-dots {
+    display: grid;
+    grid-template-columns: repeat(3, 3px);
+    gap: 2px;
+    width: 13px;
+    align-content: center;
+}
+.kc-key-dots i {
+    display: block;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.kids-editor:not(.adult-editor).ki-wrong .ki-equation {
+    border-color: #bc9a60;
+}
+.kids-editor:not(.adult-editor).ki-wrong .ki-status,
+.kids-editor:not(.adult-editor).ki-wrong .ki-feedback-message {
+    color: #80541a;
+}
+.kc-open-practice {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid #9eb49a;
+    border-radius: 9px;
+    color: #214537;
+    background: #f9fbf4;
+    font-weight: 800;
+}
+.kc-lesson {
+    display: grid;
+    gap: 12px;
+    padding: 3px;
+    color: #214537;
+}
+.kc-lesson-head,
+.kc-prompt,
+.kc-lesson-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.kc-lesson-head span {
+    font-size: 13px;
+    color: #53614f;
+}
+.kc-progress {
+    display: flex;
+    gap: 4px;
+}
+.kc-progress i {
+    flex: 1;
+    height: 7px;
+    border-radius: 9px;
+    background: #d8e2ce;
+}
+.kc-progress .filled {
+    background: #568b69;
+}
+.kc-prompt strong {
+    font-size: 17px;
+    line-height: 1.4;
+}
+.kc-lesson button {
+    min-height: 48px;
+    border-radius: 10px;
+    border: 2px solid #94b59c;
+    color: #214537;
+    background: #eef4e5;
+    font-weight: 800;
+}
+.kc-prompt button {
+    flex: none;
+    min-width: 48px;
+}
+.kc-lesson-model {
+    display: grid;
+    place-items: center;
+    min-height: 88px;
+    padding: 8px;
+    border-radius: 12px;
+    background: #fffdf0;
+    border: 1px solid #c4d4b8;
+}
+.kc-lesson-model svg {
+    display: block;
+    max-width: 100%;
+    width: 240px;
+    height: 104px;
+}
+.kc-lesson-equation {
+    min-height: 30px;
+    text-align: center;
+    font-size: 26px;
+    font-weight: 850;
+}
+.kc-choices {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+.kc-choices button {
+    flex: 1;
+    max-width: 110px;
+    min-width: 0;
+    min-height: 64px;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+.kc-choices b {
+    font-size: 29px;
+}
+.kc-choices .kc-key-dots {
+    grid-template-columns: repeat(3, 5px);
+    width: 19px;
+}
+.kc-choices .kc-key-dots i {
+    width: 5px;
+    height: 5px;
+}
+.kc-choices button.kc-choice-right {
+    background: #d0ebc7;
+    border-color: #388453;
+    opacity: 1;
+}
+.kc-choices button.kc-choice-retry {
+    background: #fff1cb;
+    border-color: #bc9a60;
+}
+.kc-lesson-feedback {
+    min-height: 38px;
+    margin: 0;
+    font-weight: 750;
+    text-align: center;
+}
+.kc-lesson-actions button {
+    flex: 1;
+}
+.kc-lesson-actions [data-coach='next']:not(:disabled) {
+    background: #216c4d;
+    color: white;
+    border-color: #216c4d;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .kids-editor:not(.adult-editor) .ki-guide button {
+        min-height: 30px;
+    }
+    .kids-editor:not(.adult-editor) .kc-model {
+        height: 24px;
+    }
+    .kc-lesson {
+        gap: 6px;
+    }
+    .kc-lesson-model svg {
+        height: 68px;
+    }
+}

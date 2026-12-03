@@ -59,6 +59,8 @@ async function run(level, screen, number) {
     const lockedAgeLabels = page.locator('#modal .learning-stage:disabled .stage-age');
     assert.equal(await lockedAgeLabels.count(), 21 - level.level);
     await page.locator('#modal [data-stage="' + level.level + '"]').click();
+    const skipPractice = page.locator('[data-coach="skip"]');
+    if (await skipPractice.count()) await skipPractice.click();
     await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
     const state = await page.evaluate(() => {
         const s = globalThis.Numori.economy.sides[0];
@@ -158,7 +160,7 @@ async function run(level, screen, number) {
                 return {
                     b,
                     value: result.value,
-                    direction: result.value < side.targets.summon ? '부족' : '초과',
+                    direction: result.value < side.targets.summon ? '더 필요' : '더 많아',
                 };
         }
         return null;
@@ -171,7 +173,7 @@ async function run(level, screen, number) {
         String(state.goal),
     );
     assert.equal(await page.locator('.kids-editor').getAttribute('data-answer-state'), 'wrong');
-    assert.match(await page.locator('.ki-status').textContent(), /오답/);
+    assert.match(await page.locator('.ki-status').textContent(), /다시 해봐/);
     assert.ok(await page.locator('.ki-calculation').isVisible());
     assert.equal(
         await page.locator('.ki-actual').textContent(),
