@@ -1243,6 +1243,37 @@
             topUp('add', this.config.researchCost.operators - availableOperators);
             return supported;
         }
+        // The explicit solo lesson may restore a solvable draft, never launch for the player.
+        prepareCombinationPractice(side, reserved = {}) {
+            const s = this.sides[side];
+            if (
+                !this.researchPractice ||
+                side !== 0 ||
+                s.research ||
+                this.battle.winner >= 0 ||
+                !Object.values(this.battle.researchLevels[side]).some(Boolean) ||
+                s.pendingCombinations.length ||
+                Battle.specialKeys.some((type) => s.stats.byType[type] > 0) ||
+                this.summonHint(side, reserved)
+            )
+                return false;
+            const witness = s.summonWitness && MathCore.evaluate(s.summonWitness);
+            const valid = MathCore.matches(witness, s.targets.summon);
+            const cost = valid ? witness.cost : { 5: 2, add: 1 };
+            let supported = false;
+            for (const [key, n] of Object.entries(cost)) {
+                const needed = n + (reserved[key] || 0);
+                if ((s.inventory[key] || 0) < needed) {
+                    s.inventory[key] = needed;
+                    supported = true;
+                }
+            }
+            if (!valid) {
+                this.refreshTarget(side, reserved);
+                supported = true;
+            }
+            return supported;
+        }
         researchDuration(level) {
             return level === 3
                 ? this.config.researchFinalQuestionMs
