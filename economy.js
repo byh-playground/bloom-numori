@@ -332,8 +332,7 @@
             const product = Number(digits[i].key) * Number(digits[j].key);
             if (product % 10 === 0)
                 return grouped(i, j, k, '10의 배수를 먼저 만든 뒤 곱해 보세요.');
-            if (product === 25)
-                return grouped(i, j, k, '25를 먼저 만든 뒤 곱해 보세요.');
+            if (product === 25) return grouped(i, j, k, '25를 먼저 만든 뒤 곱해 보세요.');
         }
         // Familiar squares through 20²: a repeated digit squared, times 4 or 9.
         if (Number.isInteger(Math.sqrt(target)) && target <= 20 ** 2) {
