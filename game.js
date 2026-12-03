@@ -578,21 +578,25 @@
     const dockedTools = matchMedia(
         '(min-height: 365px) and (max-height: 500px) and (orientation: landscape)',
     );
+    const compactDockedTools = matchMedia(
+        '(min-height: 390px) and (max-height: 500px) and (orientation: landscape)',
+    );
     function placeFieldTools() {
         const bar = $('.field-tools');
-        const inDesk = dockedTools.matches && !$('#gameScreen').classList.contains('field-focused');
+        const dock = economy?.strategyEnabled ? compactDockedTools : dockedTools;
+        const inDesk = dock.matches && !$('#gameScreen').classList.contains('field-focused');
         const host = $(inDesk ? '#fieldToolsDock' : '.field');
         if (bar.parentNode !== host) host.appendChild(bar);
     }
     dockedTools.addEventListener('change', placeFieldTools);
+    compactDockedTools.addEventListener('change', placeFieldTools);
     function fieldFocus(expanded) {
         $('#gameScreen').classList.toggle('field-focused', expanded);
         const control = $('[data-act="fieldFocus"]');
         control.setAttribute('aria-expanded', String(expanded));
         control.setAttribute('aria-label', expanded ? '작업대 열기' : '전장 크게');
-        control.innerHTML = expanded
-            ? '작업대 열기'
-            : '<span class="wide-label">전장 크게</span><span class="short-label" aria-hidden="true">확대</span>';
+        control.title = expanded ? '작업대 열기' : '전장 크게';
+        control.querySelector('.field-tool-label').textContent = expanded ? '작업대' : '확대';
         placeFieldTools();
     }
     async function loadArt() {

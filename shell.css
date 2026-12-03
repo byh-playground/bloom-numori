@@ -1008,17 +1008,10 @@ dialog label {
     }
 }
 
-.field-tools .short-label,
 #fieldToolsDock:empty {
     display: none;
 }
 @media (max-width: 380px) and (orientation: portrait) {
-    .field-tools .wide-label {
-        display: none;
-    }
-    .field-tools .short-label {
-        display: inline;
-    }
     .field-tools > button {
         min-width: 44px;
         padding: 3px 5px;
@@ -1586,4 +1579,78 @@ dialog label {
 }
 #combinationReceipt strong {
     font-size: 13px;
+}
+
+/* The strategy workbench has a bounded width; the saved pixels belong to the field. */
+@media (min-width: 681px) and (min-height: 501px) {
+    #gameScreen:has(#editor.ne-compact) .arena-layout {
+        grid-template-columns: minmax(0, 1fr) clamp(336px, 26vw, 420px);
+    }
+    #gameScreen:has(#editor.ne-compact) .desk {
+        padding: 8px;
+    }
+}
+.field-tool-icon {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+.field-tool-label {
+    font-size: 10px;
+    line-height: 1.1;
+    font-weight: 700;
+}
+.field-tools > button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 36px;
+    gap: 2px;
+    padding: 2px 4px;
+}
+.field-tools .field-switch {
+    display: none;
+}
+.field-tools .field-collapse-icon,
+.field-tools [data-act='fieldFocus'][aria-expanded='true'] .field-expand-icon {
+    display: none;
+}
+.field-tools [data-act='fieldFocus'][aria-expanded='true'] .field-collapse-icon {
+    display: block;
+}
+.field-tools > button:focus-visible {
+    outline: 2px solid #a25707;
+    outline-offset: -2px;
+}
+@media (max-width: 680px) and (orientation: portrait),
+    (max-height: 500px) and (orientation: landscape) {
+    .field-tools > button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .field-tools .field-switch {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    #gameScreen:not(.field-focused):has(#editor.ne-compact) .desk {
+        display: flex;
+        flex-direction: column;
+        padding-block: 0;
+    }
+    #gameScreen:has(#editor.ne-compact) #editor {
+        flex: none;
+        margin-top: auto;
+    }
+    #gameScreen:has(#editor.ne-compact) #fieldToolsDock {
+        flex: none;
+    }
 }
