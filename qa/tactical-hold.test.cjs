@@ -16,6 +16,7 @@ for (const name of [
 ])
     vm.runInContext(readFileSync(join(__dirname, '..', name), 'utf8'), context, { filename: name });
 const { Battle, Economy, MathCore } = context;
+const expectedCount = { blast: 4, flame: 4, electric: 4, gunner: 6, roller: 2, leaper: 4, sweeper: 2, bowler: 2 };
 const expression = () => MathCore.op('mul', MathCore.num('8'), MathCore.num('4'));
 function create(seed = 19) {
     const battle = Battle.create(seed),
@@ -73,10 +74,15 @@ test('all fifteen material pairs, all eight results; no ordinary leftovers; eigh
                 const m = create(seed);
                 assert.equal(m.hold(types[i]).ok, true);
                 assert.equal(m.side.inventory['='], 5);
+                m.side.targets.summon = 32;
+                const preview = m.economy.preview(0, 'summon', expression(), {}, 'upper', false, types[j]);
+                assert.equal(preview.actual, 6);
+                assert.equal(preview.raw, 6);
+                assert.equal(Math.min(...preview.pool.map((entry) => entry.count)), 2);
                 const out = m.produce(types[j], 'upper');
                 assert.equal(out.ok, true);
                 assert.equal(out.combination, true);
-                assert.equal(out.actual, Battle.specialTypes[out.unitType].count);
+                assert.equal(out.actual, expectedCount[out.unitType]);
                 assert.equal(m.side.inventory['='], 4);
                 assert.equal(m.side.stats.spent['='], 1);
                 assert.equal(m.side.held.length, 0);
@@ -106,6 +112,26 @@ test('failed second equation keeps prepared material; fixed squad ignores exact-
     const out = m.produce('spear');
     assert.equal(out.actual, Battle.specialTypes[out.unitType].count);
     assert.equal(out.copyActual, 0);
+});
+test('population check reserves the largest possible result and rejected combinations pay nothing', () => {
+    for (const space of [5, 6]) {
+        const m = create();
+        m.battle.spawn(0, 'archer', Battle.settings.armyLimit - space);
+        assert.equal(m.hold().prepared, space);
+        const stock = JSON.stringify(m.side.inventory);
+        const result = m.produce('charger');
+        assert.equal(result.ok, space === 6);
+        if (!result.ok) {
+            assert.equal(JSON.stringify(m.side.inventory), stock);
+            assert.equal(m.side.held.length, 1);
+            assert.equal(m.side.pendingCombinations.length, 0);
+        } else {
+            assert.equal(m.side.held.length, 0);
+            assert.equal(result.actual, expectedCount[result.unitType]);
+            assert.equal(m.battle.reservedPopulation(0), result.actual);
+            assert.ok(m.battle.count(0) + m.battle.reservedPopulation(0) <= Battle.settings.armyLimit);
+        }
+    }
 });
 test('ordinary production retains accuracy and elite', () => {
     const m = create();

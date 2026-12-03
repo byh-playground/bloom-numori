@@ -896,9 +896,10 @@
             preview.baseRaw = preview.raw;
             if (combination) {
                 preview.pool = Battle.combinationWeights(s.held[0].unitType, preview.unitType);
-                preview.actual = 3;
-                preview.primaryRaw = preview.primaryActual = 3;
-                if (room + s.held[0].raw < 3) return fail('특수 병력 3마리의 자리가 필요해요.');
+                const largest = Math.max(...preview.pool.map((entry) => entry.count));
+                preview.raw = preview.actual = preview.primaryRaw = preview.primaryActual = largest;
+                if (room + s.held[0].raw < largest)
+                    return fail('특수 병력 최대 ' + largest + '마리의 자리가 필요해요.');
             }
             const perks = globalThis.NumoriPerks;
             if (combination) {
@@ -911,9 +912,9 @@
                 preview.copyRaw = modifiers.clone ? preview.baseRaw : 0;
                 preview.bonuses = modifiers.active;
             } else preview.primaryRaw = preview.baseRaw;
-            if (!combination) preview.raw = preview.primaryRaw + preview.copyRaw;
+            preview.raw = preview.primaryRaw + preview.copyRaw;
             preview.primaryActual = combination
-                ? 3
+                ? preview.primaryRaw
                 : Math.min(Math.max(0, room), preview.primaryRaw);
             preview.copyActual = Math.min(
                 Math.max(0, room - preview.primaryActual),
