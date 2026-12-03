@@ -306,7 +306,10 @@ async function keyboardPrepare(page) {
     await page.locator('.ne-produce').focus();
     await page.keyboard.press('Shift+Enter');
     assert.equal(await page.locator('.ne-queue-button').count(), 1);
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0), 0);
+    assert.equal(
+        await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.spent['='] ?? 0),
+        0,
+    );
     assert.equal(await page.evaluate(() => globalThis.Numori.battle.count(0)), 0);
     results.push({ keyboardPrepare: true });
 }
