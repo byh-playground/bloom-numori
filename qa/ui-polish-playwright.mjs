@@ -120,11 +120,8 @@ async function review(view) {
         Math.max(...channels) < 175,
         view.name + ': ready text must not sit on a pale transitioning button: ' + activeBackground,
     );
-    assert.equal(
-        await page.locator('.ne-route-hint').isVisible(),
-        !view.isMobile,
-        view.name + ': context-only route hint should not crowd the mobile CTA',
-    );
+    assert.equal(await page.locator('.ne-prep-hint').isVisible(), true);
+    assert.match(await page.locator('.ne-prep-hint').textContent(), /↑조합/);
 
     const normalAnimation = await page
         .locator('.ne-dispatch-count')
