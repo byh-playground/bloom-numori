@@ -68,7 +68,7 @@ try {
             const old = await pageFor(baseline, viewport);
             await enter(old.page, 1);
             before = await fieldSize(old.page);
-            await old.page.screenshot({ path: capture + '/' + label + '-before.png' });
+            await old.page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-before.jpg' });
             assert.deepEqual(old.errors, []);
             await old.context.close();
         }
@@ -78,7 +78,7 @@ try {
         assert.equal(await page.locator('.kc-progress i').count(), 6);
         assert.equal(await page.locator('[data-coach="next"]').isDisabled(), true);
         assert.equal(await page.evaluate(() => globalThis.Numori.battle), null);
-        await page.screenshot({ path: capture + '/' + label + '-practice.png' });
+        await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-practice.jpg' });
         if (viewport.width === 390) {
             await page.locator('[data-coach-number="2"]').click();
             assert.equal(await page.locator('[data-coach="next"]').isDisabled(), true);
@@ -99,7 +99,7 @@ try {
         if (before) {
             assert.ok(after.width >= before.width - 2 && after.height >= before.height - 4, 'field shrank: ' + JSON.stringify({before, after}));
         }
-        await page.screenshot({ path: capture + '/' + label + '-after.png' });
+        await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-after.jpg' });
         await page.locator('[data-action="hint"]').click();
         assert.equal(await state(page).getAttribute('data-hint-level'), '1');
         assert.equal(await state(page).getAttribute('data-learning-hold'), 'true');
@@ -112,7 +112,7 @@ try {
         assert.equal(await page.locator('.ki-numbers .is-suggested').count(), 0);
         await page.locator('[data-action="hint"]').click();
         assert.equal(await page.locator('.ki-numbers .is-suggested').count(), 1);
-        await page.screenshot({ path: capture + '/' + label + '-hint.png' });
+        await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + label + '-hint.jpg' });
         await answer(page, s);
         assert.equal(await state(page).getAttribute('data-answer-state'), 'correct');
         assert.equal(await state(page).getAttribute('data-learning-hold'), 'false');
