@@ -10,9 +10,6 @@
     text-align: center;
     font-size: clamp(13px, 1.2vw, 17px);
 }
-.title-play .battle-launch i {
-    display: none;
-}
 .versus-launch {
     border: 2px solid var(--cover-ink);
     border-radius: 8px;
@@ -178,7 +175,7 @@
 
 /* Small, optional loadout panel in the AI-only pre-match dialog. */
 #perkCollection {
-    margin: 0 0 16px;
+    margin: 14px 0 0;
     padding: 8px 10px;
     border: 1px solid #a9bdaa;
     border-radius: 10px;

@@ -301,18 +301,36 @@
         });
     }
     function menu() {
+        const group = (name, label, actions) =>
+            '<details class="menu-group" data-menu-section="' +
+            name +
+            '"><summary>' +
+            label +
+            '</summary><div class="modal-actions">' +
+            actions +
+            '</div></details>';
         openPanel(
             '경기 메뉴',
-            '<div class="modal-actions">' +
-                (series ? '' : button('pause', paused ? '▶ 경기 재개' : 'Ⅱ 일시정지', 'wide')) +
-                button('audio', '사운드 설정') +
-                button('meter', meterEnabled ? '렌더 성능 숨기기' : '렌더 성능 보기') +
-                button('help', '플레이 방법') +
-                (series
-                    ? button('askSurrender', '기권하기', 'wide')
-                    : button('restart', '다시 시작') +
-                      (kidsMode ? button('stages', '스테이지 선택') : '') +
-                      button('leave', '메인 화면')) +
+            '<div class="match-menu"><div class="modal-actions">' +
+                button('resumeMatch', '▶ 계속하기', 'wide menu-continue') +
+                (series ? '' : button('pause', 'Ⅱ 일시정지')) +
+                button('help', '플레이 방법', series ? 'wide' : '') +
+                '</div>' +
+                group(
+                    'settings',
+                    '설정',
+                    button('audio', '사운드 설정') +
+                        button('meter', meterEnabled ? '렌더 성능 숨기기' : '렌더 성능 보기'),
+                ) +
+                group(
+                    'match',
+                    series ? '경기 종료' : '경기 변경',
+                    series
+                        ? button('askSurrender', '기권하기', 'wide')
+                        : button('restart', '다시 시작') +
+                          (kidsMode ? button('stages', '스테이지 선택') : '') +
+                          button('leave', '메인 화면', kidsMode ? 'wide' : ''),
+                ) +
                 '</div>',
             'menu',
         );
@@ -337,7 +355,9 @@
                 '학습 모드 플레이 방법',
                 '<div class="help-simple">' +
                     '<p><b>① 숫자 두 개</b><span>중앙 수식의 빈칸을 눌러 목표와 같은 결과를 만드세요.</span></p>' +
-                    '<p><b>② 첫 문제</b><span>빛나는 숫자를 순서대로 누르면 완성됩니다. 힌트는 언제든 다시 볼 수 있어요.</span></p>' +
+                    (adultMode
+                        ? '<p><b>② 첫 문제</b><span>빛나는 숫자를 순서대로 누르면 완성됩니다.</span></p>'
+                        : '<p><b>② 힌트</b><span>수를 세어 보고 어려우면 힌트를 눌러요. 그림부터 정답까지 차례로 볼 수 있어요.</span></p>') +
                     '<p><b>③ 출격</b><span>적 유닛·타워·본진을 처치하면 XP를 얻어요. 최신 스테이지에서 150 XP를 모으면 다음 단계 하나가 열려요.</span></p>' +
                     '</div>',
                 'help',
@@ -1438,6 +1458,7 @@
                 hud();
                 break;
             case 'chooseAi':
+                $('#perkCollection').open = false;
                 renderPerks();
                 $('#aiDifficultyDialog').showModal();
                 break;
@@ -1533,6 +1554,7 @@
             case 'audio':
                 soundPanel();
                 break;
+            case 'resumeMatch':
             case 'close':
                 closePanel();
                 break;

@@ -304,6 +304,7 @@ async function run(level, screen, number) {
         });
     if (number === 0) {
         await page.locator('#gameScreen [data-act="menu"]').click();
+        await page.locator('#modal [data-menu-section="match"] summary').click();
         await page.locator('#modal [data-act="restart"]').click();
         await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
         assert.equal(

@@ -242,6 +242,7 @@ def run(browser, name, width, height, touch):
         produce()
         assert len(fresh_units())==before_count+amount and float(text(".ne-goal"))==goal
         press('[data-act="menu"]')
+        press('[data-menu-section="match"] summary')
         press('[data-act="restart"]')
     # Exercise a near miss before playing the exact witness on a fresh match.
     formula(NEAR_SEQUENCE)
@@ -255,6 +256,7 @@ def run(browser, name, width, height, touch):
     assert len(fresh_units()) == before_count + near_count
     assert float(text(".ne-goal")) == goal
     press('[data-act="menu"]')
+    press('[data-menu-section="match"] summary')
     press('[data-act="restart"]')
     formula(EXACT_SEQUENCE)
     assert text(".ne-result") == text(".ne-goal") and float(text(".ne-result")) == goal
@@ -346,6 +348,7 @@ def run(browser, name, width, height, touch):
     # Reproduce hard-to-reach population and inventory states in the loaded artifact.
     # The normal editor still handles both previews and the actual production click.
     press('[data-act="menu"]')
+    press('[data-menu-section="match"] summary')
     press('[data-act="restart"]')
     formula(EXACT_SEQUENCE)
     page.evaluate("()=>{Numori.economy.sides[0].inventory['=']=0;Numori.advance(0)}")
