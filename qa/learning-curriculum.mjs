@@ -533,7 +533,12 @@ const n = ordinary.economy.sides[0];
 assert.equal(free.economy.freeCampaign, true);
 assert.equal(free.economy.adultMode, false);
 assert.equal(free.economy.kidsMode, false);
-assert.equal(JSON.stringify(f.inventory), JSON.stringify(n.inventory));
+// Strategy mode has a separate equals economy; compare only shared block stocks.
+assert.equal(f.inventory['='], 4);
+assert.equal(n.inventory['='], 2);
+for (const key of new Set([...Object.keys(f.inventory), ...Object.keys(n.inventory)])) {
+    if (key !== '=') assert.equal(f.inventory[key], n.inventory[key], 'shared stock: ' + key);
+}
 assert.ok(f.targets.summon >= 12);
 const initialGoal = f.targets.summon;
 const savedInventory = f.inventory;
@@ -549,19 +554,36 @@ f.inventory = savedInventory;
 free.economy.refreshTarget(0);
 assert.ok(initialGoal >= 12 && f.targets.summon >= 12);
 assert.equal(M.matches(M.evaluate(f.summonWitness), f.targets.summon), true);
-// Compare identical commands and goals: only the campaign target policy differs.
+// Campaign derives the unit type from the answer; ordinary play selects it explicitly.
 n.targets.summon = f.targets.summon;
 assert.equal(free.battle.layout.activeRoutes.length, 3);
 assert.ok(free.battle.station);
 const witness = f.summonWitness;
-const expected = ordinary.economy.preview(0, 'summon', witness, {}, 'upper');
+const campaignPreview = free.economy.preview(0, 'summon', witness, {}, 'upper');
+const classified = scope.Economy.classify(M.evaluate(witness));
+assert.equal(campaignPreview.unitType, classified.unitType);
+assert.equal(campaignPreview.unitReason, classified.unitReason);
+const selected = ordinary.economy.preview(0, 'summon', witness, {}, 'upper');
+assert.equal(selected.unitType, 'archer');
+assert.equal(selected.unitReason, '선택한 병종');
+const expected = ordinary.economy.preview(
+    0,
+    'summon',
+    witness,
+    {},
+    'upper',
+    false,
+    classified.unitType,
+);
 assert.equal(
-    JSON.stringify(free.economy.preview(0, 'summon', witness, {}, 'upper')),
-    JSON.stringify(expected),
+    JSON.stringify(campaignPreview),
+    JSON.stringify({ ...expected, unitReason: classified.unitReason }),
 );
 assert.equal(free.produce({ type: 'adult-answer', id: 1, args: [M.num(2), M.num(3)] }).ok, false);
+const equalsBeforeHold = f.inventory['='];
 const prepared = free.hold(witness);
 assert.ok(prepared.ok && prepared.matched);
+assert.equal(f.inventory['='], equalsBeforeHold, 'preparing a campaign army is free of equals');
 assert.equal(f.held.length, 1);
 assert.equal(free.learning.profile.xp, 1199);
 closeTo(free.economy.learningTempo.baseline, 1.5);
@@ -569,6 +591,7 @@ closeTo(free.economy.learningTempo.referenceSeconds, 10);
 assert.equal(free.economy.learningTempo.observedPerMinute, 1);
 const preparedPace = free.economy.learningTempo.playerPerMinute;
 assert.ok(free.release(0, 'supply').ok);
+assert.equal(f.inventory['='], equalsBeforeHold - 1, 'single deployment spends one equals');
 assert.equal(
     free.economy.learningTempo.playerPerMinute,
     preparedPace,
