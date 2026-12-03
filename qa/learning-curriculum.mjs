@@ -704,8 +704,7 @@ for (const mode of ['normal', 'campaign']) {
                 assert.ok(goal > 0);
                 const value = M.evaluate(solution);
                 assert.ok(M.matches(value, goal));
-                for (const [key, n] of Object.entries(value.cost))
-                    assert.ok(n <= (hand[key] || 0));
+                for (const [key, n] of Object.entries(value.cost)) assert.ok(n <= (hand[key] || 0));
                 if (mode === 'campaign') assert.ok(goal >= 12);
                 if (goal >= 100) {
                     threeDigitGoals++;
