@@ -1668,8 +1668,9 @@ dialog label {
     background: #eff3e8;
 }
 .menu-group summary {
+    box-sizing: border-box;
     min-height: 44px;
-    padding: 12px;
+    padding: 10px 12px;
     cursor: pointer;
     font-size: 14px;
     font-weight: 750;
