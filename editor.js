@@ -670,6 +670,14 @@
             // A mathematically accepted formula stays in route mode even while waiting for = or capacity.
             const selection = !!options.freeUnits && !(preview?.raw > 0);
             const held = options.held?.() ?? [];
+            const comboWaiting = options.freeUnits && held.length > 0;
+            const batchReady = !options.freeUnits && held.length === Economy.holdSlots;
+            const holdValid =
+                complete &&
+                !comboWaiting &&
+                !batchReady &&
+                !!options.preview(state.root, otherCosts(), 'bridge', selectedType, true)?.ok;
+            const equals = inventory['='] || 0;
             const accuracy = options.accuracy?.() ?? 0;
             const eliteReady = options.eliteReady?.() ?? false;
             const boostSeconds = Math.max(
@@ -705,14 +713,14 @@
                 options.troopMultiplier?.() ?? globalThis.Economy?.config?.troopMultiplier ?? 3;
             const range = Economy.summonRange(target);
             const hasTarget = range !== null;
-            const qualified = valid && complete && hasTarget && preview?.matched;
+            const qualified = (valid || holdValid) && complete && hasTarget && preview?.matched;
             const stateKind = !hasTarget
                 ? 'waiting'
                 : !state.root
                   ? 'empty'
                   : !complete
                     ? 'editing'
-                    : valid
+                    : valid || holdValid
                       ? qualified
                           ? 'exact'
                           : 'near'
@@ -751,7 +759,8 @@
                           : qualified
                             ? `✓ 정답! ${multiplier}배 출격 가능`
                             : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
-                } else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
+                } else if (holdValid) difference = '✓ 병력 준비 가능 · 등호는 출격 시 사용';
+                else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
                 else if (result.value < range.min || result.value > range.max) {
                     const lower = result.value < range.min;
                     const gap = lower ? range.min - result.value : result.value - range.max;
@@ -787,7 +796,7 @@
             }
             write('.ne-rule', rule);
             find('.ne-score').classList.toggle('is-qualified', qualified);
-            renderDraft(result, held.length, valid);
+            renderDraft(result, held.length, valid || holdValid);
             updateKeys('.ne-numbers', M.numbers, false, inventory, used);
             updateKeys('.ne-basic-operators', Object.keys(M.ops), true, inventory, used);
             const launch = find('[data-action="produce"]');
@@ -878,7 +887,7 @@
                     i +
                     '" class="ne-queue-button" title="' +
                     escapeHtml(order.equation) +
-                    ' · 선택한 전선으로 출격" aria-label="' +
+                    ' · 등호 1개로 선택한 전선에 출격" aria-label="' +
                     escapeHtml(label) +
                     ' 출격">' +
                     escapeHtml(label) +
@@ -887,14 +896,12 @@
             });
             write('.ne-queue', heldButtons.join(''));
             const holdButton = find('.ne-hold');
-            const comboWaiting = options.freeUnits && held.length > 0;
-            const batchReady = !options.freeUnits && held.length === Economy.holdSlots;
             holdButton.dataset.action = batchReady ? 'release-all' : 'hold';
             holdButton.disabled =
                 awaitingHost ||
                 options.active?.() === false ||
                 comboWaiting ||
-                (!batchReady && !valid);
+                (batchReady ? equals < held.length : !holdValid);
             holdButton.textContent = comboWaiting
                 ? '조합 대기'
                 : batchReady
@@ -903,12 +910,12 @@
             holdButton.title = comboWaiting
                 ? '다음 수식으로 조합하거나 준비 병력을 단독 출격하세요.'
                 : batchReady
-                  ? '준비한 두 부대를 선택한 전선으로 함께 출격시켜요.'
-                  : '현재 병종을 블록과 등호로 미리 준비해요.';
+                  ? '등호 2개로 준비한 두 부대를 함께 출격시켜요.'
+                  : '숫자·연산자 블록만 사용해 준비해요. 등호는 출격 시 사용해요.';
             holdButton.setAttribute('aria-label', holdButton.title);
             for (const button of find('.ne-queue').children)
-                button.disabled = awaitingHost || options.active?.() === false;
-            find('.ne-hold-actions').hidden = !held.length && !valid;
+                button.disabled = awaitingHost || options.active?.() === false || equals < 1;
+            find('.ne-hold-actions').hidden = !held.length && !holdValid;
             write('.ne-notice', escapeHtml(notice));
             if (gesture && !gesture.cancelled && !gestureValid(gesture)) cancelGesture();
             if (picker.visible)
