@@ -5,16 +5,27 @@ globalThis.NumoriKids = (() => {
     // Answer-based thresholds are retained only to migrate v1 profiles.
     const legacyXpThresholds = Object.freeze([0, 3, 7, 12, 18, 25, 33]);
     const stages = Object.freeze([
-        { ops: ['add'], routes: ['bridge'], name: '더하기' },
-        { ops: ['sub'], routes: ['bridge'], name: '빼기' },
-        { ops: ['add', 'sub'], routes: ['bridge', 'upper'], name: '더하기·빼기' },
-        { ops: ['mul'], routes: ['bridge', 'upper'], name: '곱하기' },
-        { ops: ['div'], routes: ['bridge', 'upper'], name: '나누기' },
-        { ops: ['mul', 'div'], routes: ['bridge', 'upper', 'supply'], name: '곱하기·나누기' },
+        { ops: ['add'], routes: ['bridge'], name: '더하기', recommendedAge: 6 },
+        { ops: ['sub'], routes: ['bridge'], name: '빼기', recommendedAge: 6 },
+        {
+            ops: ['add', 'sub'],
+            routes: ['bridge', 'upper'],
+            name: '더하기·빼기',
+            recommendedAge: 7,
+        },
+        { ops: ['mul'], routes: ['bridge', 'upper'], name: '곱하기', recommendedAge: 7 },
+        { ops: ['div'], routes: ['bridge', 'upper'], name: '나누기', recommendedAge: 8 },
+        {
+            ops: ['mul', 'div'],
+            routes: ['bridge', 'upper', 'supply'],
+            name: '곱하기·나누기',
+            recommendedAge: 8,
+        },
         {
             ops: ['add', 'sub', 'mul', 'div'],
             routes: ['bridge', 'upper', 'supply'],
             name: '모든 연산',
+            recommendedAge: 8,
         },
     ]);
     const symbol = { add: '+', sub: '−', mul: '×', div: '÷' };

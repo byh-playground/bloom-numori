@@ -764,6 +764,16 @@
     line-height: 1.25;
     overflow-wrap: anywhere;
 }
+.stage-age {
+    color: #37583f;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.learning-stage:disabled .stage-age {
+    color: #475b49;
+}
 .stage-description small {
     font-size: 10px;
     line-height: 1.25;

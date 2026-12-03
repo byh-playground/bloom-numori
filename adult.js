@@ -36,11 +36,25 @@ globalThis.NumoriAdult = (() => {
         outer: '외부곱',
         matmul: '행렬곱',
     };
+    const recommendedAges = Object.freeze({
+        pow: 12,
+        root: 14,
+        log: 15,
+        sin: 15,
+        cos: 15,
+        tan: 15,
+        norm: 16,
+        dot: 16,
+        angleDot: 16,
+        matvec: 16,
+        outer: 17,
+        matmul: 17,
+    });
     const firstStage = globalThis.NumoriKids.stages.length + 1;
     const stages = [
-        { name: '자유 사칙연산', ops: [], free: true },
-        ...definitions.map(([id, name]) => ({ name, ops: [id] })),
-        { name: '종합 복습', ops: definitions.map(([id]) => id) },
+        { name: '자유 사칙연산', ops: [], free: true, recommendedAge: 9 },
+        ...definitions.map(([id, name]) => ({ name, ops: [id], recommendedAge: recommendedAges[id] })),
+        { name: '종합 복습', ops: definitions.map(([id]) => id), recommendedAge: 17 },
     ];
     const lastStage = firstStage + stages.length - 1;
     // v0.24.2 had four separate arithmetic stages before the advanced lessons.

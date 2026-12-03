@@ -215,7 +215,9 @@
                         n +
                         '</span><span class="stage-description"><strong>' +
                         stage.name +
-                        '</strong><small>' +
+                        '</strong><span class="stage-age">권장 만 ' +
+                        stage.recommendedAge +
+                        '세+</span><small>' +
                         Learning.curriculum(mode).routes(n).length +
                         '라인 · ' +
                         state +
@@ -237,16 +239,16 @@
                 profile.cleared.length +
                 '/' +
                 Learning.stages.length +
-                '</small>' +
+                '</small><small>덧셈부터 행렬까지. 권장 만 나이는 학습 수준 기준이며 나이 제한은 없어요.</small>' +
                 (progress.next === null
                     ? ''
                     : '<small>최신 스테이지에서 150 XP를 모으면 다음 단계가 열려요.</small>') +
-                '</section><h3 class="campaign-chapter">유아 · 기초 연산 <small>1~7</small></h3>' +
-                '<div class="learning-stages" aria-label="유아 스테이지">' +
+                '</section><h3 class="campaign-chapter">기초 연산 <small>1~7</small></h3>' +
+                '<div class="learning-stages" aria-label="기초 연산 스테이지">' +
                 renderStages('kids') +
-                '</div><h3 class="campaign-chapter">성인 · 심화 연산 <small>8~' +
+                '</div><h3 class="campaign-chapter">확장·심화 연산 <small>8~' +
                 Learning.stages.length +
-                '</small></h3><div class="learning-stages" aria-label="성인 스테이지">' +
+                '</small></h3><div class="learning-stages" aria-label="확장·심화 연산 스테이지">' +
                 renderStages('adult') +
                 '</div>',
             'stages',
