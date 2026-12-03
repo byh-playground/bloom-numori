@@ -70,12 +70,36 @@ export async function pickLane(page, trigger, route, cancel = false) {
     try {
         const cue = page.locator('.ne-flick-cue:not([hidden])');
         await cue.waitFor();
-        assert.equal(await cue.locator('[data-flick]').count(), 3);
+        const prepare = (await cue.getAttribute('data-prepare')) === 'true';
+        assert.equal(await cue.locator('[data-flick]:visible').count(), prepare ? 4 : 3);
         assert.equal(await page.locator('.up-picker:not([hidden])').count(), 0);
         const option = '[data-flick="' + route + '"]';
         await press.move(await press.center('.ne-flick-cue ' + option));
         await cue.locator(option + '.selected').waitFor({ timeout: 3000 });
         if (cancel) await press.move(press.start);
+        await press.finish();
+        await cue.waitFor({ state: 'hidden' });
+    } finally {
+        await press.finish(true);
+    }
+}
+
+// A straight upward snap and the visible preparation target share one command.
+export async function prepareGesture(page, ready = true, target = false) {
+    const press = await pressGesture(page, '.ne-produce');
+    try {
+        const cue = page.locator('.ne-flick-cue:not([hidden])');
+        await cue.waitFor();
+        const option = cue.locator('[data-flick="hold"]');
+        assert.equal(await option.isVisible(), true);
+        assert.equal(await option.getAttribute('data-ready'), String(ready));
+        assert.equal(await cue.locator('[data-flick]:visible').count(), 4);
+        await press.move(
+            target
+                ? await press.center('.ne-flick-cue [data-flick="hold"]')
+                : { x: press.start.x, y: press.start.y - 40 },
+        );
+        await cue.locator('[data-flick="hold"].selected').waitFor({ timeout: 3000 });
         await press.finish();
         await cue.waitFor({ state: 'hidden' });
     } finally {
