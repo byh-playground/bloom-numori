@@ -461,7 +461,8 @@ globalThis.NumoriTitleShowcase = (() => {
                     equalsSpent: economy?.sides[0].stats.spent['='] ?? 0,
                     combinationType: demoCombination?.unitType ?? null,
                     combinationDeployed:
-                        (demoCombination && economy?.sides[0].stats.byType[demoCombination.unitType]) ||
+                        (demoCombination &&
+                            economy?.sides[0].stats.byType[demoCombination.unitType]) ||
                         0,
                     produced: economy?.sides[0].stats.produced ?? 0,
                     backend: world?.renderStats.backend ?? null,
