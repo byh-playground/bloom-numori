@@ -824,7 +824,8 @@
                       editor?.refresh();
                   },
                   targetGoal: () => economy.sides[localSide].targets.summon,
-                  summonReview: (result, reserved) => economy.summonReview(localSide, result, reserved),
+                  summonReview: (result, reserved) =>
+                      economy.summonReview(localSide, result, reserved),
                   held: () => economy.sides[localSide].held,
                   heldCount: (slot) => economy.heldCount(localSide, slot),
                   accuracy: () => economy.sides[localSide].accuracy,
