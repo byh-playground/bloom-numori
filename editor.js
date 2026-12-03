@@ -864,7 +864,10 @@
             launch.dataset.mode = selection ? 'select' : 'route';
             launch.dataset.canHold = String(!!options.freeUnits && holdValid);
             launch.dataset.canLaunch = String(valid);
-            launch.setAttribute('aria-keyshortcuts', options.freeUnits ? 'Enter Shift+Enter' : 'Enter');
+            launch.setAttribute(
+                'aria-keyshortcuts',
+                options.freeUnits ? 'Enter Shift+Enter' : 'Enter',
+            );
             launch.disabled =
                 (!selection && !valid && !(options.freeUnits && holdValid)) ||
                 awaitingHost ||
@@ -891,7 +894,15 @@
             }
             write(
                 '.ne-produce-arrow',
-                selection ? '▾' : route === 'supply' ? '→' : route === 'upper' ? '←' : options.freeUnits ? '●' : '↑',
+                selection
+                    ? '▾'
+                    : route === 'supply'
+                      ? '→'
+                      : route === 'upper'
+                        ? '←'
+                        : options.freeUnits
+                          ? '●'
+                          : '↑',
             );
             write(
                 '.ne-produce-label',
@@ -912,7 +923,9 @@
                     : selection
                       ? escapeHtml(Battle.types[selectedType].name) + ' · 선택'
                       : charge?.count === 0
-                        ? options.freeUnits && holdValid ? '↑ 조합 준비 가능' : '등호 충전 대기'
+                        ? options.freeUnits && holdValid
+                            ? '↑ 조합 준비 가능'
+                            : '등호 충전 대기'
                         : valid
                           ? preview.combination
                               ? '특수 병력 1~3마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
@@ -1013,12 +1026,17 @@
         }
         function updateCueReady(current) {
             for (const child of flickCue.children) {
-                const ready = child.dataset.flick === 'hold'
-                    ? current.button.dataset.canHold === 'true'
-                    : !current.prepareSnap || current.button.dataset.canLaunch === 'true';
+                const ready =
+                    child.dataset.flick === 'hold'
+                        ? current.button.dataset.canHold === 'true'
+                        : !current.prepareSnap || current.button.dataset.canLaunch === 'true';
                 child.dataset.ready = String(ready);
                 if (child.dataset.flick === 'hold') {
-                    const label = ready ? '등호 0개' : (options.held?.() ?? []).length ? '대기 중' : '준비 불가';
+                    const label = ready
+                        ? '등호 0개'
+                        : (options.held?.() ?? []).length
+                          ? '대기 중'
+                          : '준비 불가';
                     if (child.lastElementChild.textContent !== label)
                         child.lastElementChild.textContent = label;
                 }
@@ -1272,12 +1290,13 @@
             const dx = x - current.x;
             const dy = y - current.y;
             const hit = cueHit(x, y);
-            if (current.prepareSnap && (
-                hit === 'hold' || (dy <= -flickThresholdPx && Math.abs(dx) <= 12)
-            )) return 'hold';
-            if (hit) return hit;
-            if (current.prepareSnap && dy <= -flickThresholdPx && -dy > Math.abs(dx))
+            if (
+                current.prepareSnap &&
+                (hit === 'hold' || (dy <= -flickThresholdPx && Math.abs(dx) <= 12))
+            )
                 return 'hold';
+            if (hit) return hit;
+            if (current.prepareSnap && dy <= -flickThresholdPx && -dy > Math.abs(dx)) return 'hold';
             return routeFromFlick(dx);
         }
         function pointerMoved(event) {
@@ -1286,7 +1305,10 @@
             const dx = event.clientX - gesture.x;
             const dy = event.clientY - gesture.y;
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) gesture.moved = true;
-            if (!gestureValid(gesture) || (!gesture.snap && !withinArea(gesture, event.clientX, event.clientY))) {
+            if (
+                !gestureValid(gesture) ||
+                (!gesture.snap && !withinArea(gesture, event.clientX, event.clientY))
+            ) {
                 cancelGesture();
                 return;
             }
@@ -1304,7 +1326,7 @@
             }
             const route = gesture.snap
                 ? snapChoice(gesture, event.clientX, event.clientY)
-                : cueHit(event.clientX, event.clientY) ?? routeFromFlick(dx);
+                : (cueHit(event.clientX, event.clientY) ?? routeFromFlick(dx));
             if (route !== gesture.route) {
                 if (route !== 'bridge') haptic(6);
                 gesture.route = route;
