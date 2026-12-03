@@ -170,7 +170,12 @@ globalThis.NumoriFTUE = (() => {
                 return;
             }
             if (s.pendingCombinations.length) {
-                paintPractice('combo-reveal', '조합 연습 · 3/3', '조합 중! 특수 병력이 출격해요.', null);
+                paintPractice(
+                    'combo-reveal',
+                    '조합 연습 · 3/3',
+                    '조합 중! 특수 병력이 출격해요.',
+                    null,
+                );
                 return;
             }
             const held = s.held.length > 0;
@@ -385,7 +390,10 @@ globalThis.NumoriFTUE = (() => {
                 if (launched) return;
                 launched = true;
                 recommendedType =
-                    outcome.materials?.[0] ?? outcome.unitType ?? editor.selectedType?.() ?? 'archer';
+                    outcome.materials?.[0] ??
+                    outcome.unitType ??
+                    editor.selectedType?.() ??
+                    'archer';
                 if (
                     !lessonDone &&
                     !Object.values(economy.battle.researchLevels[side]).some(Boolean)
