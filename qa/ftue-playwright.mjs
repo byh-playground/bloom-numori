@@ -308,8 +308,9 @@ async function tutorialResearch(view) {
         const { ftue, battle } = globalThis.Numori;
         return {
             type: ftue.combinationType,
-            count: battle.units.filter((unit) => unit.side === 0 && unit.type === ftue.combinationType)
-                .length,
+            count: battle.units.filter(
+                (unit) => unit.side === 0 && unit.type === ftue.combinationType,
+            ).length,
         };
     });
     assert.ok(special.type && special.count === combined.special, 'real special units deployed');
