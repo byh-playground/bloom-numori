@@ -590,9 +590,8 @@
         const control = $('[data-act="fieldFocus"]');
         control.setAttribute('aria-expanded', String(expanded));
         control.setAttribute('aria-label', expanded ? '작업대 열기' : '전장 크게');
-        control.innerHTML = expanded
-            ? '작업대 열기'
-            : '<span class="wide-label">전장 크게</span><span class="short-label" aria-hidden="true">확대</span>';
+        control.title = expanded ? '작업대 열기' : '전장 크게';
+        control.querySelector('.field-tool-label').textContent = expanded ? '작업대' : '확대';
         placeFieldTools();
     }
     async function loadArt() {
