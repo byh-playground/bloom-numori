@@ -666,6 +666,7 @@
                 if (
                     !awaitingHost &&
                     options.active?.() !== false &&
+                    !find('.ne-produce').disabled &&
                     find('.ne-produce').dataset.canHold === 'true'
                 )
                     void action('hold');
@@ -1016,6 +1017,11 @@
                     ? current.button.dataset.canHold === 'true'
                     : !current.prepareSnap || current.button.dataset.canLaunch === 'true';
                 child.dataset.ready = String(ready);
+                if (child.dataset.flick === 'hold') {
+                    const label = ready ? '등호 0개' : (options.held?.() ?? []).length ? '대기 중' : '준비 불가';
+                    if (child.lastElementChild.textContent !== label)
+                        child.lastElementChild.textContent = label;
+                }
             }
         }
         function routeCue(route, visible) {
