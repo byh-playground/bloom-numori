@@ -743,10 +743,11 @@
     background: #e5f3d9;
 }
 .learning-stage:disabled {
-    color: #777e74;
+    color: #53614f;
     background: #eceee9;
     border-color: #cfd4ca;
     cursor: default;
+    opacity: 1;
 }
 .stage-number {
     flex: 0 0 24px;
@@ -763,6 +764,16 @@
     font-size: 12px;
     line-height: 1.25;
     overflow-wrap: anywhere;
+}
+.stage-age {
+    color: #37583f;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.learning-stage:disabled .stage-age {
+    color: #475b49;
 }
 .stage-description small {
     font-size: 10px;

@@ -49,6 +49,15 @@ async function run(level, screen, number) {
     await page.locator('#titleScreen [data-act="campaign"]').click();
     await page.locator('#modal [data-stage="' + level.level + '"]').waitFor();
     assert.equal(await page.locator('#modal .learning-stage:enabled').count(), level.level);
+    const stages = page.locator('#modal .learning-stage');
+    const ageLabels = await stages.locator('.stage-age').allTextContents();
+    const kidsAges = [6, 6, 7, 7, 8, 8, 8];
+    const advancedAges = [9, 12, 14, 15, 15, 15, 15, 16, 16, 16, 16, 17, 17, 17];
+    const recommendedAges = [...kidsAges, ...advancedAges];
+    const expectedAgeLabels = recommendedAges.map((age) => '권장 만 ' + age + '세+');
+    assert.deepEqual(ageLabels, expectedAgeLabels);
+    const lockedAgeLabels = page.locator('#modal .learning-stage:disabled .stage-age');
+    assert.equal(await lockedAgeLabels.count(), 21 - level.level);
     await page.locator('#modal [data-stage="' + level.level + '"]').click();
     await page.locator('#gameScreen.kids-mode .kids-editor').waitFor({ timeout: 30000 });
     const state = await page.evaluate(() => {
