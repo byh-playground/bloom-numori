@@ -145,6 +145,8 @@ async def duel(url, local, folder):
             pages = host, guest
             await asyncio.gather(*(initialize(page, url, errors) for page in pages))
             await asyncio.gather(*(press(page, '[data-act="multiplayer"]', True) for page in pages))
+            if await host.locator('#roomFormulaMode').count():
+                await host.locator('#roomFormulaMode').select_option('free')
             await press(host, '#createRoom', True)
             code_field = host.locator('#lobbyCode')
             await expect(code_field).to_have_value(re.compile(r'^\d{4}$'), timeout=55000)

@@ -23,6 +23,7 @@ from multiplayer import (
 )
 
 OPERATORS = {"multiplication": "mul", "addition": "add", "free": None}
+DEFAULT_VERSUS_MODE = "multiplication"
 SYMBOLS = {"mul": "×", "add": "+"}
 MOBILE_VIEWS = {
     "multiplication": {"width": 320, "height": 700},
@@ -34,6 +35,13 @@ MOBILE_VIEWS = {
 async def screenshot(page, directory, name):
     if directory:
         await page.screenshot(path=directory / (name + ".png"))
+
+
+async def choose_mode(page, selector, mode):
+    picker = page.locator(selector)
+    await expect(picker).to_have_value(DEFAULT_VERSUS_MODE)
+    if mode != DEFAULT_VERSUS_MODE:
+        await picker.select_option(mode)
 
 
 async def hand(page, side):
@@ -132,7 +140,7 @@ async def start_ai(browser, url, mode, output):
         page = await context.new_page()
         await initialize(page, url, errors)
         await press(page, '[data-act="chooseAi"]', True)
-        await page.locator("#aiFormulaMode").select_option(mode)
+        await choose_mode(page, "#aiFormulaMode", mode)
         await screenshot(page, output, f"ai-{mode}-menu")
         await press(page, '#difficulty [data-level="normal"]', True)
         await wait_ready(page)
@@ -178,10 +186,7 @@ async def duel(browser, url, mode, local, output):
         await asyncio.gather(initialize(host, url, errors), initialize(guest, url, errors))
         await asyncio.gather(press(host, '[data-act="multiplayer"]'),
                              press(guest, '[data-act="multiplayer"]', True))
-        formula_picker = host.locator("#roomFormulaMode")
-        await expect(formula_picker).to_have_value("multiplication")
-        if mode != "multiplication":
-            await formula_picker.select_option(mode)
+        await choose_mode(host, "#roomFormulaMode", mode)
         await press(host, "#createRoom")
         code = host.locator("#lobbyCode")
         await expect(code).to_have_value(re.compile(r"^[0-9]{4}$"), timeout=45000)

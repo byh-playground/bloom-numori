@@ -244,6 +244,8 @@ async def run(url, local, archive, disconnect_only=False):
                 await expect(guest.locator('#lobbyWaiting')).to_be_visible()
                 await press(guest, '#cancelRoom')
                 await expect(guest.locator('#lobbyEntry')).to_be_visible()
+            if await host.locator('#roomFormulaMode').count():
+                await host.locator('#roomFormulaMode').select_option('free')
             await press(host,'#createRoom')
             code_field = host.locator('#lobbyCode')
             await expect(code_field).to_have_value(re.compile(r'^[0-9]{4}$'), timeout=50000)

@@ -83,6 +83,8 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
     else:
         press('[data-act="gameStart"]')
         press('[data-act="chooseAi"]')
+        if page.locator('#aiFormulaMode').count():
+            page.locator('#aiFormulaMode').select_option('free')
     page.evaluate(CLOCK)
     start=page.locator('[data-act="start"]' if baseline else '#difficulty [data-level="normal"]').first
     (start.tap if touch else start.click)(force=True)

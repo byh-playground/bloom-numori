@@ -237,7 +237,7 @@ globalThis.NumoriMatch = (() => {
         role = 'solo',
         seed = 1,
         difficulty = 'normal',
-        formulaMode: requestedFormulaMode = formulaModes.defaultId,
+        formulaMode: requestedFormulaMode = formulaModes.versusDefaultId,
         perks = [],
         send,
         reservations,
@@ -260,7 +260,7 @@ globalThis.NumoriMatch = (() => {
         if (role !== 'guest') {
             formulaMode =
                 role === 'solo' && (learningMode || researchPractice)
-                    ? formulaModes.defaultId
+                    ? formulaModes.freeId
                     : requestedFormulaMode;
             if (!formulaModes.get(formulaMode)) throw new RangeError('알 수 없는 수식 모드');
         }

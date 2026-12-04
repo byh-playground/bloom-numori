@@ -31,6 +31,7 @@ async function setup(page) {
     await page.goto(new URL('?debug=1&seed=193', origin).href, { waitUntil: 'domcontentloaded' });
     await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
+    await page.locator('#aiFormulaMode').selectOption('free');
     await page.locator('#difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,

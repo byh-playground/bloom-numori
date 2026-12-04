@@ -31,6 +31,7 @@ try {
         });
         await openTitleModes(page);
         await page.locator('[data-act="chooseAi"]').click();
+        await page.locator('#aiFormulaMode').selectOption('free');
         await page.locator('#aiDifficultyDialog [data-level="normal"]').click();
         await page.waitForFunction(() => globalThis.Numori?.world && globalThis.Numori?.loop);
         await page.evaluate(() => {

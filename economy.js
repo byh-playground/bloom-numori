@@ -369,7 +369,7 @@
             kidsMode = false,
             learningStage = 1,
             researchPractice = false,
-            formulaMode = FormulaModes.defaultId,
+            formulaMode = FormulaModes.freeId,
         }) {
             const mode = FormulaModes.get(formulaMode);
             if (!mode || (kidsMode && mode.operator))
@@ -497,7 +497,7 @@
             if (computerOpponent) this.#waitAI('opening');
         }
         get formulaMode() {
-            return this.#formulaPreset?.id ?? FormulaModes.defaultId;
+            return this.#formulaPreset?.id ?? FormulaModes.freeId;
         }
         get aiWork() {
             return this.#aiView;

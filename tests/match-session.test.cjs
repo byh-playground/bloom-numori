@@ -9,6 +9,21 @@ require('../ai-solver.js');
 require('../economy.js');
 require('../match-session.js');
 
+test('AI and hosted matches default to multiplication, while tutorial practice uses free mode', () => {
+    const solo = NumoriMatch.create();
+    const host = NumoriMatch.create({ role: 'host', send: () => true });
+    const tutorial = NumoriMatch.create({ researchPractice: true });
+    try {
+        assert.equal(solo.formulaMode, 'multiplication');
+        assert.equal(host.formulaMode, solo.formulaMode);
+        assert.equal(tutorial.formulaMode, 'free');
+    } finally {
+        solo.close();
+        host.close();
+        tutorial.close();
+    }
+});
+
 function pair(seed = 123, formulaMode = 'free') {
     const outgoing = [];
     const errors = [];
@@ -115,7 +130,7 @@ test('AI and PvP share simulation and authorization; both startup orders work', 
         }
     }
     for (const route of ['bridge', 'supply']) {
-        const solo = NumoriMatch.create({ role: 'solo', seed: 123 });
+        const solo = NumoriMatch.create({ role: 'solo', seed: 123, formulaMode: 'free' });
         try {
             solo.open();
             for (let i = 0; i < 1800; i++) solo.step();
