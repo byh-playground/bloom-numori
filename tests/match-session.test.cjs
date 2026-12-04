@@ -121,18 +121,37 @@ test('AI and PvP share simulation and authorization; both startup orders work', 
             solo.step();
             assert.equal(solo.economy.sides[1].stats.produced, 0);
             const opening = solo.produce(exact(solo, 0), {}, route);
+            assert.equal(opening.unitType, 'archer');
             assert.equal(opening.actual, 24);
             assert.equal(opening.route, route);
             const cpu = solo.economy.sides[1];
-            solo.step();
-            assert.equal(cpu.stats.byRoute[route], 0);
-            assert.equal(solo.economy.aiWork.phase, 'solving');
-            assert.equal(solo.economy.aiWork.route, route);
             const start = solo.battle.time;
-            for (let i = 0; i < 150 && !solo.battle.stats.hits; i++) solo.step();
-            assert.ok(solo.battle.stats.hits > 0 && solo.battle.stats.firstCombat - start < 5);
-            assert.equal(cpu.stats.byRoute[route], 24);
-            assert.equal(cpu.stats.spent['='], 1);
+            solo.step();
+            assert.equal(cpu.stats.produced, 0);
+            assert.deepEqual(cpu.stats.spent, {});
+            assert.equal(solo.economy.aiWork.phase, 'solving');
+            assert.equal(solo.economy.aiWork.route, 'bridge');
+            assert.equal(solo.economy.aiWork.target, 25);
+            assert.deepEqual(solo.economy.aiWork.tokens, ['5', '×', '5']);
+            // A correct answer triples the five-unit shield formation against the archers.
+            assert.equal(solo.economy.aiWork.count, 15);
+            const openingTicks = NumoriMatch.tickRate * 5;
+            for (let i = 0; i < openingTicks && !cpu.stats.produced; i++) solo.step();
+            assert.equal(solo.economy.aiWork.phase, 'launched');
+            assert.equal(solo.economy.aiWork.value, 25);
+            assert.equal(cpu.stats.produced, 15);
+            assert.equal(cpu.stats.byType.shield, 15);
+            assert.deepEqual(cpu.stats.byRoute, { upper: 0, bridge: 15, supply: 0 });
+            assert.deepEqual(cpu.stats.spent, { 5: 2, mul: 1, '=': 1 });
+            const cpuUnits = solo.battle.units.filter((unit) => unit.side === 1);
+            assert.equal(cpuUnits.length, 15);
+            assert.ok(cpuUnits.every((unit) => unit.type === 'shield' && unit.route === 'bridge'));
+            if (route === 'bridge') {
+                for (let i = 0; i < openingTicks && solo.battle.stats.firstCombat === null; i++)
+                    solo.step();
+                assert.notEqual(solo.battle.stats.firstCombat, null);
+                assert.ok(solo.battle.stats.firstCombat - start < 5);
+            }
         } finally {
             solo.close();
         }
