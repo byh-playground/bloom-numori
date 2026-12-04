@@ -369,7 +369,19 @@ globalThis.Battle = (() => {
             },
         },
     });
-    const allTypes = Object.freeze({ ...types, ...specialTypes });
+    const wizardPeriodMs = 5000;
+    const wizard = Object.freeze({
+        name: '마법사',
+        ...combatStats(1.2, 0),
+        radius: 13,
+        impactMass: 130,
+        range: 175,
+        speed: 45,
+        periodMs: wizardPeriodMs,
+        lifeMs: 3 * wizardPeriodMs,
+        visualScale: 0.32,
+    });
+    const allTypes = Object.freeze({ ...types, ...specialTypes, wizard });
     const specialKeys = Object.keys(specialTypes);
     const combinationWeights = (a, b) =>
         specialKeys.map((type) => ({
@@ -1728,6 +1740,8 @@ globalThis.Battle = (() => {
                       claimant: -1,
                       presence: [0, 0],
                       nextSpawn: null,
+                      wizard: null,
+                      lastRecruit: null,
                       serial: 0,
                       last: null,
                       active: null,
@@ -1815,7 +1829,7 @@ globalThis.Battle = (() => {
             spec = researchedSpec(baseSpec, type, researchLevel);
             const id = this.nextId++,
                 facing = side === 0 ? 1 : -1;
-            this.units.push({
+            const unit = {
                 id,
                 x,
                 y,
@@ -1837,7 +1851,9 @@ globalThis.Battle = (() => {
                 facing,
                 timing: {
                     attackCharge: this.tickTime.start(
-                        Math.max(0, spec.periodMs - Math.round(this.random(id) * 600)),
+                        type === 'wizard'
+                            ? 0
+                            : Math.max(0, spec.periodMs - Math.round(this.random(id) * 600)),
                     ),
                     windup: 0,
                     recoil: 0,
@@ -1861,10 +1877,12 @@ globalThis.Battle = (() => {
                 impactRy: 0,
                 deathAt: null,
                 landedAt: null,
-            });
+            };
+            this.units.push(unit);
             if (giantKind) this.giantCounts[side][giantKind]++;
             else this.counts[side][type]++;
             this.totals[side]++;
+            return unit;
         }
         effect(kind, x, y, side, life = 0.35, detail = {}) {
             if (
@@ -2086,14 +2104,16 @@ globalThis.Battle = (() => {
                 this.impactPhysics.hit(target, source, push, style, critical, impact);
             if (!target.hp) {
                 this.stats.deaths[target.side]++;
-                if (target.giantKind) this.giantCounts[target.side][target.giantKind]--;
-                else this.counts[target.side][target.type]--;
-                this.totals[target.side]--;
-                this.impactPhysics.retire(target);
-                // The body flies until landing; the death burst is emitted after settling.
+                this.retireUnit(target);
             }
             this.focus.x += (target.x - this.focus.x) * 0.07;
             this.focus.y += (target.y - this.focus.y) * 0.07;
+        }
+        retireUnit(unit) {
+            if (unit.giantKind) this.giantCounts[unit.side][unit.giantKind]--;
+            else this.counts[unit.side][unit.type]--;
+            this.totals[unit.side]--;
+            this.impactPhysics.retire(unit);
         }
         strike(u, target) {
             const s = u.spec;
@@ -2431,8 +2451,17 @@ globalThis.Battle = (() => {
             const road = this.layout.routes[u.route];
             let waypoint = road[u.waypoint];
             const atStation = u.route === 'supply' && u.waypoint === 3;
+            const altar = this.tacticalStation;
             const atTactic =
-                u.route === 'upper' && u.waypoint === 3 && this.tacticalStation?.nextSpawn == null;
+                u.route === 'upper' &&
+                u.waypoint === 3 &&
+                altar &&
+                altar.nextSpawn == null &&
+                !(
+                    altar.claimant === u.side &&
+                    altar.progress === 1 &&
+                    this.count(u.side) + this.reservedPopulation(u.side) >= settings.armyLimit
+                );
             const fullArmyCanAdvance =
                 atStation &&
                 this.station.claimant === u.side &&
@@ -2494,7 +2523,11 @@ globalThis.Battle = (() => {
             } else if (timing.windup > 0) {
                 timing.windup = this.tickTime.advance(timing.windup);
                 if (!timing.windup && target && d < range + 14) this.strike(u, target);
-            } else if (inRange && this.tickTime.charged(timing.attackCharge, s.periodMs)) {
+            } else if (
+                u.type !== 'wizard' &&
+                inRange &&
+                this.tickTime.charged(timing.attackCharge, s.periodMs)
+            ) {
                 timing.windup = this.tickTime.start(s.windupMs ?? settings.windupMs);
                 timing.attackCharge = this.tickTime.spend(timing.attackCharge, s.periodMs);
                 u.attack = 1;
@@ -2558,9 +2591,67 @@ globalThis.Battle = (() => {
             }
             const progress = camp.progress + dt / settings.tacticCaptureSeconds;
             camp.progress = progress >= 1 - 1e-8 ? 1 : progress;
-            if (camp.progress < 1) return;
-            const enemies = this.units.filter((u) => u.hp > 0 && u.side !== side);
-            if (!enemies.length) return;
+            if (
+                camp.progress < 1 ||
+                this.count(side) + this.reservedPopulation(side) >= settings.armyLimit
+            )
+                return;
+            const entranceX = camp.x + (side === 0 ? -28 : 28);
+            const unit = this.deployUnit(side, 'wizard', wizard, entranceX, camp.y + 24, {
+                route: 'upper',
+                waypoint: side === 0 ? 4 : 2,
+                offset: 0,
+            });
+            camp.wizard = unit;
+            camp.lastRecruit = { side, time: this.time, id: unit.id };
+            camp.progress = 0;
+            camp.claimant = -1;
+            camp.nextSpawn = this.time + settings.tacticRespawnSeconds;
+            this.stats.peak = Math.max(this.stats.peak, this.units.length);
+            this.effect('capture', camp.x, camp.y, side, 1);
+        }
+        advanceWizard(dt) {
+            const camp = this.tacticalStation;
+            const unit = camp?.wizard;
+            if (!unit) return;
+            if (unit.hp <= 0) {
+                camp.wizard = null;
+                return;
+            }
+            const age = Math.round((this.time - unit.born) * 1000);
+            const decayAt = (ms) => Math.floor((unit.maxHp * ms) / wizard.lifeMs);
+            const loss = decayAt(age) - decayAt(Math.max(0, age - Math.round(dt * 1000)));
+            const remaining = Math.max(0, unit.hp - loss);
+            // Combat damage settles first. Natural expiration lets an undamaged wizard take its final cast.
+            if (
+                (remaining || (age === wizard.lifeMs && unit.hp === loss)) &&
+                this.tickTime.charged(unit.timing.attackCharge, wizard.periodMs) &&
+                !unit.timing.recoil &&
+                !this.impactPhysics.driven(unit)
+            ) {
+                const inRange = (enemy) =>
+                    enemy?.hp > 0 &&
+                    distance2(unit, enemy) <= (wizard.range + (enemy.radius ?? 0)) ** 2;
+                const target = inRange(unit.target) ? unit.target : this.acquire(unit);
+                if (inRange(target)) {
+                    const enemies = this.units.filter(
+                        (enemy) => enemy.side !== unit.side && inRange(enemy),
+                    );
+                    unit.facing = Math.sign(target.x - unit.x) || unit.facing;
+                    unit.timing.attackCharge = 0;
+                    this.stats.attacks++;
+                    this.castTactic(unit, enemies, dt);
+                }
+            }
+            unit.hp = remaining;
+            if (!remaining) {
+                this.retireUnit(unit);
+                camp.wizard = null;
+            }
+        }
+        castTactic(wizardUnit, enemies, dt) {
+            const camp = this.tacticalStation;
+            const side = wizardUnit.side;
             // Choose a populated 100-unit cell, then use its soldiers' actual center.
             const cells = new Map();
             for (const u of enemies) {
@@ -2595,6 +2686,7 @@ globalThis.Battle = (() => {
                 side,
                 kind,
                 route: cluster[0].route,
+                casterId: wizardUnit.id,
                 time: this.time,
                 serial,
                 x,
@@ -2602,9 +2694,6 @@ globalThis.Battle = (() => {
                 angle,
             };
             camp.active = { ...camp.last, step: 0, hits: [], fromX: x, fromY: y };
-            camp.progress = 0;
-            camp.claimant = -1;
-            camp.nextSpawn = this.time + settings.tacticRespawnSeconds;
             if (kind !== 'blackhole') this.advanceTactic(dt);
         }
         advanceTactic(dt) {
@@ -2764,7 +2853,10 @@ globalThis.Battle = (() => {
             this.fireDefenses();
             for (const u of this.units) if (u.hp > 0) this.advanceUnit(u, dt);
             this.impactPhysics.solve(dt);
-            if (this.winner < 0) this.captureTactics(dt);
+            if (this.winner < 0) {
+                this.advanceWizard(dt);
+                this.captureTactics(dt);
+            }
             let keep = 0;
             for (const u of this.units) if (u.hp > 0) this.units[keep++] = u;
             this.units.length = keep;
@@ -2785,6 +2877,7 @@ globalThis.Battle = (() => {
         combinationWeights,
         drawCombination,
         giants,
+        wizard,
         research,
         tactics,
         tacticPosition,

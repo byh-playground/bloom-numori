@@ -348,9 +348,8 @@
                 const wizardImage = new Image(),
                     geometryImage = new Image();
                 const data = globalThis.NumoriWizardRigData;
-                const { matrix, multiply, point, sample, gaitMs } = globalThis.NumoriSpecialMotion;
+                const { multiply, point, sample, gaitMs } = globalThis.NumoriSpecialMotion;
                 const parts = data.roles.wizard;
-                const identity = [1, 0, 0, 1, 0, 0];
                 const byName = new Map(parts.map((part) => [part.id, part]));
                 const labels = {
                     body: '몸통',
@@ -377,51 +376,9 @@
                 let motion = 'idle',
                     animationStart = performance.now();
 
-                const clamp = (value) => Math.max(0, Math.min(1, value));
-                const ease = (value) => {
-                    const p = clamp(value);
-                    return p * p * (3 - 2 * p);
-                };
-                function castSample(time) {
-                    const load = ease(time / 350) * (1 - ease((time - 350) / 180));
-                    const cast = ease((time - 350) / 145) * (1 - ease((time - 600) / 310));
-                    const movement = {
-                        body: [-3 * load + 3 * cast, 2 * load, -0.045 * load + 0.055 * cast],
-                        hat: [0, -0.9 * cast, -0.045 * cast],
-                        cape: [0, 0, -0.11 * cast],
-                        cloak: [0, 0, -0.11 * cast],
-                        armL: [-2 * cast, -2 * load, -0.12 * cast],
-                        hand: [
-                            -1.5 * load + 8.5 * cast,
-                            -3 * load - 2 * cast,
-                            -0.18 * load + 1.12 * cast,
-                        ],
-                    };
-                    const maps = {};
-                    function world(part) {
-                        if (maps[part.id]) return maps[part.id];
-                        const parent = byName.get(part.parent);
-                        const local = movement[part.id]
-                            ? matrix(part.pivot, ...movement[part.id])
-                            : identity;
-                        const planted = part.id === 'legL' || part.id === 'legR';
-                        return (maps[part.id] = multiply(
-                            parent && !planted ? world(parent) : identity,
-                            local,
-                        ));
-                    }
-                    parts.forEach(world);
-                    return {
-                        maps,
-                        root: identity,
-                        order: parts.map((part) => part.id),
-                        hidden: new Set(),
-                        expression: cast > 0.15 ? 'attack' : 'neutral',
-                    };
-                }
-
                 function wizardPose(clip, time) {
-                    if (clip === 'cast') return castSample(reduced.matches ? 500 : time % 1900);
+                    if (clip === 'cast')
+                        return sample('wizard', parts, 'special', reduced.matches ? 500 : time % 1900);
                     if (clip === 'walk')
                         return sample(
                             'wizard',

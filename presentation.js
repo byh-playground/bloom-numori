@@ -31,6 +31,9 @@ globalThis.NumoriPresentation = (() => {
             recoil: this.DECAY,
             braced: this.STEP,
             chargeReady: this.STEP,
+            spellCharge: this.LINEAR,
+            spellAt: this.STEP,
+            spellKind: this.STEP,
             lastBlockTime: this.STEP,
             'spec.range': this.STEP,
             'special.phase': this.STEP,
@@ -101,11 +104,13 @@ globalThis.NumoriPresentation = (() => {
             nextSpawn: this.STEP,
             'lastRecruit.time': this.STEP,
             'lastRecruit.side': this.STEP,
+            'lastRecruit.id': this.STEP,
             'lastRecruit.giantKind': this.STEP,
             'recruits.0': this.STEP,
             'recruits.1': this.STEP,
             serial: this.STEP,
             'last.side': this.STEP,
+            'last.casterId': this.STEP,
             'last.kind': this.STEP,
             'last.route': this.STEP,
             'last.time': this.STEP,
@@ -332,6 +337,15 @@ globalThis.NumoriPresentation = (() => {
                     copy(unit, target, unitFields);
                     target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
                     target.recoil = b.tickTime.remainingMs(unit.timing.recoil) / 1000;
+                    if (unit.type === 'wizard') {
+                        const cast = b.tacticalStation?.last;
+                        target.spellCharge = Math.min(
+                            1,
+                            b.tickTime.remainingMs(unit.timing.attackCharge) / unit.spec.periodMs,
+                        );
+                        target.spellAt = cast?.casterId === unit.id ? cast.time : null;
+                        target.spellKind = cast?.casterId === unit.id ? cast.kind : null;
+                    }
                 }
             }
             for (const side of e.sides) {

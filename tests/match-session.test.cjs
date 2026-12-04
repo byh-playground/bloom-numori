@@ -340,6 +340,45 @@ test('guest recruits a giant on the lower lane and both peers agree on its kind 
     }
 });
 
+test('both peers resolve an upper altar wizard and its final spell on the same ticks', () => {
+    const p = pair();
+    try {
+        p.host.open();
+        p.guest.open();
+        p.flush();
+        const stationary = {
+            ...Battle.types.shield,
+            hp: 5000,
+            damage: 0,
+            speed: 0,
+            radius: 10,
+            impactMass: 10000,
+        };
+        for (const match of [p.host, p.guest]) {
+            const battle = match.battle;
+            const { x, y } = battle.tacticalStation;
+            battle.fireDefenses = () => {};
+            battle.deployUnit(1, 'shield', stationary, x, y, { route: 'upper', waypoint: 3 });
+            battle.deployUnit(0, 'shield', stationary, x - 145, y, { route: 'upper', waypoint: 2 });
+        }
+        p.run(120);
+        const host = p.host.battle.tacticalStation;
+        const guest = p.guest.battle.tacticalStation;
+        assert.deepEqual(host.lastRecruit, guest.lastRecruit);
+        assert.equal(host.wizard.side, 1);
+        assert.equal(host.wizard.timing.attackCharge, 0);
+        p.run(150);
+        assert.equal(host.serial, 3);
+        assert.deepEqual(host.last, guest.last);
+        assert.equal(host.wizard, null);
+        assert.equal(guest.wizard, null);
+        assert.deepEqual(snapshot(p.host), snapshot(p.guest));
+        assert.deepEqual(p.errors, []);
+    } finally {
+        p.close();
+    }
+});
+
 test('host bounds guest backlog and guest catches up using ordered checkpoints', () => {
     const p = pair();
     try {
