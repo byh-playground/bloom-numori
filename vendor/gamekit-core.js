@@ -1,4 +1,4 @@
-// Generated from byh-playground/bloom-gamekit @ 3a20ff1a7b087df984525a841c66a4837bfdcf3c. See vendor/README.md.
+// Generated from byh-playground/bloom-gamekit @ ee9b747d5a403536dcdb35f6470ec3c29da112a1. See vendor/README.md.
 (() => {
   // gamekit:modules/simloop/rates.js
   var RATE_NAMES = ["baseHz", "tickRate", "inputHz"];
@@ -2820,7 +2820,7 @@
           throw new TypeError("preview source required");
         }
         const PLAN = compileRenderSchema(ENTITY.type ?? ENTITY.source.constructor), AUTHORITY = this.#tracks.get(ENTITY.id);
-        if (!AUTHORITY || AUTHORITY.generation !== ENTITY.generation || AUTHORITY.plan !== PLAN) {
+        if (!AUTHORITY || Number.isFinite(AUTHORITY.removedAt) || AUTHORITY.generation !== ENTITY.generation || AUTHORITY.plan !== PLAN) {
           throw new TypeError("preview must match a live authoritative render identity and schema");
         }
         const DATA = captureRenderData(PLAN, ENTITY.source), OLD = this.#preview.get(ENTITY.id);
@@ -2893,9 +2893,10 @@
      * with initialSource at initialTimeMs (default timeMs-stepMs). Reset/rollback/teleport discard history.
      * renderPath captures endpoints automatically. Supply within-tick bends as ordered pathPoints;
      * the module cannot infer a collision/orbit curve between simulation endpoints.
-     * An entity born and removed between captures is unobservable here: the game must emit
-     * its timed visual event/anchors through presentation-events, not expect snapshot inference.
-     * @param {{revision:number,sequence:number,timeMs:number,mode?:string,entities:Array<{id:string,generation:number,source:object,type?:typeof RenderObject,teleport?:boolean,resetFields?:string[],initialSource?:object,initialTimeMs?:number,pathPoints?:Array<{timeMs:number,x:number,y:number}>}>}} packet
+     * With positive delayMs, endTimeMs declares a final source at that simulation time.
+     * A short-lived identity uses initialSource/initialTimeMs and endTimeMs in one capture.
+     * The game supplies the actual birth/end anchors; no collision or event inference occurs.
+     * @param {{revision:number,sequence:number,timeMs:number,mode?:string,entities:Array<{id:string,generation:number,source:object,type?:typeof RenderObject,teleport?:boolean,resetFields?:string[],initialSource?:object,initialTimeMs?:number,endTimeMs?:number,pathPoints?:Array<{timeMs:number,x:number,y:number}>}>}} packet
      * @param {number} nowMs
      */
     capture(packet, nowMs) {
@@ -2947,6 +2948,25 @@
           }
           const PLAN = compileRenderSchema(ENTITY.type ?? SOURCE.constructor);
           const OLD = this.#tracks.get(ENTITY.id), PREVIEW = this.#preview.get(ENTITY.id), SAME = MODE === "continuous" && OLD && OLD.generation === GENERATION && OLD.plan === PLAN && !Number.isFinite(OLD.removedAt), REUSABLE = this.#delayMs && SAME ? OLD.spare : void 0;
+          const TERMINAL = ENTITY.endTimeMs !== void 0, SAMPLE_TIME_MS = TERMINAL ? finite(ENTITY.endTimeMs, "endTimeMs") : TIME_MS;
+          if (TERMINAL) {
+            if (!this.#delayMs || MODE !== "continuous" || ENTITY.teleport) {
+              throw new TypeError("terminal samples require continuous delayed presentation");
+            }
+            const FLOOR = CHANGED ? TIME_MS - this.#stepMs : this.#timeMs;
+            if (SAMPLE_TIME_MS < FLOOR || SAMPLE_TIME_MS > TIME_MS) {
+              throw new RangeError("endTimeMs must be inside the current capture interval");
+            }
+            if (!SAME) {
+              if (!ENTITY.initialSource || ENTITY.initialTimeMs === void 0) {
+                throw new TypeError("a new terminal identity requires initialSource and initialTimeMs");
+              }
+              const START = finite(ENTITY.initialTimeMs, "initialTimeMs");
+              if (START < FLOOR || START >= SAMPLE_TIME_MS) {
+                throw new RangeError("terminal birth must precede its end inside the capture interval");
+              }
+            }
+          }
           preparing = REUSABLE;
           if (this.#extrapolation) {
             for (const FIELD of PLAN.fields) {
@@ -2973,15 +2993,15 @@
               RESET.add(INDEX);
             }
           }
-          const SNAP = MODE !== "continuous" || ENTITY.teleport === true || !!SAME && positionDiscontinuity(PLAN.policies, OLD, TARGET, this.#snapDistance);
-          if (this.#delayMs && SAME && !SNAP && PREVIEW?.generation === GENERATION && PREVIEW.plan === PLAN) {
+          const SNAP = MODE !== "continuous" || ENTITY.teleport === true || !!SAME && !TERMINAL && positionDiscontinuity(PLAN.policies, OLD, TARGET, this.#snapDistance);
+          if (this.#delayMs && SAME && !SNAP && !TERMINAL && PREVIEW?.generation === GENERATION && PREVIEW.plan === PLAN) {
             PREVIEWS.set(ENTITY.id, PREVIEW);
             PREVIEW_SOURCES.set(PREVIEW.source, PREVIEW);
           }
           if (SAME && !SNAP) {
-            inferFieldResets(PLAN.policies, OLD, TARGET, TIME_MS, RESET);
+            inferFieldResets(PLAN.policies, OLD, TARGET, SAMPLE_TIME_MS, RESET);
           }
-          const PREVIEW_SELECTED = SAME && !SNAP && PREVIEW?.generation === GENERATION && this.#previewSelection.get(ENTITY.id) === GENERATION;
+          const PREVIEW_SELECTED = SAME && !SNAP && !TERMINAL && PREVIEW?.generation === GENERATION && this.#previewSelection.get(ENTITY.id) === GENERATION;
           const REUSE_FROM = SAME && !SNAP && !this.#delayMs && !PREVIEW_SELECTED;
           const FROM = this.#delayMs && SAME && !SNAP ? copyFields(OLD.target.values, REUSABLE?.from) : PREVIEW_SELECTED ? this.#previewFrom(PLAN, PREVIEW, nowMs) : REUSE_FROM ? OLD.from : !SAME && !SNAP ? INITIAL ? INITIAL.values.slice() : seedFieldValues(PLAN.policies, TARGET.values) : this.#delayMs ? copyFields(TARGET.values, REUSABLE?.from) : TARGET.values.slice();
           const VELOCITY = this.#extrapolation ? new Array(PLAN.fields.length).fill(0) : null;
@@ -3045,7 +3065,7 @@
           TRACK.from = FROM;
           TRACK.velocity = VELOCITY;
           TRACK.at = nowMs;
-          TRACK.timeMs = TIME_MS;
+          TRACK.timeMs = SAMPLE_TIME_MS;
           TRACK.model = MODEL;
           TRACK.sampleValues = SAMPLE_VALUES;
           TRACK.sampledAt = -Infinity;
@@ -3053,7 +3073,7 @@
           if (this.#delayMs) {
             intervalStart = bufferInterval(TRACK, OLD, {
               origin: ORIGIN,
-              timeMs: TIME_MS,
+              timeMs: SAMPLE_TIME_MS,
               previousTimeMs: this.#timeMs,
               stepMs: this.#stepMs,
               delayMs: this.#delayMs,
@@ -3064,6 +3084,9 @@
               initialTimeMs: ENTITY.initialTimeMs,
               deferHistory: true
             });
+            if (TERMINAL) {
+              TRACK.removedAt = ORIGIN + SAMPLE_TIME_MS;
+            }
             TRACK.previous = OLD;
             TRACK.continuous = SAME && !SNAP;
             TRACK.initialShapes = copyFields(
@@ -3090,7 +3113,7 @@
             FROM,
             TARGET.values,
             PATH_START,
-            TIME_MS,
+            SAMPLE_TIME_MS,
             ENTITY.pathPoints,
             !SAME || SNAP,
             this.#delayMs,
@@ -3965,6 +3988,7 @@ ${converted}`;
       powerPreference = "default",
       failIfMajorPerformanceCaveat = false,
       checkGLErrors = false,
+      retainImagePixels = false,
       maxTextures = 8,
       maxBufferBytes = 128 * 1024 * 1024,
       textureAtlas = {}
@@ -3981,7 +4005,11 @@ ${converted}`;
       if (typeof checkGLErrors !== "boolean") {
         throw new TypeError("checkGLErrors must be boolean");
       }
+      if (typeof retainImagePixels !== "boolean") {
+        throw new TypeError("retainImagePixels must be boolean");
+      }
       this.checkGLErrors = checkGLErrors;
+      this.retainImagePixels = retainImagePixels;
       this.textureAtlasOptions = { ...textureAtlas };
       this._textureAtlas = null;
       this.batchers = /* @__PURE__ */ new Set();
@@ -4053,7 +4081,9 @@ ${converted}`;
         bufferCount: 0,
         textureCount: 0,
         renderTargetCount: 0,
-        restores: 0
+        losses: 0,
+        restores: 0,
+        restoreFailures: 0
       };
       this.onLost = (event) => {
         event.preventDefault();
@@ -4061,6 +4091,7 @@ ${converted}`;
         this.renderTargetStack.length = 0;
         this.activeRenderTarget = null;
         this.state = "lost";
+        this.stats.losses++;
       };
       this.onRestored = () => {
         if (this.state === "disposed") {
@@ -4123,6 +4154,7 @@ ${converted}`;
         } catch (error) {
           this.state = "failed";
           this.failure = error.message;
+          this.stats.restoreFailures++;
           this._deleteGPU();
         }
       };
@@ -4450,6 +4482,8 @@ ${converted}`;
         }
       } else if (format !== "rgba" || premultiplied) {
         throw new TypeError("DOM sources require rgba and premultiplied:false");
+      } else if (this.retainImagePixels) {
+        retained = this._snapshotImage(source, WIDTH, HEIGHT);
       }
       return {
         source: retained,
@@ -4458,6 +4492,59 @@ ${converted}`;
         format,
         premultiplied
       };
+    }
+    /** Capture pixels on the asset upload path, never from the device's framebuffer. */
+    _snapshotImage(source, width, height) {
+      const DOC = this.canvas.ownerDocument;
+      if (!DOC?.createElement) {
+        throw new Error("Image snapshots require canvas.ownerDocument");
+      }
+      const COPY = DOC.createElement("canvas");
+      COPY.width = width;
+      COPY.height = height;
+      try {
+        const CONTEXT = COPY.getContext("2d", { willReadFrequently: true });
+        if (!CONTEXT) {
+          throw new Error("Image snapshot Canvas2D unavailable");
+        }
+        CONTEXT.drawImage(source, 0, 0, width, height);
+        const PIXELS = CONTEXT.getImageData(0, 0, width, height).data;
+        const BYTES = new Uint8Array(PIXELS.buffer, PIXELS.byteOffset, PIXELS.byteLength);
+        for (let i = 0; i < BYTES.length; i += 4) {
+          const ALPHA = BYTES[i + 3] / 255;
+          BYTES[i] = Math.round(BYTES[i] * ALPHA);
+          BYTES[i + 1] = Math.round(BYTES[i + 1] * ALPHA);
+          BYTES[i + 2] = Math.round(BYTES[i + 2] * ALPHA);
+        }
+        return BYTES;
+      } finally {
+        COPY.width = COPY.height = 0;
+      }
+    }
+    /** Keep only unaffected pixels of a superseded patch; retained regions never overlap. */
+    _subtractRegion(previous, next) {
+      if (!overlaps(previous, next)) {
+        return [previous];
+      }
+      const LEFT = Math.max(previous.x, next.x), TOP = Math.max(previous.y, next.y), RIGHT = Math.min(previous.x + previous.width, next.x + next.width), BOTTOM = Math.min(previous.y + previous.height, next.y + next.height), X_END = previous.x + previous.width, Y_END = previous.y + previous.height;
+      const PIECES = [
+        [previous.x, previous.y, previous.width, TOP - previous.y],
+        [previous.x, BOTTOM, previous.width, Y_END - BOTTOM],
+        [previous.x, TOP, LEFT - previous.x, BOTTOM - TOP],
+        [RIGHT, TOP, X_END - RIGHT, BOTTOM - TOP]
+      ].filter(([, , width, height]) => width > 0 && height > 0);
+      if (!PIECES.length) {
+        return [];
+      }
+      const PIXELS = previous.source instanceof Uint8Array ? previous.source : this._snapshotImage(previous.source, previous.width, previous.height);
+      return PIECES.map(([x, y, width, height]) => {
+        const SOURCE = new Uint8Array(width * height * 4);
+        for (let row = 0; row < height; row++) {
+          const START = ((y - previous.y + row) * previous.width + x - previous.x) * 4;
+          SOURCE.set(PIXELS.subarray(START, START + width * 4), row * width * 4);
+        }
+        return { x, y, width, height, source: SOURCE };
+      });
     }
     _texture(record) {
       const GL = this.gl;
@@ -4547,31 +4634,30 @@ ${converted}`;
     }
     /** Uploads one retained layer of the array bound to the active unit; empty layers stay transparent. */
     _uploadLayer(record, layer) {
+      const GL = this.gl, LAYER = record.layerSources[layer];
+      if (LAYER !== null) {
+        GL.pixelStorei(GL.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !(LAYER.source instanceof Uint8Array));
+        GL.texSubImage3D(
+          GL.TEXTURE_2D_ARRAY,
+          0,
+          0,
+          0,
+          layer,
+          record.width,
+          record.height,
+          1,
+          GL.RGBA,
+          GL.UNSIGNED_BYTE,
+          LAYER.source
+        );
+        this.stats.textureUploads++;
+        this.stats.textureBytes += record.width * record.height * 4;
+        this.stats.imageTexUploadCount++;
+        this.stats.imageTexUploadBytes += record.width * record.height * 4;
+      }
       for (const REGION of record.layerRegions[layer]) {
         this._uploadRegion(layer, REGION);
       }
-      const GL = this.gl, LAYER = record.layerSources[layer];
-      if (LAYER === null) {
-        return;
-      }
-      GL.pixelStorei(GL.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !(LAYER.source instanceof Uint8Array));
-      GL.texSubImage3D(
-        GL.TEXTURE_2D_ARRAY,
-        0,
-        0,
-        0,
-        layer,
-        record.width,
-        record.height,
-        1,
-        GL.RGBA,
-        GL.UNSIGNED_BYTE,
-        LAYER.source
-      );
-      this.stats.textureUploads++;
-      this.stats.textureBytes += record.width * record.height * 4;
-      this.stats.imageTexUploadCount++;
-      this.stats.imageTexUploadBytes += record.width * record.height * 4;
     }
     /** Uploads one retained rectangle of the array bound to the active unit. */
     _uploadRegion(layer, region) {
@@ -4912,8 +4998,9 @@ ${converted}`;
       if (NEXT.width !== R.width || NEXT.height !== R.height || NEXT.source === null) {
         throw new RangeError("Layer source must supply every pixel at the array width and height");
       }
-      const PREVIOUS = R.layerSources[layer];
+      const PREVIOUS = R.layerSources[layer], PREVIOUS_REGIONS = R.layerRegions[layer];
       R.layerSources[layer] = NEXT;
+      R.layerRegions[layer] = [];
       try {
         this._bindTexture(0, R);
         this.boundTextureCount = Math.max(1, this.boundTextureCount);
@@ -4927,13 +5014,14 @@ ${converted}`;
         }
       } catch (error) {
         R.layerSources[layer] = PREVIOUS;
+        R.layerRegions[layer] = PREVIOUS_REGIONS;
         throw error;
       }
     }
     /**
      * Writes a rectangle inside one layer without touching the rest, so many small images (glyph pages, gradient
      * ramps, a 1x1 white texel) share a layer. The source is retained and replayed after context restoration; a
-     * rectangle replaces any retained rectangle it overlaps.
+     * rectangle replaces only the pixels it covers.
      */
     updateTextureRegion(handle, layer, x, y, source, { premultiplied = false } = {}) {
       this._ready();
@@ -4949,7 +5037,7 @@ ${converted}`;
         throw new RangeError("Region must be fully supplied and inside the layer");
       }
       const REGION = { x, y, width: NEXT.width, height: NEXT.height, source: NEXT.source }, PREVIOUS = R.layerRegions[layer];
-      R.layerRegions[layer] = [...PREVIOUS.filter((r) => !overlaps(r, REGION)), REGION];
+      R.layerRegions[layer] = [...PREVIOUS.flatMap((r) => this._subtractRegion(r, REGION)), REGION];
       try {
         this._bindTexture(0, R);
         this.boundTextureCount = Math.max(1, this.boundTextureCount);
@@ -4988,9 +5076,11 @@ ${converted}`;
       this.stats.imageTexUploadCount = IMAGE_UPLOADS;
       this.stats.imageTexUploadBytes = IMAGE_BYTES;
       this.stats.regionClears++;
-      R.layerRegions[layer] = R.layerRegions[layer].filter(
-        (r) => !(r.x === x && r.y === y && r.width === width && r.height === height)
-      );
+      if (R.layerSources[layer] === null) {
+        R.layerRegions[layer] = R.layerRegions[layer].filter(
+          (r) => !(r.x === x && r.y === y && r.width === width && r.height === height)
+        );
+      }
     }
     /**
      * A renderer that queues draws registers its flush here, so a shared GPU resource that is about to change
@@ -5248,7 +5338,7 @@ ${converted}`;
       clearDepth = 1,
       clearStencil = 0
     } = {}) {
-      if (this.state === "lost") {
+      if (this.state === "lost" || this.state === "ready" && this.gl.isContextLost()) {
         return false;
       }
       this._ready();
@@ -13708,7 +13798,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   });
 })();
 
-// Physics adapter generated from GameKit dist 10b27d8ea7f816586e41973d37d4bd2a01cc8755.
+// Physics adapter generated from GameKit dist c864b689c0e9ee89470e842fff14b8660694ab21.
 globalThis.NumoriPhysicsSDK = Object.freeze({
   ...(() => {
 // modules/geometry/math.js

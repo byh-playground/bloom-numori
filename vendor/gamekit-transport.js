@@ -1,4 +1,4 @@
-// BLOOM GameKit 1:1 WebRTC transport, source 9dd41e95f8064dc6c96f057d66f35ca9e9d690b4, dist 10b27d8ea7f816586e41973d37d4bd2a01cc8755.
+// BLOOM GameKit 1:1 WebRTC transport, source ee9b747d5a403536dcdb35f6470ec3c29da112a1, dist c864b689c0e9ee89470e842fff14b8660694ab21.
 // All original code by bloom-gamekit. Regenerate with tools/vendor_transport.py.
 var NumoriGameKitTransport = (() => {
   var __defProp = Object.defineProperty;
