@@ -21,7 +21,7 @@ const screens = [
 ];
 const act = (page, name) => page.locator('#modal [data-act="' + name + '"]');
 const group = (page, name) => page.locator('#modal [data-menu-section="' + name + '"]');
-async function create(address, viewport) {
+async function create(address, viewport, { savedData, seed = 193 } = {}) {
     const context = await browser.newContext({
         viewport,
         deviceScaleFactor: 1,
@@ -29,10 +29,20 @@ async function create(address, viewport) {
         hasTouch: viewport.width < 1000,
         isMobile: viewport.width < 1000,
     });
+    if (savedData) {
+        await context.addInitScript((saved) => {
+            for (const [key, entry] of Object.entries(saved)) {
+                localStorage.setItem(key, JSON.stringify(entry));
+            }
+        }, savedData);
+    }
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(new URL('?debug=1&seed=193', address).href, { waitUntil: 'domcontentloaded' });
+    await page.goto(new URL(`?debug=1&seed=${seed}&ftue=0`, address).href, {
+        waitUntil: 'domcontentloaded',
+    });
+    await page.waitForFunction(() => globalThis.Numori?.titleShowcase);
     await page.locator('#titleShowcaseCard').waitFor();
     return { page, context, errors };
 }
@@ -58,18 +68,91 @@ async function alignment(page) {
     );
 }
 async function shot(page, name) {
-    if (/^(390x844|780x360)/.test(name)) {
+    if (/-(ai|result)-/.test(name) || /^(390x844|780x360)/.test(name)) {
         await page.screenshot({ type: 'jpeg', quality: 60, path: capture + '/' + name + '.jpg' });
     }
 }
-async function enterAi(page) {
+async function openAi(page) {
     await openTitleModes(page);
     await page.locator('#titleScreen [data-act="chooseAi"]').click();
+}
+async function enterAi(page) {
     await page.locator('#difficulty [data-level="normal"]').click();
     await page
         .locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]')
         .waitFor({ timeout: 30000 });
 }
+
+async function checkAiMenu(page, viewport) {
+    const dialog = page.locator('#aiDifficultyDialog[open]');
+    const bounds = await dialog.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0);
+    assert.ok(bounds.x + bounds.width <= viewport.width + 1);
+    assert.ok(bounds.y + bounds.height <= viewport.height + 1);
+    const palette = await dialog.evaluate((node) => {
+        const style = globalThis.getComputedStyle(node);
+        return [style.backgroundColor, style.borderTopColor, style.color];
+    });
+    assert.deepEqual(palette, ['rgb(255, 248, 223)', 'rgb(66, 47, 36)', 'rgb(66, 47, 36)']);
+    assert.equal(await page.locator('#aiFormulaMode').isVisible(), true);
+    assert.equal(await dialog.locator('#difficulty [data-level]:visible').count(), 3);
+    assert.equal(await dialog.locator('#perkCollection, [data-perk]').count(), 0);
+    assert.doesNotMatch(await dialog.innerText(), /퍽/);
+}
+
+async function checkAiResult(address) {
+    const savedData = {
+        'numori-perks-v1': { unlocked: ['even'], equipped: ['even'], wins: 1, misses: 2 },
+        'numori-sound': { volume: 0.37, music: false, mute: true },
+    };
+    const { page, context, errors } = await create(
+        address,
+        { width: 390, height: 844 },
+        {
+            savedData,
+            seed: 123,
+        },
+    );
+    await openAi(page);
+    assert.equal(await page.locator('#aiFormulaMode').inputValue(), 'multiplication');
+    await enterAi(page);
+    assert.equal(await page.locator('#frontRoutes').count(), 0);
+    assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '32');
+    await page.locator('.ne-key[data-number="4"]').tap();
+    await page.locator('.ne-key[data-number="8"]').tap();
+    assert.equal(await page.evaluate(() => globalThis.Numori.routeCue), null);
+    assert.equal((await page.locator('.ne-dispatch-count').textContent())?.trim(), '24마리');
+    await page.locator('.ne-produce').tap();
+    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 24);
+
+    // End the arena through combat damage to exercise the normal victory callback and rendering.
+    await page.evaluate(() => {
+        const { battle } = globalThis.Numori;
+        const step = battle.step.bind(battle);
+        battle.step = (dt) => {
+            step(dt);
+            if (battle.winner !== -1) return;
+            const base = battle.bases[1];
+            battle.damage(base, { id: 999, x: base.x - 5, y: base.y, side: 0 }, 100000, 0);
+        };
+    });
+    const result = page.locator('#modal[open] .result-stats');
+    await result.waitFor({ timeout: 12000 });
+    assert.match(await page.locator('#modalTitle').innerText(), /승리/);
+    assert.equal(await result.locator('dt:text-is("총 출격 병력") + dd').innerText(), '24');
+    assert.equal(await act(page, 'restart').isVisible(), true);
+    assert.equal(await act(page, 'leave').isVisible(), true);
+    assert.doesNotMatch(await page.locator('#modalBody').innerText(), /퍽/);
+    const persisted = await page.evaluate((keys) => {
+        return Object.fromEntries(keys.map((key) => [key, JSON.parse(localStorage.getItem(key))]));
+    }, Object.keys(savedData));
+    assert.deepEqual(persisted, savedData);
+    assert.deepEqual(errors, []);
+    await shot(page, '390x844-result-after');
+    await context.close();
+    console.log('MENU_PASS standard AI victory and legacy saved preferences');
+}
+
 try {
     for (const viewport of screens) {
         const label = viewport.width + 'x' + viewport.height;
@@ -78,6 +161,8 @@ try {
             const old = await create(baseline, viewport);
             previous = await alignment(old.page);
             await shot(old.page, label + '-title-before');
+            await openAi(old.page);
+            await shot(old.page, label + '-ai-before');
             if (viewport.width === 390 || viewport.width === 780) {
                 await enterAi(old.page);
                 await old.page.locator('#gameScreen [data-act="menu"]').click();
@@ -125,23 +210,12 @@ try {
         await page.locator('#lobby .lobby-close').click();
         assert.equal(await page.locator('#titleModeChoices').isVisible(), true);
         await page.locator('#titleScreen [data-act="chooseAi"]').click();
-        const picker = page.locator('#difficulty');
-        const perks = page.locator('#perkCollection');
-        const selector = await picker.boundingBox();
-        const extras = await perks.boundingBox();
-        assert.ok(selector && extras && selector.y + selector.height <= extras.y + 1);
-        assert.equal(await perks.getAttribute('open'), null);
+        await checkAiMenu(page, viewport);
         await shot(page, label + '-ai-after');
-        await perks.locator('summary').click();
-        assert.equal(await page.locator('#perkChoices').isVisible(), true);
         await page.locator('[data-act="closeAi"]').click();
         assert.equal(await page.locator('#titleModeChoices').isVisible(), true);
         await page.locator('#titleScreen [data-act="chooseAi"]').click();
-        assert.equal(await perks.getAttribute('open'), null);
-        await picker.locator('[data-level="normal"]').click();
-        await page
-            .locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]')
-            .waitFor({ timeout: 30000 });
+        await enterAi(page);
         await page.locator('#gameScreen [data-act="menu"]').click();
         assert.equal(await act(page, 'resumeMatch').isVisible(), true);
         assert.equal(await act(page, 'pause').isVisible(), true);
@@ -184,6 +258,7 @@ try {
         console.log('MENU_PASS', JSON.stringify({ label, previous, home, aligned }));
         await context.close();
     }
+    await checkAiResult(url);
     const { page, context, errors } = await create(url, { width: 390, height: 844 });
     await openTitleModes(page);
     await page.locator('#titleScreen [data-act="campaign"]').click();

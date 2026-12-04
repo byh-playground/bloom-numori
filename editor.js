@@ -1063,7 +1063,7 @@
                               ? '특수 병력 ' +
                                 combinationCount +
                                 '마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
-                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${preview.copyActual ? ' (복제 +' + preview.copyActual + ')' : ''}${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
+                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
                           : !state.root
                             ? '숫자로 시작'
                             : !complete

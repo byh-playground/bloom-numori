@@ -11,14 +11,6 @@
         for (const { id, label } of NumoriFormulaModes.all) picker.add(new Option(label, id));
         picker.value = NumoriFormulaModes.versusDefaultId;
     }
-    let perkProfile = (() => {
-        try {
-            return NumoriPerks.load(localStorage);
-        } catch {
-            return NumoriPerks.normalize();
-        }
-    })();
-    let tutorialRunning = false;
     const Learning = globalThis.NumoriLearningProgress;
     let campaignProfile = null;
     const learningStore = (() => {
@@ -62,51 +54,6 @@
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) syncLearning(true);
     });
-    function persistPerks() {
-        try {
-            NumoriPerks.save(localStorage, perkProfile);
-        } catch {
-            /* Private browsing may disable storage. */
-        }
-    }
-    function renderPerks() {
-        const equipped = perkProfile.equipped;
-        $('#perkSummary').textContent =
-            '퍽 수집 ' +
-            perkProfile.unlocked.length +
-            '/' +
-            NumoriPerks.definitions.length +
-            ' · 장착 ' +
-            equipped.length +
-            '/' +
-            NumoriPerks.maxEquipped;
-        $('#perkChoices').innerHTML = NumoriPerks.definitions
-            .map((perk) => {
-                const owned = perkProfile.unlocked.includes(perk.id);
-                const selected = equipped.includes(perk.id);
-                const disabled =
-                    !owned || (!selected && equipped.length >= NumoriPerks.maxEquipped);
-                return (
-                    '<button type="button" data-perk="' +
-                    perk.id +
-                    '" aria-pressed="' +
-                    selected +
-                    '" ' +
-                    (disabled ? 'disabled' : '') +
-                    '>' +
-                    '<strong>' +
-                    perk.name +
-                    '</strong><span class="perk-state">' +
-                    (!owned ? '미획득' : selected ? '장착 중' : '장착') +
-                    '</span>' +
-                    '<small>' +
-                    perk.detail +
-                    '</small></button>'
-                );
-            })
-            .join('');
-    }
-    renderPerks();
     const routeNames = { upper: '상단 전술 전선', bridge: '중앙 다리', supply: '하단 거인 전선' };
     let match,
         series,
@@ -765,7 +712,6 @@
             kidsMode: role === 'solo' && kids,
             learningStage: stage,
             learningProfile: kids ? learningProfile() : {},
-            perks: role === 'solo' && !tutorial && !kids ? perkProfile.equipped.slice() : [],
             send,
             reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
             onStart: () => {
@@ -794,7 +740,6 @@
     function enterMatch(instance, tutorial, kids = false) {
         titleShowcase.stop();
         setTitleModeSelection(false, false);
-        tutorialRunning = !!tutorial || !!kids;
         kidsMode = !!kids;
         adultMode = kids === 'adult';
         const curriculum = adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids;
@@ -1121,11 +1066,11 @@
             s = economy.sides[localSide],
             st = s.stats;
         const learning = syncLearning(true);
-        let rewardMessage = '';
+        let learningResult = '';
         if (learning) {
             const { earned, progress, initialLevel, stage, levelGain } = learning;
             const unlocked = progress.level > initialLevel;
-            rewardMessage =
+            learningResult =
                 '<section class="learning-result"><strong>스테이지 ' +
                 stage +
                 (won ? ' 클리어!' : ' 도전 종료') +
@@ -1155,7 +1100,7 @@
                 '</p></section>';
             if (stage <= 7) {
                 const counts = coaching.stats(stage);
-                rewardMessage +=
+                learningResult +=
                     '<section class="learning-result"><strong>이 판의 누적 연습</strong><dl><dt>힌트 없이 한 번에</dt><dd>' +
                     counts.independent +
                     '회</dd><dt>다시 풀어 정답</dt><dd>' +
@@ -1164,20 +1109,6 @@
                     counts.assisted +
                     '회</dd></dl><small>연습 기록은 전투 XP와 별개예요.</small></section>';
             }
-        } else if (won && match?.role === 'solo' && !tutorialRunning) {
-            const drop = NumoriPerks.recordWin(perkProfile);
-            perkProfile = drop.profile;
-            persistPerks();
-            renderPerks();
-            rewardMessage = drop.rewarded
-                ? '<p class="perk-reward">새 퍽 획득! <strong>' +
-                  NumoriPerks.definitions.find((perk) => perk.id === drop.rewarded).name +
-                  '</strong>' +
-                  (perkProfile.equipped.includes(drop.rewarded) ? ' · 자동 장착' : '') +
-                  '</p>'
-                : drop.complete
-                  ? '<p class="perk-reward">퍽 5종을 모두 수집했습니다.</p>'
-                  : '<p class="perk-reward">이번에는 새 퍽이 나오지 않았습니다.</p>';
         }
         audio.play('destroy');
         audio.play(won ? 'win' : 'lose');
@@ -1232,11 +1163,10 @@
                 : won
                   ? '승리 · 적 본진 함락'
                   : '패배 · 아군 본진 함락',
-            (learning ? rewardMessage : '') +
+            learningResult +
                 '<dl class="result-stats">' +
                 rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
                 '</dl>' +
-                (learning ? '' : rewardMessage) +
                 '<div class="modal-actions">' +
                 (series
                     ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
@@ -1464,13 +1394,6 @@
         const b = e.target.closest('button');
         if (!b) return;
         audio.unlock();
-        if (b.dataset.perk && $('#aiDifficultyDialog').open) {
-            const before = perkProfile.equipped.join(',');
-            perkProfile = NumoriPerks.equip(perkProfile, b.dataset.perk);
-            if (perkProfile.equipped.join(',') !== before) persistPerks();
-            renderPerks();
-            return;
-        }
         if (b.dataset.level && $('#aiDifficultyDialog').open) {
             level = b.dataset.level;
             const formulaMode = NumoriFormulaModes.get(aiFormulaMode.value)?.id;
@@ -1501,8 +1424,6 @@
                 setTitleModeSelection(false);
                 break;
             case 'chooseAi':
-                $('#perkCollection').open = false;
-                renderPerks();
                 $('#aiDifficultyDialog').showModal();
                 break;
             case 'closeAi':
