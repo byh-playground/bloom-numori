@@ -1,4 +1,5 @@
 import '../math.js';
+import '../formula-modes.js';
 import '../vendor/gamekit-core.js';
 import '../battle.js';
 import '../ai-solver.js';

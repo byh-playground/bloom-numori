@@ -83,6 +83,32 @@
 #lobbyMessage.is-error {
     color: #953d30;
 }
+#lobby .formula-mode-picker,
+#aiDifficultyDialog .formula-mode-picker {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    margin: 8px 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+}
+.formula-mode-picker select {
+    width: 100%;
+    min-height: 44px;
+    padding: 5px 8px;
+    border: 1px solid #8c9d8d;
+    border-radius: 7px;
+    background: #fffdf4;
+    color: #244c3a;
+    font: inherit;
+}
+#hostFormulaMode {
+    margin: 0 0 7px;
+    color: #315f4a;
+    font-size: 13px;
+    font-weight: 800;
+}
 /* AI-only difficulty selection lives behind the title's AI battle choice. */
 #aiDifficultyDialog {
     --cover-ink: #422f24;

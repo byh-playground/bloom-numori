@@ -9,6 +9,7 @@ const context = vm.createContext({});
 for (const name of [
     'vendor/gamekit-core.js',
     'math.js',
+    'formula-modes.js',
     'perks.js',
     'ai-solver.js',
     'battle.js',

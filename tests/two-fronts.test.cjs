@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../vendor/gamekit-core.js');
 require('../math.js');
+require('../formula-modes.js');
 require('../battle.js');
 require('../ai-solver.js');
 require('../economy.js');

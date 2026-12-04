@@ -2,7 +2,8 @@
    app channel owns delivery; disconnect ends the match, with no unbounded replay log. */
 globalThis.NumoriMatch = (() => {
     'use strict';
-    const scope = 'numori-match/12';
+    const scope = 'numori-match/13';
+    const formulaModes = globalThis.NumoriFormulaModes;
     const time = NumoriGameKit.tickTime({ tickRate: Battle.settings.tickRate });
     const dt = time.stepMs / 1000;
     const cadence = Object.freeze({
@@ -236,6 +237,7 @@ globalThis.NumoriMatch = (() => {
         role = 'solo',
         seed = 1,
         difficulty = 'normal',
+        formulaMode: requestedFormulaMode = formulaModes.defaultId,
         perks = [],
         send,
         reservations,
@@ -254,6 +256,14 @@ globalThis.NumoriMatch = (() => {
         const progression = globalThis.NumoriLearningProgress;
         const learningMode =
             role === 'solo' && kidsMode ? (kidsMode === 'adult' ? 'adult' : 'kids') : null;
+        let formulaMode = null;
+        if (role !== 'guest') {
+            formulaMode =
+                role === 'solo' && (learningMode || researchPractice)
+                    ? formulaModes.defaultId
+                    : requestedFormulaMode;
+            if (!formulaModes.get(formulaMode)) throw new RangeError('알 수 없는 수식 모드');
+        }
         const initialProfile = learningMode ? progression.normalize(learningProfile) : null;
         if (
             learningMode &&
@@ -309,6 +319,7 @@ globalThis.NumoriMatch = (() => {
                 seed,
                 difficulty,
                 battle,
+                formulaMode,
                 computerOpponent: role === 'solo',
                 perks: role === 'solo' ? perks : [],
                 kidsMode: role === 'solo' && kidsMode,
@@ -360,6 +371,9 @@ globalThis.NumoriMatch = (() => {
             clearTimeout(timer);
             onStart();
         }
+        function sendSeed() {
+            transmit({ kind: 'seed', seed, formulaMode });
+        }
         function open() {
             if (closed || opened) return;
             opened = true;
@@ -368,7 +382,7 @@ globalThis.NumoriMatch = (() => {
                 return;
             }
             timer = setTimeout(() => stop('상대의 경기 시작 응답 시간이 지났습니다.'), timeoutMs);
-            if (role === 'host') transmit({ kind: 'seed', seed });
+            if (role === 'host') sendSeed();
             else transmit({ kind: 'hello' });
         }
         function execute(actor, command) {
@@ -534,7 +548,7 @@ globalThis.NumoriMatch = (() => {
         function receive(packet) {
             if (closed || role === 'solo' || packet?.scope !== scope) return;
             if (role === 'host' && packet.kind === 'hello') {
-                if (opened && !ready) transmit({ kind: 'seed', seed });
+                if (opened && !ready) sendSeed();
                 return;
             }
             if (role === 'guest' && packet.kind === 'seed') {
@@ -544,14 +558,22 @@ globalThis.NumoriMatch = (() => {
                     typeof packet.matchId !== 'string' ||
                     packet.matchId.length > 64 ||
                     !whole(packet.seed) ||
-                    packet.seed > 0xffffffff
+                    packet.seed > 0xffffffff ||
+                    !formulaModes.get(packet.formulaMode)
                 )
                     return;
                 if (!battle) {
                     matchId = packet.matchId;
+                    formulaMode = packet.formulaMode;
                     initialize(packet.seed);
                 }
-                if (matchId === packet.matchId) transmit({ kind: 'loaded' });
+                if (
+                    matchId === packet.matchId &&
+                    seed === packet.seed &&
+                    formulaMode === packet.formulaMode
+                ) {
+                    transmit({ kind: 'loaded', formulaMode });
+                }
                 return;
             }
             if (matchId == null || packet.matchId !== matchId) return;
@@ -560,7 +582,10 @@ globalThis.NumoriMatch = (() => {
                 return;
             }
             if (role === 'host' && packet.kind === 'loaded') {
-                if (!ready && transmit({ kind: 'go' })) markReady();
+                if (!opened || ready) return;
+                if (packet.formulaMode !== formulaMode)
+                    stop('양쪽의 수식 모드가 일치하지 않아 경기를 시작할 수 없습니다.');
+                else if (transmit({ kind: 'go' })) markReady();
                 return;
             }
             if (role === 'guest' && packet.kind === 'go') {
@@ -664,6 +689,9 @@ globalThis.NumoriMatch = (() => {
             },
             get economy() {
                 return economy;
+            },
+            get formulaMode() {
+                return formulaMode;
             },
             get ready() {
                 return ready && !closed;

@@ -7,6 +7,7 @@ const scope = createContext({ console, performance, setTimeout, clearTimeout });
 for (const path of [
     'vendor/gamekit-core.js',
     'math.js',
+    'formula-modes.js',
     'kids.js',
     'adult.js',
     'learning-progress.js',

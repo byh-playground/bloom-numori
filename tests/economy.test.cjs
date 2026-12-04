@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 require('../math.js');
+require('../formula-modes.js');
 require('../vendor/gamekit-core.js');
 require('../battle.js');
 require('../ai-solver.js');

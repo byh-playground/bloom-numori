@@ -9,6 +9,8 @@ globalThis.NumoriLobby = (() => {
     const lobbyCode = dialog.querySelector('#lobbyCode');
     const message = dialog.querySelector('#lobbyMessage');
     const createButton = dialog.querySelector('#createRoom');
+    const modePicker = dialog.querySelector('#roomFormulaMode');
+    const hostMode = dialog.querySelector('#hostFormulaMode');
     const cancelButton = dialog.querySelector('#cancelRoom');
     const copyButton = dialog.querySelector('#copyCode');
     const opener = document.querySelector('[data-act="multiplayer"]');
@@ -79,7 +81,10 @@ globalThis.NumoriLobby = (() => {
         abandon();
         showEntry();
         if (!dialog.open) dialog.showModal();
-        status(typeof error === 'string' && /[가-힣]/u.test(error) ? error : errorText(error), true);
+        status(
+            typeof error === 'string' && /[가-힣]/u.test(error) ? error : errorText(error),
+            true,
+        );
         createButton.focus();
     }
 
@@ -98,6 +103,10 @@ globalThis.NumoriLobby = (() => {
             joinCode.focus();
             return;
         }
+        const formulaMode =
+            role === 'host'
+                ? (NumoriFormulaModes.get(modePicker.value)?.id ?? NumoriFormulaModes.defaultId)
+                : undefined;
         const attempt = { controller: new AbortController(), link: null };
         current = attempt;
         const fail = (reason) => {
@@ -127,6 +136,7 @@ globalThis.NumoriLobby = (() => {
             attempt.link = link;
             if (role === 'host') {
                 lobbyCode.value = link.code;
+                hostMode.textContent = NumoriFormulaModes.get(formulaMode).label;
                 hostCode.hidden = false;
                 status('상대가 이 코드를 입력하면 경기가 시작됩니다.');
             } else {
@@ -134,7 +144,7 @@ globalThis.NumoriLobby = (() => {
             }
             link.opened.catch(fail);
             // Install the match packet listener before waiting for the first channel open.
-            await hooks.onRoom(link);
+            await hooks.onRoom(link, formulaMode);
         } catch (error) {
             fail(error);
         }

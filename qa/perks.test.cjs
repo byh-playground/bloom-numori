@@ -25,7 +25,7 @@ const Battle = {
 Battle.allTypes = Battle.types;
 Battle.specialKeys = [];
 const context = vm.createContext({ Battle, NumoriGameKit: { SeededPRNG } });
-for (const name of ['math.js', 'perks.js', 'economy.js'])
+for (const name of ['math.js', 'formula-modes.js', 'perks.js', 'economy.js'])
     vm.runInContext(readFileSync(join(root, name), 'utf8'), context, { filename: name });
 const { MathCore: M, NumoriPerks: Perks, Economy } = context;
 const num = (n) => M.num(String(n));

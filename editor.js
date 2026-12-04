@@ -158,12 +158,22 @@
         };
         const cache = new Map();
         const M = globalThis.MathCore;
+        const fixedOperator = options.formulaMode?.operator ?? null;
+        const digits = options.formulaMode?.digits ?? M.numbers;
+        const emptyPair = fixedOperator ? M.op(fixedOperator, null, null) : null;
+        const clearTitle = fixedOperator
+            ? '두 숫자 칸을 모두 비워요.'
+            : '지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요.';
+        const clearLabel = fixedOperator
+            ? '두 숫자 칸 모두 지우기'
+            : '모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환';
         const dispatchHelp = options.freeUnits
             ? '탭: 중앙 · 좌우: 상단/하단 · 위로: 조합 준비 (Shift+Enter)'
             : '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
         const selectionHelp = '누른 채 병종으로 밀어 놓기 · 원위치/영역 밖 취소 · 비용 없음';
         element.classList.add('numori-editor');
         element.classList.toggle('ne-compact', Boolean(options.freeUnits));
+        element.classList.toggle('ne-fixed-formula', Boolean(fixedOperator));
         element.innerHTML = `
       <div class="ne-score">
         <div class="ne-sheet" role="group" aria-label="수식과 목표">
@@ -176,11 +186,11 @@
         </div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작">${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="실행 취소" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="지금 식과 보관한 식을 모두 지우고 블록을 돌려받아요." aria-label="모두 지우기, 지금 식과 보관한 식을 지우고 블록 반환">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누르고 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작"${fixedOperator ? ' hidden' : ''}>${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="실행 취소" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="${clearTitle}" aria-label="${clearLabel}">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누르고 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
       </div>
       <div class="ne-keyboard"><div class="ne-palette">
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers" role="group" aria-label="숫자 블록"></div></div>
-        <div class="ne-section"><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators" role="group" aria-label="연산 블록"></div></div>
+        <div class="ne-section"${fixedOperator ? ' hidden' : ''}><div class="ne-heading"><span class="ne-group">연산 블록</span></div><div class="ne-operators ne-basic-operators" role="group" aria-label="연산 블록"></div></div>
       </div>
       <div class="ne-deploy"><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span></div></div>
       <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯">${options.freeUnits ? '' : `<button type="button" data-action="hold" class="ne-hold">${toolIcon('hold', '병력 준비')}</button>`}<div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
@@ -217,18 +227,22 @@
             state.root = replace(state.root, path, node);
             state.selected = nextHole(state.root);
         }
-        function canPay(nodeList) {
+        function canPay(nodeList, deferredKey = null) {
             const counts = options.inventory() || {};
             if (nodeList.some((node) => node && !Object.keys(M.cost(node)).length)) return false;
             if (research?.mode === 'challenge') return true;
             return Object.entries(sumCosts(nodeList)).every(
-                ([key, amount]) => amount <= (counts[key] || 0),
+                ([key, amount]) => key === deferredKey || amount <= (counts[key] || 0),
             );
         }
         function putNumber(key) {
-            const path = rootPath() ?? lastNumberPath(state.root) ?? '';
-            const updated = replace(state.root, path, M.num(key));
-            if (!canPay([updated, ...state.stored])) {
+            if (!digits.includes(key)) return;
+            const draft = state.root ?? emptyPair;
+            const path = state.selected ?? nextHole(draft) ?? lastNumberPath(draft) ?? '';
+            const updated = replace(draft, path, M.num(key));
+            // The fixed operator is paid at dispatch. Missing it should not prevent
+            // players from filling in the two number slots while they wait for stock.
+            if (!canPay([updated, ...state.stored], fixedOperator)) {
                 hint('사용할 수 있는 숫자 블록이 부족해요.');
                 return;
             }
@@ -238,6 +252,7 @@
             render();
         }
         function putOperator(id) {
+            if (fixedOperator) return;
             const path = rootPath() ?? '';
             const old = subtree(state.root, path);
             const swapping = state.selected !== null && old?.type === 'op';
@@ -253,6 +268,7 @@
             render();
         }
         function takeStored(i) {
+            if (fixedOperator) return;
             const path = rootPath() ?? lastNumberPath(state.root) ?? '';
             const selected = state.stored[i];
             if (!selected) return;
@@ -383,6 +399,7 @@
                 state = history.pop();
                 notice = '';
             } else if (name === 'new') {
+                if (fixedOperator) return;
                 const saved = completedForBank(state.root);
                 if (!saved || saved.type !== 'op' || !M.evaluate(saved).ok) return;
                 snapshot();
@@ -393,6 +410,7 @@
             } else if (name === 'cancelEdit') {
                 state.selected = nextHole(state.root);
             } else if (name === 'remove' || name === 'split') {
+                if (fixedOperator) return;
                 const path = state.selected ?? '';
                 const node = subtree(state.root, path);
                 if (!node) return;
@@ -426,6 +444,26 @@
             if (node.id === 'div')
                 return `<span class="ne-frac"><span>${child(0, '분자')}</span><button type="button" data-path="${path}" class="ne-bar${selected ? ' is-selected' : ''}" aria-label="나눗셈 교체"></button><span>${child(1, '분모')}</span></span>`;
             return `${arg(0)}${sign(op.symbol)}${arg(1)}`;
+        }
+        function fixedExpression() {
+            const draft = state.root ?? emptyPair;
+            const selected = state.selected ?? nextHole(draft);
+            const operator = M.ops[fixedOperator];
+            const stock = options.inventory()?.[fixedOperator] ?? 0;
+            const missing = !research && stock === 0;
+            const title = operator.name + (missing ? ' · 보유 0개' : '');
+            const symbol = `<span class="ne-fixed-symbol" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"><b>${escapeHtml(operator.symbol)}</b>${missing ? '<small>0개</small>' : ''}</span>`;
+            return draft.args
+                .map((node, index) => {
+                    const path = String(index);
+                    const active = selected === path;
+                    const label =
+                        (index === 0 ? '첫 번째 숫자' : '두 번째 숫자') +
+                        ': ' +
+                        (node?.key ?? '빈칸');
+                    return `<button type="button" data-path="${path}" class="ne-token ne-fixed-slot ${node ? 'ne-number' : 'ne-hole'}${active ? ' is-selected' : ''}" aria-pressed="${active}" aria-label="${escapeHtml(label)}">${node ? escapeHtml(node.key) : '□'}</button>`;
+                })
+                .join(symbol);
         }
         function syncResearchDraft(view) {
             const key = view?.mode === 'challenge' ? view.attempt + ':' + view.correct : '';
@@ -537,21 +575,25 @@
                 blocked || (!state.root && !state.stored.length);
             write(
                 '.ne-expression',
-                state.root
-                    ? tile(state.root)
-                    : '<span class="ne-placeholder" aria-label="숫자 선택">□</span>',
+                fixedOperator
+                    ? fixedExpression()
+                    : state.root
+                      ? tile(state.root)
+                      : '<span class="ne-placeholder" aria-label="숫자 선택">□</span>',
             );
             const selected = state.selected !== null && subtree(state.root, state.selected);
             const incompleteAt = nextHole(state.root);
             let prompt = '';
-            if (selected) prompt = '교체할 블록을 선택하세요';
-            else if (state.root && incompleteAt !== null) prompt = '숫자 블록을 선택하세요';
+            if (!fixedOperator) {
+                if (selected) prompt = '교체할 블록을 선택하세요';
+                else if (state.root && incompleteAt !== null) prompt = '숫자 블록을 선택하세요';
+            }
             write('.ne-context', prompt);
             const toolButton = (key, label) =>
                 `<button type="button" data-action="${key}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${toolIcon(key, label)}</button>`;
             write(
                 '.ne-actions',
-                selected
+                !fixedOperator && selected
                     ? toolButton('remove', '제거') +
                           (selected.type === 'op' ? toolButton('split', '분해') : '') +
                           toolButton('cancelEdit', '완료')
@@ -596,18 +638,35 @@
                 const shortcut = isOp ? { add: '+', sub: '-', mul: '*', div: '/' }[key] : key;
                 if (keyButton.getAttribute('aria-keyshortcuts') !== shortcut)
                     keyButton.setAttribute('aria-keyshortcuts', shortcut);
-                keyButton.disabled = blocked || (!free && available === 0);
+                const unavailable = !isOp && !digits.includes(key);
+                keyButton.disabled = blocked || unavailable || (!free && available === 0);
                 if (title !== keyButton.title) {
                     keyButton.title = title;
-                    keyButton.lastElementChild.textContent = free ? '' : String(available);
+                    keyButton.lastElementChild.textContent =
+                        free || unavailable ? '' : String(available);
                     keyButton.setAttribute(
                         'aria-label',
-                        free
-                            ? title
-                            : `${isOp ? M.ops[key].name : '숫자 ' + key}, 사용 가능 ${available}개`,
+                        unavailable
+                            ? '숫자 ' + key + ' · 이 모드에서 사용 불가'
+                            : free
+                              ? title
+                              : `${isOp ? M.ops[key].name : '숫자 ' + key}, 사용 가능 ${available}개`,
                     );
                 }
             }
+        }
+        function renderKeypad(inventory, used, free = false, blocked = false) {
+            updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked);
+            if (!fixedOperator)
+                updateKeys(
+                    '.ne-basic-operators',
+                    Object.keys(M.ops),
+                    true,
+                    inventory,
+                    used,
+                    free,
+                    blocked,
+                );
         }
         function renderResearch(view, advanced) {
             const blocked =
@@ -688,8 +747,7 @@
                 options.onResearchCorrect?.();
                 researchEffect(true);
             }
-            updateKeys('.ne-numbers', M.numbers, false, {}, {}, true, blocked);
-            updateKeys('.ne-basic-operators', Object.keys(M.ops), true, {}, {}, true, blocked);
+            renderKeypad({}, {}, true, blocked);
         }
         function researchKey(event) {
             if (gesture) {
@@ -900,8 +958,7 @@
             write('.ne-rule', rule);
             find('.ne-score').classList.toggle('is-qualified', qualified);
             renderDraft(result, held.length, valid || holdValid);
-            updateKeys('.ne-numbers', M.numbers, false, inventory, used);
-            updateKeys('.ne-basic-operators', Object.keys(M.ops), true, inventory, used);
+            renderKeypad(inventory, used);
             const launch = find('[data-action="produce"]');
             launch.dataset.mode = selection ? 'select' : 'route';
             launch.dataset.canHold = String(!!options.freeUnits && holdValid);
@@ -1567,6 +1624,7 @@
                     'is-research',
                     'research-urgent',
                     'ne-compact',
+                    'ne-fixed-formula',
                 );
             },
         };
