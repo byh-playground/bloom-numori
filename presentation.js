@@ -110,7 +110,6 @@ globalThis.NumoriPresentation = (() => {
             'recruits.1': this.STEP,
             serial: this.STEP,
             'last.side': this.STEP,
-            'last.serial': this.STEP,
             'last.casterId': this.STEP,
             'last.kind': this.STEP,
             'last.route': this.STEP,
@@ -122,7 +121,6 @@ globalThis.NumoriPresentation = (() => {
             'last.angle': this.STEP,
             'last.impact.x': this.STEP,
             'last.impact.y': this.STEP,
-            'last.impact.route': this.STEP,
             'last.impact.time': this.STEP,
         };
     }

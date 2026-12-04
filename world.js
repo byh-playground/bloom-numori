@@ -1401,16 +1401,6 @@
         const aiTokens = aiEquation.querySelector('.nr-ai-tokens');
         const aiValue = aiEquation.querySelector('.nr-ai-value');
         const aiSummary = aiEquation.querySelector('.nr-ai-summary');
-        const spellMarker = document.createElement('button');
-        spellMarker.className = 'nr-spell-marker';
-        spellMarker.type = 'button';
-        spellMarker.hidden = true;
-        spellMarker.innerHTML =
-            '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5"/></svg><span></span>';
-        const spellArrow = spellMarker.firstElementChild;
-        const spellLabel = spellMarker.lastElementChild;
-        const spellLanes = { upper: '상단 전선', bridge: '중앙 다리', supply: '거인 전선' };
-        let spellFocus = null;
         const aiObstacles = [
             ...(container
                 .closest('.arena-layout')
@@ -1423,16 +1413,7 @@
         ];
         let aiContent = '',
             aiLayout = null;
-        container.append(
-            terrainLayer,
-            gpuLayer,
-            field,
-            mini,
-            controls,
-            captureCard,
-            aiEquation,
-            spellMarker,
-        );
+        container.append(terrainLayer, gpuLayer, field, mini, controls, captureCard, aiEquation);
         let device = null;
         let gpu = null;
         let fallbackReason = '';
@@ -2243,18 +2224,6 @@
             setMode('manual');
             constrain();
         }
-        spellMarker.addEventListener(
-            'click',
-            () => {
-                if (!spellFocus) return;
-                cx = spellFocus.x;
-                cy = spellFocus.y;
-                setMode('manual');
-                constrain();
-                field.focus({ preventScroll: true });
-            },
-            on,
-        );
         function fieldPoint(e) {
             const r = field.getBoundingClientRect();
             return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -2900,51 +2869,9 @@
                 color: tacticStyles[cast.kind][0],
             };
         }
-        const spellScreen = { x: 0, y: 0 };
-        function updateSpellMarker(spell) {
-            if (spell) camera.worldToScreenInto(spell.point.x, spell.point.y, 0, spellScreen);
-            const x = spellScreen.x,
-                y = spellScreen.y;
-            const offscreen = !!spell && (x < 0 || x > viewW || y < 0 || y > viewH);
-            if (spellMarker.hidden === offscreen) spellMarker.hidden = !offscreen;
-            spellFocus = offscreen ? spell.point : null;
-            if (!spellFocus) return;
-
-            const { cast, impact, color } = spell;
-            const lane = spellLanes[impact?.route ?? cast.route] ?? '전장';
-            const label = lane + (impact ? ' · 명중' : ' · 낙점');
-            if (spellLabel.textContent !== label) {
-                spellLabel.textContent = label;
-                spellMarker.setAttribute('aria-label', label + ' 위치 보기');
-            }
-            const side = cast.side === localSide ? 'ally' : 'enemy';
-            if (spellMarker.dataset.side !== side) spellMarker.dataset.side = side;
-            if (spellMarker.style.getPropertyValue('--spell-accent') !== color)
-                spellMarker.style.setProperty('--spell-accent', color);
-
-            // The upper tools and lower camera rail stay clear even on short landscape fields.
-            const top = Math.min(72, viewH * 0.42);
-            const bottom = Math.max(top + 1, viewH - 91);
-            const originX = viewW / 2;
-            const originY = (top + bottom) / 2;
-            const dx = x - originX,
-                dy = y - originY;
-            const edgeX = Math.max(1, originX - Math.min(68, viewW * 0.4));
-            const scale = Math.min(
-                dx === 0 ? Infinity : edgeX / Math.abs(dx),
-                dy === 0 ? Infinity : (bottom - originY) / Math.abs(dy),
-                1,
-            );
-            spellMarker.style.transform =
-                'translate(' +
-                Math.round(originX + dx * scale) +
-                'px,' +
-                Math.round(originY + dy * scale) +
-                'px) translate(-50%, -50%)';
-            spellArrow.style.transform =
-                'rotate(' + Math.round((Math.atan2(dy, dx) * 180) / Math.PI) + 'deg)';
-        }
-        function drawSpellCue(spell, visible) {
+        const spellArrowOrigin = { x: 0, y: 0 };
+        const spellArrowMs = 750;
+        function drawSpellCue(spell, visible, origin) {
             if (!spell) return;
             const { cast, ageMs, impact, color } = spell;
             if (impact && visible(impact.x, impact.y)) {
@@ -2952,37 +2879,44 @@
                 const alpha = clamp01((1550 - hitAgeMs) / 400);
                 stampTactic(spellReticle, impact.x, impact.y * K, 0.88 / zoom, alpha);
             }
-            if (ageMs >= 1000 || !visible(cast.sourceX, cast.sourceY)) return;
-            const dx = cast.x - cast.sourceX;
-            const dy = (cast.y - cast.sourceY) * K;
+            if (!origin || ageMs >= spellArrowMs) return;
+            const aim = Battle.tacticPosition(cast, 0);
+            const dx = aim.x - origin.x;
+            const dy = aim.y * K - origin.y;
             const length = Math.hypot(dx, dy);
-            if (length * zoom < 90) return;
+            const reach = Math.min(72 / zoom, length - 5 / zoom);
+            if (reach * zoom < 19) return;
             const ux = dx / length,
-                uy = dy / length;
-            const alpha = clamp01((1000 - ageMs) / 300);
-            for (let i = 0; i < 2; i++) {
-                const reach = (36 + i * 14) / zoom;
-                const tipX = cast.sourceX + ux * reach;
-                const tipY = cast.sourceY * K - 20 + uy * reach;
+                uy = dy / length,
+                tail = 6 / zoom,
+                head = Math.min(13 / zoom, reach * 0.46),
+                wing = Math.min(8 / zoom, reach * 0.28),
+                tipX = origin.x + ux * reach,
+                tipY = origin.y + uy * reach;
+            const alpha = clamp01((spellArrowMs - ageMs) / 220);
+            for (const [width, fill] of [
+                [6, '#27283d'],
+                [3, color],
+            ]) {
+                tacticStroke(
+                    origin.x + ux * tail,
+                    origin.y + uy * tail,
+                    ux * (reach - tail),
+                    uy * (reach - tail),
+                    width / zoom,
+                    fill,
+                    alpha,
+                );
                 for (const side of [-1, 1]) {
-                    const wingX = (ux * 7 + side * uy * 4.5) / zoom;
-                    const wingY = (uy * 7 - side * ux * 4.5) / zoom;
+                    const wingX = ux * head + side * uy * wing;
+                    const wingY = uy * head - side * ux * wing;
                     tacticStroke(
                         tipX - wingX,
                         tipY - wingY,
                         wingX,
                         wingY,
-                        4.8 / zoom,
-                        '#27283d',
-                        alpha,
-                    );
-                    tacticStroke(
-                        tipX - wingX,
-                        tipY - wingY,
-                        wingX,
-                        wingY,
-                        2.6 / zoom,
-                        color,
+                        width / zoom,
+                        fill,
                         alpha,
                     );
                 }
@@ -3597,7 +3531,7 @@
             if (u.deathAt == null || u.z > 0) return 1;
             return clamp(1 - (time - (u.landedAt ?? u.deathAt) - 0.25) / 0.4, 0, 1);
         }
-        function drawSpecialUnit(u, x, y, time) {
+        function drawSpecialUnit(u, x, y, time, castOrigin = null) {
             const wizard = u.type === 'wizard';
             const spec = wizard ? Battle.wizard : Battle.specialTypes[u.type],
                 scale = spec.visualScale,
@@ -3629,6 +3563,12 @@
             }
             specialParts(u, time, reducedMotion.matches, (part, rect, m) => {
                 const [bx, by] = part.at;
+                if (castOrigin && part.id === 'weapon') {
+                    const orbX = bx + rect[2] / 2,
+                        orbY = by + 12;
+                    castOrigin.x = x + scale * facing * (m[0] * orbX + m[2] * orbY + m[4] - 96);
+                    castOrigin.y = y - height + scale * (m[1] * orbX + m[3] * orbY + m[5] - 168);
+                }
                 if (gpu) {
                     gpu.part(
                         image,
@@ -4099,7 +4039,7 @@
                 s = structures(),
                 t = b?.time ?? 0;
             const spell = spellCue(b, t);
-            updateSpellMarker(spell);
+            spellArrowOrigin.x = spellArrowOrigin.y = NaN;
             c.setTransform(1, 0, 0, 1, 0, 0);
             c.clearRect(0, 0, field.width, field.height);
             if (gpu) drawTerrainTiles();
@@ -4231,7 +4171,9 @@
                 }
                 const { side, type } = u;
                 if (Battle.specialTypes[type] || type === 'wizard') {
-                    drawSpecialUnit(u, x, y, t);
+                    const casting =
+                        spell && spell.cast.casterId === u.id && spell.ageMs < spellArrowMs;
+                    drawSpecialUnit(u, x, y, t, casting ? spellArrowOrigin : null);
                     continue;
                 }
                 const facing = u.facing === -1 ? -1 : 1;
@@ -4447,7 +4389,11 @@
                 width: viewW,
                 height: viewH,
             });
-            drawSpellCue(spell, visible);
+            drawSpellCue(
+                spell,
+                visible,
+                Number.isFinite(spellArrowOrigin.x) ? spellArrowOrigin : null,
+            );
             const screenTop = cy * K - viewH / (2 * zoom),
                 screenBottom = cy * K + viewH / (2 * zoom);
             for (const n of drawables) {
@@ -4639,7 +4585,6 @@
                 field.remove();
                 captureCard.remove();
                 aiEquation.remove();
-                spellMarker.remove();
                 mini.remove();
                 controls.remove();
                 delete container.dataset.renderer;

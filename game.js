@@ -480,7 +480,7 @@
         receipt.firstElementChild.textContent = detail;
         receipt.lastElementChild.textContent = title;
         receipt.hidden = false;
-        receiptUntil = battle.time + (kind === 'capture' || kind === 'wizard' ? 1.8 : 2.4);
+        receiptUntil = battle.time + (kind === 'capture' ? 1.8 : 2.4);
     }
     function updateCombinationReceipt() {
         if (!combinationReel) return;
@@ -1308,21 +1308,11 @@
         const recruit = altar?.lastRecruit;
         if (recruit && recruit.id !== lastWizardRecruit) {
             lastWizardRecruit = recruit.id;
-            showFieldReceipt(
-                '상단 마법 제단',
-                recruit.side === localSide ? '아군 마법사 합류' : '적 마법사 합류',
-                'wizard',
-            );
             audio.play('tactic');
         }
         const tactic = altar?.last;
         if (tactic && tactic.serial !== lastTactic) {
             lastTactic = tactic.serial;
-            showFieldReceipt(
-                '마법사 시전',
-                (tactic.side === localSide ? '아군 ' : '적군 ') + Battle.tactics[tactic.kind].name,
-                'wizard',
-            );
             audio.play('tactic');
         }
     }
