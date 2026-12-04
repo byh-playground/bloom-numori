@@ -44,6 +44,24 @@ globalThis.NumoriWizardRigData = {
         ]
       },
       {
+        "id": "hat",
+        "parent": "body",
+        "pivot": [
+          86,
+          71
+        ],
+        "at": [
+          22,
+          8
+        ],
+        "rect": [
+          84,
+          2,
+          121,
+          86
+        ]
+      },
+      {
         "id": "body",
         "parent": null,
         "pivot": [
@@ -51,61 +69,43 @@ globalThis.NumoriWizardRigData = {
           148
         ],
         "at": [
-          47,
-          79
+          46,
+          70
         ],
         "rect": [
-          84,
           2,
           92,
-          71
-        ]
-      },
-      {
-        "id": "hat",
-        "parent": "body",
-        "pivot": [
-          86,
-          69
-        ],
-        "at": [
-          22,
-          6
-        ],
-        "rect": [
-          2,
-          77,
-          121,
-          86
+          96,
+          80
         ]
       },
       {
         "id": "face",
         "parent": "body",
         "pivot": [
-          95,
-          105
+          99,
+          98
         ],
         "at": [
-          71,
-          87
+          75,
+          80
         ],
         "rect": [
-          127,
-          77,
+          102,
+          92,
           48,
           26
         ],
         "variants": {
           "attack": [
-            179,
-            77,
+            154,
+            92,
             48,
             26
           ],
           "hurt": [
-            2,
-            167,
+            206,
+            92,
             48,
             26
           ]
@@ -123,8 +123,8 @@ globalThis.NumoriWizardRigData = {
           105
         ],
         "rect": [
-          54,
-          167,
+          2,
+          176,
           103,
           57
         ]
@@ -141,8 +141,8 @@ globalThis.NumoriWizardRigData = {
           108
         ],
         "rect": [
-          161,
-          167,
+          109,
+          176,
           30,
           27
         ]
@@ -159,8 +159,8 @@ globalThis.NumoriWizardRigData = {
           51
         ],
         "rect": [
-          195,
-          167,
+          143,
+          176,
           37,
           87
         ]
@@ -177,8 +177,8 @@ globalThis.NumoriWizardRigData = {
           103
         ],
         "rect": [
-          2,
-          258,
+          184,
+          176,
           25,
           24
         ]
