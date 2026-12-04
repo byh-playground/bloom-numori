@@ -1312,19 +1312,37 @@
             return supported;
         }
         researchDuration(level) {
+            const preset = this.#formulaPreset?.research[level - 1];
+            if (preset) return preset.durationMs;
             return level === 3
                 ? this.config.researchFinalQuestionMs
                 : this.config.researchQuestionMs;
         }
         researchQuestion(side, attempt, level, index) {
-            const candidates = this.#formulaPreset
-                ? FormulaModes.goals(this.#formulaPreset)
-                : researchCandidates()[level === 1 ? 'two' : 'three'];
-            const random = NumoriGameKit.statelessRandom(
-                this.researchSeed,
-                (0x73d00000 + side * 0x100000 + attempt * 131 + index * 17) >>> 0,
-            );
-            return candidates[random % candidates.length];
+            const round = 0x73d00000 + side * 0x100000 + attempt * 131;
+            const sample = (salt) =>
+                NumoriGameKit.statelessRandom(
+                    this.researchSeed,
+                    (round + index * 17 + salt * 0x1000) >>> 0,
+                );
+            if (this.#formulaPreset) {
+                const rule = this.#formulaPreset.research[level - 1];
+                const streak = this.config.researchStreak;
+                const firstRestricted =
+                    NumoriGameKit.statelessRandom(this.researchSeed, (round ^ 0x85ebca6b) >>> 0) %
+                    streak;
+                const restricted =
+                    (index + streak - firstRestricted) % streak <
+                    (rule.restrictedQuestions ?? streak);
+                return FormulaModes.researchQuestion(
+                    this.#formulaPreset,
+                    level,
+                    restricted,
+                    sample,
+                );
+            }
+            const candidates = researchCandidates()[level === 1 ? 'two' : 'three'];
+            return candidates[sample(0) % candidates.length];
         }
         startResearch(side, type, reserved = {}) {
             const s = this.sides[side];
@@ -1385,6 +1403,8 @@
             if (!result.ok) return { ok: false, reason: result.error };
             if (this.#formulaPreset && !FormulaModes.accepts(this.#formulaPreset, ast))
                 return { ok: false, reason: FIXED_FORMULA_ERROR };
+            if (researchUsesBlockedDigit(result, active.question))
+                return { ok: false, reason: '제한된 숫자는 이번 연구 문제에 사용할 수 없어요.' };
             if (Math.round(this.time * 1000) >= active.deadlineMs) {
                 this.finishResearch(side, false, '시간 초과');
             } else if (!researchMatches(result, active.question)) {
@@ -1432,9 +1452,13 @@
             // AI pays the identical surplus cost and takes real challenge time.
             if (s.research) {
                 const r = s.research;
-                const delay =
+                const duration = this.researchDuration(r.level);
+                const baseDelay =
                     this.difficulty === 'hard' ? 1500 : this.difficulty === 'normal' ? 2500 : 3500;
-                if (now >= r.deadlineMs - this.researchDuration(r.level) + delay) {
+                const delay = this.#formulaPreset
+                    ? (baseDelay * duration) / CONFIG.researchQuestionMs
+                    : baseDelay;
+                if (now >= r.deadlineMs - duration + delay) {
                     const chance =
                         this.difficulty === 'hard'
                             ? 0.98
@@ -1449,9 +1473,11 @@
                     let answer = r.question.witness;
                     if (roll >= chance) {
                         answer = this.#formulaPreset
-                            ? FormulaModes.goals(this.#formulaPreset).find(
-                                  ({ target }) => target !== r.question.target,
-                              ).witness
+                            ? [...FormulaModes.pairs(this.#formulaPreset)].find(
+                                  ({ r: candidate }) =>
+                                      candidate.value !== r.question.target &&
+                                      !researchUsesBlockedDigit(candidate, r.question),
+                              ).ast
                             : MathCore.op('add', r.question.witness, MathCore.num(1));
                     }
                     this.submitResearch(side, r.attempt, r.correct, answer);
@@ -1857,8 +1883,13 @@
         };
         return cachedResearchCandidates;
     }
+    function researchUsesBlockedDigit(result, question) {
+        return question.blockedDigits?.some((key) => result.cost?.[key] > 0) ?? false;
+    }
     function researchMatches(result, question) {
-        return MathCore.matches(result, question.target);
+        return (
+            MathCore.matches(result, question.target) && !researchUsesBlockedDigit(result, question)
+        );
     }
     researchCandidates();
     Economy.researchMatches = researchMatches;

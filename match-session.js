@@ -136,6 +136,13 @@ globalThis.NumoriMatch = (() => {
                 add(research.correct);
                 add(research.deadlineMs);
                 add(research.question.target);
+                if (research.question.blockedDigits?.length) {
+                    const mask = research.question.blockedDigits.reduce(
+                        (bits, digit) => bits | (1 << Number(digit)),
+                        0,
+                    );
+                    add(mask);
+                }
             } else add(0);
             for (const key of blocks) add(side.inventory[key] || 0);
             add(side.inventory['='] || 0);

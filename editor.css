@@ -1904,6 +1904,18 @@
     background: #dfe3d9;
     color: #526052;
 }
+.numori-editor .ne-key[data-research-locked]:disabled {
+    background: #f6efe3;
+    border-color: #a99276;
+    border-style: dashed;
+    color: #6c5941;
+    opacity: 1;
+}
+.numori-editor .ne-key[data-research-locked]:disabled small {
+    background: #eddfc9;
+    color: #634c34;
+    font-size: 9px;
+}
 #editor.ne-compact {
     gap: 8px;
 }
