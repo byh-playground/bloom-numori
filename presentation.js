@@ -154,6 +154,8 @@ globalThis.NumoriPresentation = (() => {
             side: this.STEP,
             x: this.POSITION_X,
             y: this.POSITION_Y,
+            vx: this.LINEAR,
+            vy: this.LINEAR,
             radius: this.STEP,
             angle: this.LINEAR,
         };

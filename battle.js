@@ -254,7 +254,7 @@ globalThis.Battle = (() => {
         },
         roller: {
             name: '철구병',
-            description: '가속 구르기와 실제 충돌 피해',
+            description: '굴러가며 충돌한 적을 튕겨냄',
             count: 2,
             affinity: ['shield', 'charger'],
             ...combatStats(8, 0),
@@ -268,14 +268,13 @@ globalThis.Battle = (() => {
             ability: {
                 kind: 'roller',
                 topSpeed: 220,
-                launchSpeedRatio: 0.5,
+                launchSpeedRatio: 0.9,
                 drag: 0.6,
                 turnRateSlow: 180,
                 turnRateTop: 45,
                 wallRestitution: 0.6,
                 damagePerImpulse: 0.002,
                 rehitMs: 500,
-                liftRatio: 0.5,
             },
         },
         leaper: {
@@ -352,7 +351,8 @@ globalThis.Battle = (() => {
                     mass: 900,
                     speed: 420,
                     drag: 0.8,
-                    curve: 0.7,
+                    // Limit the initial hook so the ball can drive through a tight rank.
+                    curve: 0.22,
                     hookMs: 1100,
                     wallRestitution: 0.72,
                     damagePerImpulse: 0.002,
@@ -360,7 +360,6 @@ globalThis.Battle = (() => {
                     rehitMs: 600,
                     minHitSpeed: 50,
                     lifeMs: 4800,
-                    liftRatio: 0.5,
                 },
             },
         },
@@ -769,6 +768,16 @@ globalThis.Battle = (() => {
 
     const durationTicks = (f, ms) => f.tickTime.ceilTicks(ms);
     const grounded = (u) => !(u.z > 0.3 || u.vz > 0);
+    function rollsOnGround(u) {
+        const kind = u.spec.ability?.kind;
+        return kind === 'bowl' || kind === 'roller';
+    }
+    function inRollPath(u, target, dx, dy, radius) {
+        if (!target || target.isStructure) return false;
+        const x = target.x - u.x,
+            y = target.y - u.y;
+        return x * dx + y * dy > 0 && Math.abs(y * dx - x * dy) < radius + target.radius;
+    }
     // Rare special actions read actual positions; the common target grid is built before movement.
     const nearby = (f, u, x, y, r) =>
         f.units
@@ -995,7 +1004,7 @@ globalThis.Battle = (() => {
             if (SustainedAttack.takeTick(f, a.sustain, s.sustain)) channelPulse(f, u, s, target);
             return true;
         },
-        roller(f, u, s, _target, ctx, dt) {
+        roller(f, u, s, target, ctx, dt) {
             const roll = u.special.roll;
             let speed = Math.hypot(u.vx, u.vy),
                 [gx, gy] = direction(u, ctx.gx, ctx.gy),
@@ -1005,13 +1014,18 @@ globalThis.Battle = (() => {
                 hx = u.vx / speed;
                 hy = u.vy / speed;
             } else if (!Math.hypot(hx, hy)) {
-                hx = gx;
-                hy = gy;
+                const straight = inRollPath(u, target, u.facing, 0, u.radius);
+                hx = straight ? u.facing : gx;
+                hy = straight ? 0 : gy;
             }
             if (!roll.kicked) {
                 roll.kicked = true;
                 speed = s.topSpeed * s.launchSpeedRatio;
             } else {
+                if (inRollPath(u, target, hx, hy, u.radius)) {
+                    gx = hx;
+                    gy = hy;
+                }
                 // RollingBody.step: rational half-angle steering and drive/drag equilibrium.
                 const ratio = Math.min(1, speed / s.topSpeed),
                     limit =
@@ -1142,7 +1156,9 @@ globalThis.Battle = (() => {
                     return false;
                 a.released = false;
                 a.targetId = target.id;
-                [a.aimX, a.aimY] = direction(u, target.x, target.y);
+                [a.aimX, a.aimY] = inRollPath(u, target, u.facing, 0, s.ball.radius)
+                    ? [u.facing, 0]
+                    : direction(u, target.x, target.y);
                 phase(f, u, 'bowl', s.windupMs + s.swingMs + s.followMs);
                 timing.attackCharge = f.tickTime.spend(timing.attackCharge, period);
                 f.stats.attacks++;
@@ -1201,6 +1217,15 @@ globalThis.Battle = (() => {
         },
     };
     behaviors.flame = behaviors.electric = behaviors.gunner = behaviors.channel;
+    const rollGroup = 4;
+    const airGroup = 6;
+    const rollContact = Object.freeze({
+        restitution: 0.5,
+        launchGain: 3,
+        launchSpeedCap: 330,
+        liftRatio: 0.625,
+        minimumLift: 65,
+    });
     const SpecialCombat = {
         state(spec) {
             return spec.ability
@@ -1288,6 +1313,10 @@ globalThis.Battle = (() => {
                 turnVelocity(ball, turn);
             }
         },
+        rollResistance(body, mass, otherMass) {
+            if (body.ball) return otherMass <= 400 ? 0.1 : 1;
+            return clamp(otherMass / mass, 0.38, 1);
+        },
         contact(f, motion, ev, B, hits) {
             const a = motion.bodies[ev.i],
                 b = ev.j >= 0 ? motion.bodies[ev.j] : null,
@@ -1296,6 +1325,11 @@ globalThis.Battle = (() => {
             if (!ra && !rb) return false;
             const solver = motion.solver,
                 closing = solver.closing(ev);
+            // Earlier contacts in the same time group may have already launched this body.
+            if (b && ((ra && B.group[ev.j] >= airGroup) || (rb && B.group[ev.i] >= airGroup))) {
+                ev.handled = true;
+                return true;
+            }
             if (ev.stuck) {
                 if (b && ev.repeats === solver.maxZeroTimeRepeats) {
                     solver.bounce(
@@ -1326,6 +1360,8 @@ globalThis.Battle = (() => {
                         lift: 0,
                         x: B.x[ev.i] / motion.fp,
                         y: B.y[ev.i] / motion.fp + motion.minY,
+                        dx: -ev.nx,
+                        dy: -ev.ny,
                     });
                 return true;
             }
@@ -1340,39 +1376,65 @@ globalThis.Battle = (() => {
                 !a.ball &&
                 closing >= (this.rollSpec(b).minHitSpeed ?? 15) &&
                 this.hitReady(f, b, a.id);
-            solver.exchange(
-                ev,
-                0.25,
-                a.ball && B.mass[ev.j] < 400 ? 0.1 : 1,
-                b.ball && B.mass[ev.i] < 400 ? 0.1 : 1,
-            );
+            const massA = B.mass[ev.i],
+                massB = B.mass[ev.j];
+            const { restitution, launchGain, launchSpeedCap, liftRatio, minimumLift } = rollContact;
+            const incoming = ((1 + restitution) * closing) / (1 / massA + 1 / massB);
+            // Tune the struck body's launch separately from the roller's momentum loss.
+            const gainA = ra
+                ? rb
+                    ? 1
+                    : this.rollResistance(a, massA, massB)
+                : hitA
+                  ? Math.min(launchGain, (launchSpeedCap * massA) / incoming)
+                  : 1;
+            const gainB = rb
+                ? ra
+                    ? 1
+                    : this.rollResistance(b, massB, massA)
+                : hitB
+                  ? Math.min(launchGain, (launchSpeedCap * massB) / incoming)
+                  : 1;
+            solver.exchange(ev, restitution, gainA, gainB);
             const impulse = ev.impulse;
             if (!(impulse > 0)) return true;
-            const queue = (source, target, idx) => {
+            const queue = (source, target, idx, gain, targetRolls, dx, dy) => {
                 const spec = this.rollSpec(source);
+                const lift = targetRolls ? 0 : (impulse * gain * liftRatio) / B.mass[idx];
+                if (lift > minimumLift) {
+                    B.group[idx] = airGroup + target.side;
+                    solver.touched(idx);
+                }
                 hits.push({
                     a: source,
                     b: target,
                     amount: Math.min(spec.damageCap ?? 70, impulse * spec.damagePerImpulse),
-                    lift: Math.min(260, (impulse / motion.mass(target)) * spec.liftRatio),
+                    lift,
                     x: B.x[idx] / motion.fp,
                     y: B.y[idx] / motion.fp + motion.minY,
+                    dx,
+                    dy,
                 });
             };
-            if (hitB) queue(a, b, ev.j);
-            if (hitA) queue(b, a, ev.i);
+            if (hitB) queue(a, b, ev.j, gainB, rb, -ev.nx, -ev.ny);
+            if (hitA) queue(b, a, ev.i, gainA, ra, ev.nx, ev.ny);
             return true;
         },
         afterSolve(f, hits) {
             for (const h of hits) {
                 if (h.b.hp <= 0) continue;
-                if (!h.b.isStructure && h.lift > 65 && grounded(h.b)) {
+                if (h.lift > rollContact.minimumLift && grounded(h.b)) {
                     h.b.vz = h.lift;
                     h.b.z = 0.01;
                     f.impactPhysics.stats.launches++;
                 }
                 f.damage(h.b, h.a, h.amount, 0, 'giantBlast', { x: h.x, y: h.y }, true);
-                f.effect('specialRollHit', h.x, h.y, h.a.side, 0.25, { radius: 24, seed: h.a.id });
+                f.effect('specialRollHit', h.x, h.y, h.a.side, 0.3, {
+                    dx: h.dx,
+                    dy: h.dy,
+                    radius: 24,
+                    seed: h.a.id,
+                });
             }
             for (const u of f.units)
                 if (u.hp > 0 && u.special?.phase === 'airborne' && grounded(u)) {
@@ -1422,14 +1484,21 @@ globalThis.Battle = (() => {
                 pairBudget: 160,
                 restitution: 0.25,
             });
-            // Rollers and free balls pass allies and exchange momentum with enemies.
+            // Rollers and free balls pass allies and airborne bodies, and hit grounded enemies.
             this.solver.setRelations(
-                6,
+                8,
                 Uint8Array.from(
-                    Array.from({ length: 36 }, (_, k) => {
-                        const i = Math.floor(k / 6),
-                            j = k % 6;
-                        if ((i >= 4 || j >= 4) && i % 2 === j % 2) return this.sdk.PASS;
+                    Array.from({ length: 64 }, (_, k) => {
+                        const i = Math.floor(k / 8),
+                            j = k % 8;
+                        const rollI = i >= rollGroup && i < airGroup,
+                            rollJ = j >= rollGroup && j < airGroup;
+                        if (
+                            ((rollI || rollJ) && i % 2 === j % 2) ||
+                            (rollI && j >= airGroup) ||
+                            (rollJ && i >= airGroup)
+                        )
+                            return this.sdk.PASS;
                         return i === j && i < 2 ? SOFT : SOLID;
                     }),
                 ),
@@ -1548,7 +1617,8 @@ globalThis.Battle = (() => {
             const B = this.solver.begin(this.bodies.length, dt);
             for (let i = 0; i < this.bodies.length; i++) {
                 const u = this.bodies[i],
-                    dead = u.hp <= 0;
+                    dead = u.hp <= 0,
+                    rolling = SpecialCombat.rolling(u);
                 const dynamic =
                     Math.abs(u.vx) + Math.abs(u.vy) > 1 || (u.z ?? 0) > 0 || (u.vz ?? 0) > 0;
                 B.x[i] = Math.round((u.impactStartX ?? u.x) * fp);
@@ -1562,13 +1632,16 @@ globalThis.Battle = (() => {
                 B.radius[i] = u.radius ?? 6.5;
                 B.mass[i] = this.mass(u);
                 B.key[i] = u.id;
-                B.group[i] = u.side + (SpecialCombat.rolling(u) ? 4 : dynamic ? 2 : 0);
+                B.group[i] =
+                    u.side + (rolling ? rollGroup : !grounded(u) ? airGroup : dynamic ? 2 : 0);
                 B.z[i] = u.z ?? 0;
                 B.softCap[i] = Math.round(B.radius[i] * fp * 0.25);
                 B.flags[i] =
                     S.ACTIVE |
                     S.VERTICAL |
-                    (dead ? 0 : S.PAIRS | S.SEPARATE) |
+                    (dead ? 0 : S.PAIRS) |
+                    // Swept contacts own the roll, so the crowd cannot snap it backward after the step.
+                    (dead || rolling ? 0 : S.SEPARATE) |
                     (dynamic ? S.DYNAMIC : 0);
             }
             while (this.solver.next(this.event)) {
@@ -2011,6 +2084,7 @@ globalThis.Battle = (() => {
             let target = null;
             let best = Infinity;
             const isWizard = u.type === 'wizard';
+            const groundOnly = rollsOnGround(u);
             const tower = this.towers[1 - u.side][u.route];
             const separatedLanes =
                 !isWizard &&
@@ -2019,7 +2093,7 @@ globalThis.Battle = (() => {
             const facing = u.side === 0 ? 1 : -1;
             const beforeTower = !isWizard && tower.hp > 0 && (u.x - tower.x) * facing < 0;
             for (const foe of near) {
-                if (foe.hp <= 0) continue;
+                if (foe.hp <= 0 || (groundOnly && !grounded(foe))) continue;
                 if (separatedLanes && foe.route !== u.route) continue;
                 if (beforeTower && (foe.x - tower.x) * facing > tower.radius) continue;
                 const distance = distance2(u, foe);
@@ -2441,6 +2515,7 @@ globalThis.Battle = (() => {
             if (
                 u.target &&
                 (u.target.hp <= 0 ||
+                    (rollsOnGround(u) && !grounded(u.target)) ||
                     distance2(u, u.target) > (isWizard ? wizardRange2(u.target) : 65000))
             )
                 u.target = null;
