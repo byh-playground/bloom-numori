@@ -365,7 +365,6 @@
             config = {},
             reservations = () => ({}),
             computerOpponent = true,
-            perks = [],
             kidsMode = false,
             learningStage = 1,
             researchPractice = false,
@@ -426,11 +425,6 @@
             this.reservations = reservations;
             this.difficulty = difficulty in this.config.ai ? difficulty : 'normal';
             this.computerOpponent = computerOpponent;
-            this.activePerks =
-                computerOpponent && globalThis.NumoriPerks
-                    ? NumoriPerks.unique(perks).slice(0, NumoriPerks.maxEquipped)
-                    : [];
-            this.routeHistory = [[], []];
             this.ai = this.learningMode ? this.config.ai.easy : this.config.ai[this.difficulty];
             this.time = 0;
             this.bases = battle.bases;
@@ -864,12 +858,6 @@
                 actual: 0,
                 waste: 0,
                 cost: result.cost || {},
-                baseRaw: 0,
-                primaryRaw: 0,
-                copyRaw: 0,
-                primaryActual: 0,
-                copyActual: 0,
-                bonuses: [],
             };
             const fail = (reason) => ({ ...preview, reason });
             if (this.battle.winner === 0 || this.battle.winner === 1)
@@ -923,36 +911,17 @@
                 return fail('목표 숫자를 정확히 맞혀야 출격해요.');
             if (!preview.raw)
                 return fail(`출격하려면 ${range.min}~${range.max} 사이의 자연수를 만드세요.`);
-            preview.baseRaw = preview.raw;
             if (combination) {
                 preview.pool = Battle.combinationWeights(s.held[0].unitType, preview.unitType);
                 const largest = Math.max(...preview.pool.map((entry) => entry.count));
-                preview.raw = preview.actual = preview.primaryRaw = preview.primaryActual = largest;
+                preview.raw = preview.actual = largest;
                 if (room + s.held[0].raw < largest)
                     return fail('특수 병력 최대 ' + largest + '마리의 자리가 필요해요.');
+            } else {
+                preview.actual = Math.min(Math.max(0, room), preview.raw);
+                preview.waste = preview.raw - preview.actual;
+                if (room <= 0) return fail('병력 상한 1,000마리에 도달했어요.');
             }
-            const perks = globalThis.NumoriPerks;
-            if (combination) {
-                /* Both material waves become one fixed-size special squad. */
-            } else if (side === 0 && this.activePerks.length && perks) {
-                const facts = perks.equationFacts(ast, result.cost, M);
-                const flank = !forHold && perks.flankReady(this.routeHistory[side], route);
-                const modifiers = perks.bonuses(this.activePerks, facts, flank);
-                preview.primaryRaw = Math.round(preview.baseRaw * (1 + modifiers.percent));
-                preview.copyRaw = modifiers.clone ? preview.baseRaw : 0;
-                preview.bonuses = modifiers.active;
-            } else preview.primaryRaw = preview.baseRaw;
-            preview.raw = preview.primaryRaw + preview.copyRaw;
-            preview.primaryActual = combination
-                ? preview.primaryRaw
-                : Math.min(Math.max(0, room), preview.primaryRaw);
-            preview.copyActual = Math.min(
-                Math.max(0, room - preview.primaryActual),
-                preview.copyRaw,
-            );
-            preview.actual = preview.primaryActual + preview.copyActual;
-            preview.waste = combination ? 0 : preview.raw - preview.actual;
-            if (!combination && room <= 0) return fail('병력 상한 1,000마리에 도달했어요.');
             for (const [k, n] of Object.entries(result.cost)) {
                 if ((s.inventory[k] || 0) - (reserved[k] || 0) < n)
                     return fail('사용할 수 있는 블록이 부족해요.');
@@ -961,47 +930,27 @@
             preview.ok = true;
             return preview;
         }
-        // Keep the original wave and the unmodified mirror independent, with one population cap.
         #deploy(side, wave, route, opening, hpMultiplier, attackMultiplier, equation) {
             const stats = this.sides[side].stats;
             const batch =
                 this.config.baseBatch[wave.unitType] ??
                 Battle.specialTypes[wave.unitType].count / 2;
-            const main = this.battle.spawn(
+            const count = this.battle.spawn(
                 side,
                 wave.unitType,
-                wave.primaryActual,
+                wave.actual,
                 wave.matched || wave.elite || wave.overclock,
                 { opening, route, hpMultiplier, attackMultiplier, equation },
             );
-            const copies = globalThis.NumoriPerks?.copyRoutes(route, wave.copyActual) ?? [];
-            let copied = 0;
-            for (const entry of copies) {
-                const count = this.battle.spawn(side, wave.unitType, entry.count, false, {
-                    opening,
-                    route: entry.route,
-                    hpMultiplier: 1,
-                    attackMultiplier: 1,
-                });
-                copied += count;
-                stats.byRoute[entry.route] += count;
-                stats.byRouteWaves[entry.route] += count / batch;
-            }
             wave.route = route;
-            wave.primaryActual = main;
-            wave.copyActual = copied;
-            wave.actual = main + copied;
-            stats.produced += wave.actual;
-            stats.byRoute[route] += main;
-            stats.byRouteWaves[route] += main / batch;
-            stats.byType[wave.unitType] += wave.actual;
+            wave.actual = count;
+            stats.produced += count;
+            stats.byRoute[route] += count;
+            stats.byRouteWaves[route] += count / batch;
+            stats.byType[wave.unitType] += count;
             stats.maxArmy = Math.max(stats.maxArmy, this.battle.count(side));
-            stats.maxBatch = Math.max(stats.maxBatch, wave.actual);
+            stats.maxBatch = Math.max(stats.maxBatch, count);
             stats.waste += wave.waste;
-        }
-        #trackRoute(side, route) {
-            if (globalThis.NumoriPerks)
-                this.routeHistory[side] = NumoriPerks.nextRoutes(this.routeHistory[side], route);
         }
         #changeEquals(s, delta, chargedAt = null) {
             const previous = s.inventory['='] || 0;
@@ -1049,7 +998,6 @@
                     ? (p.equation ?? globalThis.MathCore.format(ast) + ' = ' + p.target)
                     : null,
             );
-            this.#trackRoute(side, route);
             stats.firstProduction ??= this.time;
             stats.firstRoute ??= route;
             recordAccuracy(s, p.matched, this.time);
@@ -1081,10 +1029,6 @@
                 materials: [material.unitType, p.unitType],
                 raw: count,
                 actual: count,
-                primaryRaw: count,
-                primaryActual: count,
-                copyRaw: 0,
-                copyActual: 0,
                 waste: 0,
                 elite: false,
                 overclock: false,
@@ -1099,7 +1043,6 @@
                 opening: stats.firstProduction === null,
                 equation: MathCore.format(ast) + ' = ' + p.value,
             });
-            this.#trackRoute(side, route);
             stats.firstProduction ??= this.time;
             stats.firstRoute ??= route;
             recordAccuracy(s, p.matched, this.time);
@@ -1130,10 +1073,6 @@
                 unitReason: p.unitReason,
                 matched: p.matched,
                 raw: p.actual,
-                baseRaw: p.baseRaw,
-                primaryRaw: p.primaryActual,
-                copyRaw: p.copyActual,
-                bonuses: p.bonuses,
                 target: p.target,
                 value: p.value,
                 equation: MathCore.format(ast) + ' = ' + p.value,
@@ -1160,7 +1099,7 @@
         heldCount(side, slot) {
             return this.sides[side].held[slot]?.raw ?? 0;
         }
-        release(side, slot, route = 'bridge', trackRoute = true) {
+        release(side, slot, route = 'bridge') {
             const s = this.sides[side];
             if (s.research) return { ok: false, reason: '연구 진행 중에는 출격할 수 없어요.' };
             if (!Number.isSafeInteger(slot) || slot < 0 || slot >= s.held.length)
@@ -1178,17 +1117,7 @@
                     s.pendingCombinations.reduce((n, entry) => n + entry.wave.actual, 0),
             );
             if (room <= 0) return { ok: false, reason: '병력 상한에 도달했어요.' };
-            const eligible =
-                trackRoute &&
-                this.activePerks.includes('flank') &&
-                NumoriPerks.flankReady(this.routeHistory[side], route);
-            const extra = eligible ? Math.round(order.baseRaw * 0.5) : 0;
-            // A bonus cannot consume slots reserved by this or the other held order.
-            const basePrimary = Math.min(room, order.primaryRaw);
-            const copyActual = Math.min(Math.max(0, room - basePrimary), order.copyRaw);
-            const primaryActual =
-                basePrimary + Math.min(Math.max(0, room - basePrimary - copyActual), extra);
-            const raw = order.raw + extra;
+            const actual = Math.min(room, order.raw);
             this.#paySummon(s, {});
             const bonus = waveBonus(s, order.unitType, this.time, true);
             const outcome = {
@@ -1197,12 +1126,8 @@
                 ok: true,
                 held: false,
                 route,
-                raw,
-                primaryActual,
-                copyActual,
-                actual: primaryActual + copyActual,
-                waste: raw - primaryActual - copyActual,
-                bonuses: eligible ? [...order.bonuses, 'flank'] : order.bonuses,
+                actual,
+                waste: order.raw - actual,
                 cost: {},
             };
             const opening = s.stats.firstProduction === null;
@@ -1216,7 +1141,6 @@
                 side === 0 && order.matched ? order.equation : null,
             );
             s.held.splice(slot, 1);
-            if (trackRoute) this.#trackRoute(side, route);
             const stats = s.stats;
             stats.firstProduction ??= this.time;
             stats.firstRoute ??= route;
@@ -1241,7 +1165,7 @@
                 return { ok: false, reason: '병력 상한을 확인하세요.' };
             const waves = [];
             for (let i = 0; i < HOLD_SLOTS; i++) {
-                const result = this.release(side, 0, route, i === 0);
+                const result = this.release(side, 0, route);
                 if (!result.ok) throw new Error('검증된 준비 병력 출격이 실패했습니다.');
                 waves.push(result);
             }

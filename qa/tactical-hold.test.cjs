@@ -10,7 +10,6 @@ for (const name of [
     'vendor/gamekit-core.js',
     'math.js',
     'formula-modes.js',
-    'perks.js',
     'ai-solver.js',
     'battle.js',
     'economy.js',
@@ -129,7 +128,6 @@ test('failed second equation keeps prepared material; fixed squad ignores exact-
     m.side.inventory['='] = 3;
     const out = m.produce('spear');
     assert.equal(out.actual, Battle.specialTypes[out.unitType].count);
-    assert.equal(out.copyActual, 0);
 });
 test('population check reserves the largest possible result and rejected combinations pay nothing', () => {
     for (const space of [5, 6]) {

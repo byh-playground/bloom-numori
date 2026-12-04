@@ -11,7 +11,6 @@ for (const path of [
     'kids.js',
     'adult.js',
     'learning-progress.js',
-    'perks.js',
     'ai-solver.js',
     'battle.js',
     'economy.js',
@@ -169,7 +168,7 @@ for (const [mode, C] of [
             const cpuPreview = economy.preview(1, 'summon', cpu.summonWitness);
             assert.ok(cpuPreview.ok && cpuPreview.matched);
             assert.equal(
-                cpuPreview.baseRaw,
+                cpuPreview.raw,
                 economy.config.baseBatch[cpuPreview.unitType] * economy.config.troopMultiplier,
                 'AI exact formula uses the same reward multiplier',
             );
@@ -730,7 +729,7 @@ for (const mode of ['normal', 'campaign']) {
 assert.ok(threeDigitGoals > 0 && readableValues.size > 2);
 
 // Answer review is read-only and never exposes a solution for a near answer.
-const reviewMatch = Match.create({ seed: 193 });
+const reviewMatch = Match.create({ seed: 193, formulaMode: 'free' });
 reviewMatch.open();
 const reviewEconomy = reviewMatch.economy;
 const reviewSide = reviewEconomy.sides[0];
