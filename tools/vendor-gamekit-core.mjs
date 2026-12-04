@@ -1,11 +1,13 @@
 /** Rebuild the offline classic bundle from immutable GameKit git objects. */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const sourceCommit = '3a20ff1a7b087df984525a841c66a4837bfdcf3c';
+const sourceCommit = 'ee9b747d5a403536dcdb35f6470ec3c29da112a1';
+const distCommit = 'c864b689c0e9ee89470e842fff14b8660694ab21';
 const checkout = process.argv[2];
 const checkOnly = process.argv[3] === '--check';
 if (!checkout || (process.argv[3] && !checkOnly) || process.argv.length > 4) {
@@ -15,6 +17,19 @@ function readPinned(file) {
     return execFileSync('git', ['-C', checkout, 'show', sourceCommit + ':' + file], {
         encoding: 'utf8',
     });
+}
+function readDist(file) {
+    return execFileSync('git', ['-C', checkout, 'show', distCommit + ':' + file]);
+}
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const manifestBytes = readDist('manifest.json');
+const distManifest = JSON.parse(manifestBytes);
+function readVerifiedDist(file) {
+    const bytes = readDist(file);
+    if (sha256(bytes) !== distManifest.modules.find((module) => module.file === file)?.sha256) {
+        throw new Error('GameKit dist hash mismatch: ' + file);
+    }
+    return bytes;
 }
 const require = createRequire(pathToFileURL(resolve(checkout, 'package.json')));
 const esbuild = require('esbuild');
@@ -66,38 +81,46 @@ const result = await esbuild.build({
             '. See vendor/README.md.',
     },
 });
-const destination = new URL('../vendor/gamekit-core.js', import.meta.url);
 // Keep the two official dist modules unchanged in the review directory; wrap their named
 // exports for the game's synchronous classic scripts and offline HTML pack.
-const wrap = (source) =>
-    source.replace(/export\\s*\\{([\\s\\S]*?)\\};\\s*$/, 'return {$1};').trimEnd();
-const physics = await Promise.all(
-    ['geometry.js', 'contact-solver.js'].map((file) =>
-        readFile(new URL('../vendor/preview-physics/' + file, import.meta.url), 'utf8'),
-    ),
-);
+function wrap(bytes) {
+    const source = bytes.toString('utf8');
+    const wrapped = source.replace(/export\s*\{([\s\S]*?)\};\s*$/, 'return {$1};');
+    if (wrapped === source)
+        throw new Error('Expected named exports in the GameKit physics bundle.');
+    return wrapped;
+}
+const physics = ['geometry.js', 'contact-solver.js'].map((file) => ({
+    file,
+    bytes: readVerifiedDist(file),
+}));
+const core = result.outputFiles[0].text.replaceAll('\r\n', '\n');
 const generated =
-    result.outputFiles[0].text.replaceAll('\\r\\n', '\\n') +
-    '\\n// Physics adapter generated from GameKit dist 10b27d8ea7f816586e41973d37d4bd2a01cc8755.\\n' +
-    'globalThis.NumoriPhysicsSDK = Object.freeze({\\n  ...(() => {\\n' +
-    wrap(physics[0]) +
-    '\\n  })(),\\n  ...(() => {\\n' +
-    wrap(physics[1]) +
-    '\\n  })(),\\n});\\n';
-if (checkOnly) {
-    if ((await readFile(destination, 'utf8')).replaceAll('\r\n', '\n') !== generated) {
-        throw new Error('vendor/gamekit-core.js differs from the pinned source.');
+    core +
+    '\n// Physics adapter generated from GameKit dist ' +
+    distCommit +
+    '.\n' +
+    'globalThis.NumoriPhysicsSDK = Object.freeze({\n' +
+    physics.map(({ bytes }) => '  ...(() => {\n' + wrap(bytes) + '\n  })(),\n').join('') +
+    '});\n';
+const outputs = [
+    ...physics.map(({ file, bytes }) => ['preview-physics/' + file, bytes]),
+    ['pwa.js', readVerifiedDist('pwa.js')],
+    ['pwa-build.mjs', readVerifiedDist('pwa-build.mjs')],
+    ['pwa-dist-manifest.json', manifestBytes],
+    ['gamekit-core.js', Buffer.from(generated)],
+];
+for (const [file, bytes] of outputs) {
+    const destination = new URL('../vendor/' + file, import.meta.url);
+    if (checkOnly) {
+        if (!(await readFile(destination)).equals(bytes))
+            throw new Error('vendor/' + file + ' differs from the pinned source.');
+    } else {
+        await mkdir(new URL('.', destination), { recursive: true });
+        await writeFile(destination, bytes);
     }
-} else {
-    await mkdir(new URL('.', destination), { recursive: true });
-    await writeFile(destination, generated);
 }
 console.log(
-    'Verified GameKit @ ' +
-        sourceCommit +
-        ', esbuild ' +
-        esbuild.version +
-        ', ' +
-        generated.length +
-        ' characters',
+    'GameKit source ' + sourceCommit + ', dist ' + distCommit + ', esbuild ' + esbuild.version,
 );
+console.log('Core SHA-256 (without physics adapter): ' + sha256(core));

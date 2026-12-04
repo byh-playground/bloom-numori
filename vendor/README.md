@@ -21,25 +21,25 @@
 
 ## 코어 번들 재현
 
-기준 소스는 [bloom-gamekit `3a20ff1a`](https://github.com/byh-playground/bloom-gamekit/tree/3a20ff1a7b087df984525a841c66a4837bfdcf3c)이다. `gamekit-core.js`에는 위 표의 루프·보간·시간·공간·난수·카메라·렌더링 API를 `NumoriGameKit` 전역으로 노출한다. 생성 스크립트가 체크아웃의 Git 객체에서 정확한 커밋을 읽고 그 커밋의 package-lock에 고정된 esbuild 0.28.2로 묶는다. 난수 API는 대응하는 구현 파일에서 가져와 사용하지 않는 코덱 초기화를 제외한다.
+기준은 GameKit 0.67.5의 [소스 `ee9b747d`](https://github.com/byh-playground/bloom-gamekit/tree/ee9b747d5a403536dcdb35f6470ec3c29da112a1)와 [배포 커밋 `c864b689`](https://github.com/byh-playground/bloom-gamekit/tree/c864b689c0e9ee89470e842fff14b8660694ab21)이다. `gamekit-core.js`에는 위 표의 루프·보간·시간·공간·난수·카메라·렌더링 API를 `NumoriGameKit` 전역으로 노출한다. 생성 스크립트는 고정된 Git 객체를 읽으며 소스의 package-lock에 지정된 esbuild 0.28.2를 사용한다.
 
-해당 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 도구를 설치한 뒤 넘모리 폴더에서 실행한다. 아래의 체크아웃 위치는 자신의 경로로 바꾼다.
+두 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 도구를 설치한 뒤 넘모리 폴더에서 실행한다. 아래의 체크아웃 위치는 자신의 경로로 바꾼다.
 
 ```sh
 node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 ```
 
-갱신할 때는 스크립트의 `sourceCommit`과 이 문서의 기준 소스를 바꾸고 `--check` 없이 다시 생성한다. 물리 모듈을 덧붙이기 전 코어 본체의 SHA-256은 `a73ee8a2d49c6c202af38eef415d490d88c185c4b6e848ad8af809aecc6597ab`이다.
+갱신할 때는 생성 스크립트의 `sourceCommit`과 `distCommit`을 바꾸고 `--check` 없이 실행한다. 이 명령은 물리 모듈 원본, PWA 모듈 및 배포 매니페스트도 갱신한다. 코어 본체의 SHA-256은 `1eef87b11869959898cfd23807492d50454167f39ac474126d642fffd477c3e6`이다.
 
 표시 계층은 GameKit의 공개 스키마와 `capture`/`frame` 계약을 사용한다. 경기 규칙과 네트워크 watermark 정책은 넘모리가 소유하며, 공통 모듈에 게임별 분기를 추가하지 않는다.
 
 ## 전송 번들
 
-전송 번들은 기존 소스 `9dd41e95f8064dc6c96f057d66f35ca9e9d690b4`의 [배포 아티팩트](https://github.com/byh-playground/bloom-gamekit/blob/10b27d8ea7f816586e41973d37d4bd2a01cc8755/transport.js)를 유지한다. 설치 및 생성 정보는 전송 어댑터와 함께 제공된다. 넘모리 0.20의 10TPS 경기 호환 식별자는 게임의 `network.js`와 `match-session.js`가 관리한다.
+같은 배포 커밋의 [전송 모듈](https://github.com/byh-playground/bloom-gamekit/blob/c864b689c0e9ee89470e842fff14b8660694ab21/transport.js)을 `python tools/vendor_transport.py ../bloom-gamekit`으로 클래식 스크립트에 묶는다. 방 호환 식별자는 `network.js`와 `match-session.js`에서 관리한다.
 
 ## PWA
 
-[GameKit 0.67.3 배포 커밋 `3538dc46`](https://github.com/byh-playground/bloom-gamekit/tree/3538dc46a909c4d785464423041b72c9b797246c)의 `pwa.js`, `pwa-build.mjs`, `manifest.json`의 원본 바이트를 각각 `pwa.js`, `pwa-build.mjs`, `pwa-dist-manifest.json`에 보관한다. 생성기는 고정된 매니페스트 SHA-256과 두 번들의 SHA-256을 확인한 후 실행한다.
+같은 배포 커밋의 `pwa.js`, `pwa-build.mjs` 및 `manifest.json` 원본을 보관한다. `tools/pwa.mjs`는 고정된 배포 매니페스트와 두 번들의 SHA-256을 확인한 후 실행한다.
 
 
 ## 전장 GPU 배치
@@ -50,4 +50,4 @@ node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 
 ### 전투 접촉 솔버
 
-`gamekit-core.js`의 마지막 어댑터는 쌀콩팡과 동일한 고정 GameKit dist `10b27d8ea7f816586e41973d37d4bd2a01cc8755`의 `geometry.js`, `contact-solver.js`를 클래식 스크립트로 노출한다. 원본 배포 모듈은 `vendor/preview-physics/`에 보관하며, 생성 스크립트가 그대로 감싸므로 기존 단일 HTML 패키징도 유지된다. `NumoriPhysicsSDK`는 이 모듈의 공개 API만 제공한다.
+`gamekit-core.js`의 마지막 어댑터는 배포 커밋의 `geometry.js`와 `contact-solver.js`를 `NumoriPhysicsSDK` 전역으로 노출한다. 원본 배포 모듈은 `vendor/preview-physics/`에 보관한다. 생성 스크립트가 공개 API를 클래식 스크립트로 감싸 단일 HTML에서도 읽을 수 있게 한다.

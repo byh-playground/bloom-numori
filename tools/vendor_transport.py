@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT.parent.parent / "bloom-gamekit"
-DIST = "10b27d8ea7f816586e41973d37d4bd2a01cc8755"
-SOURCE = "9dd41e95f8064dc6c96f057d66f35ca9e9d690b4"
+DIST = "c864b689c0e9ee89470e842fff14b8660694ab21"
+SOURCE = "ee9b747d5a403536dcdb35f6470ec3c29da112a1"
 DIGEST = "883db0ae044214a9cee89adefb454d83afde004a29a3360557950856252c3868"
 
 release = subprocess.check_output(["git", "-C", str(KIT), "show", f"{DIST}:transport.js"])

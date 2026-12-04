@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const manifestSHA256 = '7573d75532e2eae0d8251c0aaff9a2d9e3e0001a9dc3fef25efacc47b85d8e60';
+const manifestSHA256 = '689cfdb84474a99b8c1023b666541031f9df1448951657c72e00d621c81c2763';
 const vendor = new URL('../vendor/', import.meta.url);
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const manifestBytes = await readFile(new URL('pwa-dist-manifest.json', vendor));

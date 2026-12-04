@@ -3,11 +3,11 @@
   "modules": [
     {
       "file": "interpolation.js",
-      "sha256": "87bf354f857db01fdbf4bf3d88b7b045979f5486e13ee01706c1a98ad267121d"
+      "sha256": "7f4f871f2a560f98c1c2bc23238db2d4faf310136611aed7080f23976d8b9322"
     },
     {
       "file": "rendering.js",
-      "sha256": "3eb2893b8f149fad89a68b5b9c5df9daa594eaff0b6968b16c5a6e7936662350"
+      "sha256": "0a8800a552a5488a97d17bdf21b3002e73c79d1cbb32efa084bab920ac8cb94f"
     },
     {
       "file": "vector-assets.js",
@@ -63,7 +63,7 @@
     },
     {
       "file": "rollback.js",
-      "sha256": "e99b77927953154bf10e613d3fa12faec89718cf7db7e421ac444df8c3d369c9"
+      "sha256": "de9aa5e0a52b32d41f89c95293a885b95540d474040ab6d75f51439e78a829e2"
     },
     {
       "file": "camera.js",
