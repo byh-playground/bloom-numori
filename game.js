@@ -592,20 +592,13 @@
         );
     }
     function closeHint() {
-        const panel = $('#targetHint');
-        const trigger = $('[data-act="hint"]');
-        trigger?.setAttribute('aria-expanded', 'false');
-        if (panel.contains(document.activeElement)) trigger?.focus({ preventScroll: true });
-        panel.hidden = true;
+        editor?.closeHint?.();
     }
-    function showHint(reveal = false) {
-        if (!active()) return;
-        const panel = $('#targetHint');
+    function showHint(reveal = false, focus = false) {
+        if (!active() || !editor?.showHint) return;
         const goal = economy.sides[localSide].targets.summon;
         const solution = economy.summonHint(localSide, editor.otherCosts());
         const showSolution = reveal && Boolean(solution);
-        $('#hintTitle').textContent = showSolution ? '풀이 예시' : '힌트';
-        panel.dataset.state = showSolution ? 'solution' : 'clue';
         let message = '지금 가진 블록으로 짧은 식을 찾지 못했어요.';
         if (goal == null) message = '일꾼이 블록을 가져오면 새 목표가 나와요.';
         if (solution) {
@@ -616,12 +609,12 @@
                 : (Economy.summonClue(solution, goal) ??
                   '첫 숫자 ' + first.key + '부터 시작해 보세요.');
         }
-        $('#hintClue').textContent = message;
-        $('[data-act="hintReveal"]').hidden = !solution || reveal;
-        panel.hidden = false;
-        $('[data-act="hint"]').setAttribute('aria-expanded', 'true');
         hintGoal = goal;
-        if (reveal) $('[data-act="hintClose"]').focus({ preventScroll: true });
+        editor.showHint(message, {
+            canReveal: Boolean(solution && !reveal),
+            solution: showSolution,
+            focus: focus || reveal,
+        });
     }
     function cleanView() {
         closePractice();
@@ -678,16 +671,6 @@
     const compactDockedTools = matchMedia(
         '(min-height: 390px) and (max-height: 500px) and (orientation: landscape)',
     );
-    const floatingHint = matchMedia(
-        '(max-width: 680px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape)',
-    );
-    function placeHint() {
-        const panel = $('#targetHint');
-        const parent = $(floatingHint.matches ? '.field' : '.desk');
-        if (panel.parentNode !== parent) parent.append(panel);
-    }
-    floatingHint.addEventListener('change', placeHint);
-    placeHint();
     function placeFieldTools() {
         const bar = $('.field-tools');
         const dock = economy?.strategyEnabled ? compactDockedTools : dockedTools;
@@ -1406,7 +1389,7 @@
         }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
-        if (!$('#targetHint').hidden && hintGoal !== s.targets.summon) closeHint();
+        if (editor?.hintOpen && hintGoal !== s.targets.summon) closeHint();
         $('#baseHud').innerHTML = [localSide, 1 - localSide]
             .map(
                 (index, i) =>
@@ -1534,12 +1517,8 @@
                 );
                 break;
             case 'hint':
-                if ($('#targetHint').hidden) {
-                    showHint();
-                    if (e.detail === 0 && !$('#targetHint').hidden) {
-                        $('#targetHint button:not([hidden])').focus({ preventScroll: true });
-                    }
-                } else closeHint();
+                if (editor?.hintOpen) closeHint();
+                else showHint(false, e.detail === 0);
                 break;
             case 'hintReveal':
                 showHint(true);
@@ -1671,8 +1650,8 @@
         if (!modal.open && editor?.researchKey?.(e)) return;
         if (e.key === 'Escape' && !modal.open && battle.winner < 0) {
             e.preventDefault();
-            if ($('#targetHint').hidden) menu();
-            else closeHint();
+            if (editor?.hintOpen) closeHint();
+            else menu();
             return;
         }
         if (!active() || e.target.matches('input,textarea,select')) return;
