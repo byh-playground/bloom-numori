@@ -178,6 +178,14 @@
       <div class="ne-score">
         <div class="ne-sheet" role="group" aria-label="수식과 목표">
           <div class="ne-expression"></div>
+          <section id="targetHint" class="ne-inline-hint" hidden aria-label="식 힌트">
+            <div class="ne-hint-copy">
+              <span class="ne-hint-label">풀이 예시</span>
+              <p id="hintClue" aria-live="polite" aria-atomic="true"></p>
+            </div>
+            <button type="button" data-act="hintReveal" aria-describedby="hintClue">풀이 보기</button>
+            <button type="button" data-act="hintClose" aria-label="힌트 닫기" aria-describedby="hintClue">닫기</button>
+          </section>
           <div class="ne-rhs"><span class="ne-equals" aria-hidden="true">=</span><span class="ne-actual" hidden><strong class="ne-result"></strong><span class="ne-not-equal" aria-hidden="true">≠</span></span><span class="ne-goal-cell"><small>목표</small><strong class="ne-goal"></strong></span><span class="ne-correct-mark" aria-label="정답" hidden>✓</span></div>
         </div>
         <div class="ne-feedback"><div class="ne-status"><div class="ne-rule"></div><div class="ne-delta" role="status" aria-live="polite" aria-atomic="true"></div><div class="ne-notice" role="status"></div><div class="ne-reference" hidden></div></div>
@@ -195,6 +203,30 @@
       <div class="ne-deploy"><button type="button" data-action="produce" class="ne-produce" title="${dispatchHelp}" aria-describedby="numori-dispatch-help" aria-keyshortcuts="Enter"><b class="ne-produce-arrow" aria-hidden="true">↑</b><span class="ne-produce-label">출격</span><small class="ne-produce-detail"></small><span class="ne-equals-charge" hidden><span class="ne-equals-label"></span><span class="ne-equals-track" aria-hidden="true"><i></i></span></span></button><span id="numori-dispatch-help" hidden>${dispatchHelp}</span></div></div>
       <div class="ne-foot" hidden><div class="ne-context"></div><div class="ne-shelf" role="group" aria-label="보관한 식"></div><div class="ne-hold-actions" role="group" aria-label="출격 대기 슬롯">${options.freeUnits ? '' : `<button type="button" data-action="hold" class="ne-hold">${toolIcon('hold', '병력 준비')}</button>`}<div class="ne-queue"></div></div><div class="ne-actions"></div></div>`;
         const find = (selector) => element.querySelector(selector);
+        const hintPanel = find('#targetHint'),
+            hintTrigger = find('.ne-hint'),
+            hintClue = find('#hintClue'),
+            hintReveal = find('[data-act="hintReveal"]'),
+            hintClose = find('[data-act="hintClose"]'),
+            expression = find('.ne-expression');
+        function closeHint() {
+            if (hintPanel.hidden) return;
+            hintTrigger.setAttribute('aria-expanded', 'false');
+            if (hintPanel.contains(document.activeElement))
+                hintTrigger.focus({ preventScroll: true });
+            hintPanel.hidden = true;
+            expression.hidden = false;
+        }
+        function showHint(message, { canReveal, solution, focus }) {
+            expression.hidden = true;
+            hintPanel.dataset.state = solution ? 'solution' : 'clue';
+            hintPanel.hidden = false;
+            hintClue.textContent = message;
+            hintReveal.hidden = !canReveal;
+            hintClose.hidden = canReveal;
+            hintTrigger.setAttribute('aria-expanded', 'true');
+            if (focus) (canReveal ? hintReveal : hintClose).focus({ preventScroll: true });
+        }
         // The strategy queue is a contextual solo-release control, not a prepare button.
         if (options.freeUnits) find('.ne-toolbar').append(find('.ne-hold-actions'));
         const write = (selector, html) => {
@@ -674,7 +706,8 @@
             const score = find('.ne-score');
             score.dataset.state = 'research';
             score.classList.remove('is-qualified');
-            find('.ne-hint').hidden = true;
+            closeHint();
+            hintTrigger.hidden = true;
             find('.ne-unit').hidden = true;
             find('.ne-combo').hidden = false;
             find('.ne-research-title').hidden = false;
@@ -800,7 +833,7 @@
                 return;
             }
             element.classList.remove('research-urgent');
-            find('.ne-hint').hidden = false;
+            hintTrigger.hidden = false;
             find('.ne-combo').hidden = false;
             find('.ne-research-title').hidden = true;
             find('.ne-status').hidden = false;
@@ -1562,6 +1595,7 @@
                 render();
             } else if ('action' in data) action(data.action);
             if (oldRoot !== state.root || oldStored !== state.stored) {
+                closeHint();
                 if (
                     oldRoot !== state.root &&
                     element.animate &&
@@ -1587,7 +1621,13 @@
             refresh: render,
             researchKey,
             researchFeedback,
+            showHint,
+            closeHint,
+            get hintOpen() {
+                return !hintPanel.hidden;
+            },
             reset() {
+                closeHint();
                 state = fresh();
                 history = [];
                 notice = '';

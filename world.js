@@ -1382,7 +1382,7 @@
             ...(container
                 .closest('.arena-layout')
                 ?.querySelectorAll(
-                    '#enemyForces, .field-tools, #laborPanel, #guide, #targetHint, #launchReceipt, #frameMeter',
+                    '#enemyForces, .field-tools, #laborPanel, #guide, #launchReceipt, #frameMeter',
                 ) ?? []),
             captureCard,
             controls,
