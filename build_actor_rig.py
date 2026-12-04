@@ -43,6 +43,7 @@ class Part(NamedTuple):
     height: int | None = None
     top_slope: float = 0
     detail_shift: tuple[int, int, int] | None = None
+    top_height: int | None = None
 
 
 class Face(NamedTuple):
@@ -128,15 +129,19 @@ WIZARD_PANELS = {
     "cape": (1091, 739, 1536, 1024),
 }
 
+WIZARD_CAPE = Part("cape", (29, 99), 120, (111, 111), height=53, detail_shift=(69, 82, 11))
+
 WIZARD = {
-    "legL": Part("legL", (57, 147), 32, (71, 154), height=21),
-    "legR": Part("legR", (103, 147), 32, (117, 154), height=21),
+    "legL": Part("legL", (55, 147), 33, (71, 154), height=21),
+    "legR": Part("legR", (102, 147), 33, (117, 154), height=21),
+    "cape": WIZARD_CAPE,
     # The forehead overlaps the underside, leaving the brim visible at each temple.
-    "hat": Part("hat", (26, 8), 125, (90, 74), height=91),
-    "body": Part("body", (50, 72), 100, (96, 148), None, height=80, top_slope=9),
+    "hat": Part("hat", (26, 8), 125, (90, 74), height=93),
+    "body": Part("body", (44, 72), 105, (96, 148), None, height=82, top_slope=9),
     "face": Face((194, 554, 906), 908, (108, 97), .185, angle=6.5, scale_x=.214),
-    "cape": Part("cape", (29, 99), 120, (111, 111), height=53, detail_shift=(69, 82, 11)),
-    "armL": Part("leftHand", (54, 114), 25, (70, 126), height=23),
+    # The clasp and collar stay in front while the cape falls behind the robe.
+    "capeFront": WIZARD_CAPE._replace(parent="cape", top_height=26),
+    "armL": Part("leftHand", (52, 111), 31, (70, 126), height=27),
     "weapon": Part("weapon", (129, 63), 40, (142, 115), "hand", angle=-15, height=73),
     "hand": Part("rightHand", (129, 103), 25, (142, 115)),
 }
@@ -235,6 +240,8 @@ def pack_actors(actors, panels, atlas_size):
                     )
                 if part.detail_shift:
                     image = shift_detail(image, *part.detail_shift)
+                if part.top_height is not None:
+                    image = image.crop((0, 0, image.width, part.top_height))
                 node = dict(id=name, parent=part.parent, pivot=part.pivot,
                             at=part.at, rect=store(image))
             if role == "archer" and name == "weapon":
