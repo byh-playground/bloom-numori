@@ -6,10 +6,9 @@
         modal = $('#modal'),
         params = new URLSearchParams(location.search);
     const mines = { mineral: '미네랄', gas: '가스' };
-    for (const picker of [$('#aiFormulaMode'), $('#roomFormulaMode')]) {
-        for (const { id, label } of NumoriFormulaModes.all) picker.add(new Option(label, id));
-        picker.value = NumoriFormulaModes.defaultId;
-    }
+    const aiFormulaMode = $('#aiFormulaMode');
+    for (const { id, label } of NumoriFormulaModes.all) aiFormulaMode.add(new Option(label, id));
+    aiFormulaMode.value = NumoriFormulaModes.defaultId;
     let perkProfile = (() => {
         try {
             return NumoriPerks.load(localStorage);
@@ -1472,7 +1471,7 @@
         }
         if (b.dataset.level && $('#aiDifficultyDialog').open) {
             level = b.dataset.level;
-            const formulaMode = $('#aiFormulaMode').value;
+            const formulaMode = aiFormulaMode.value;
             $('#aiDifficultyDialog').close();
             start(false, false, 1, formulaMode);
             return;
