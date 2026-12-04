@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>넘모리 · 마법사 파츠 시트</title>
-        <link id="wizard-atlas-preload" rel="preload" as="image" href="../assets/wizard-rig.webp?v=3" />
+        <link id="wizard-atlas-preload" rel="preload" as="image" href="../assets/wizard-rig.webp?v=4" />
         <style>
             :root {
                 color-scheme: light;
@@ -316,13 +316,32 @@
                             alt="마법사 투명 원본에 조립 예시, 몸통과 장비, 손발, 표정이 분리되어 있다"
                         />
                     </details>
+                    <details>
+                        <summary>원본 겹침 비교</summary>
+                        <a href="wizard-onion-before.png" aria-label="수정 전 겹침 비교 크게 보기">
+                            <img
+                                class="source"
+                                loading="lazy"
+                                src="wizard-onion-before.png"
+                                alt="원본과 수정 전 조립본의 발바닥 기준선을 맞춘 어니언 스킨"
+                            />
+                        </a>
+                        <a href="wizard-onion-after.png" aria-label="수정 후 겹침 비교 크게 보기">
+                            <img
+                                class="source"
+                                loading="lazy"
+                                src="wizard-onion-after.png"
+                                alt="원본과 수정 후 조립본의 발바닥 기준선을 맞춘 어니언 스킨"
+                            />
+                        </a>
+                    </details>
                 </section>
             </div>
         </main>
         <script src="../rig-data.js"></script>
         <script src="../actor-rig.js"></script>
         <script src="../special-motion.js"></script>
-        <script src="../wizard-rig.generated.js?v=3"></script>
+        <script src="../wizard-rig.generated.js?v=4"></script>
         <script>
             (() => {
                 'use strict';
@@ -337,7 +356,8 @@
                     body: '몸통',
                     face: '기본 표정',
                     hat: '모자',
-                    cape: '망토',
+                    cape: '망토 자락',
+                    capeFront: '망토 앞깃',
                     cloak: '망토',
                     armL: '왼손',
                     hand: '오른손',
