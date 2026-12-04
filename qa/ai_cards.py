@@ -141,6 +141,8 @@ def trial(browser, origin, view, output, baseline):
     press('[data-act="gameStart"]')
 
     press('[data-act="chooseAi"]')
+    if page.locator('#aiFormulaMode').count():
+        page.locator('#aiFormulaMode').select_option('free')
     page.evaluate(CLOCK)
     press('#difficulty [data-level="normal"]')
     page.wait_for_function("!!window.Numori?.world", polling=40)

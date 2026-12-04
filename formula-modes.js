@@ -2,7 +2,8 @@
 globalThis.NumoriFormulaModes = (() => {
     'use strict';
     const M = globalThis.MathCore;
-    const defaultId = 'free';
+    const freeId = 'free';
+    const versusDefaultId = 'multiplication';
     const all = Object.freeze([
         Object.freeze({
             id: 'multiplication',
@@ -11,7 +12,7 @@ globalThis.NumoriFormulaModes = (() => {
             digits: Object.freeze(M.numbers.slice(1)),
         }),
         Object.freeze({ id: 'addition', label: '덧셈', operator: 'add', digits: M.numbers }),
-        Object.freeze({ id: defaultId, label: '자유 사칙연산', operator: null, digits: M.numbers }),
+        Object.freeze({ id: freeId, label: '자유 사칙연산', operator: null, digits: M.numbers }),
     ]);
     const get = (id) => all.find((mode) => mode.id === id) ?? null;
 
@@ -52,5 +53,5 @@ globalThis.NumoriFormulaModes = (() => {
         return Array.from(unique, ([target, witness]) => ({ target, witness }));
     }
 
-    return Object.freeze({ defaultId, all, get, accepts, pairs, goals });
+    return Object.freeze({ freeId, versusDefaultId, all, get, accepts, pairs, goals });
 })();

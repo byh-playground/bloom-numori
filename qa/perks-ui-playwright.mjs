@@ -23,6 +23,7 @@ async function open(page) {
     assert.equal(await page.locator('#difficulty [data-level]').count(), 3);
 }
 async function enter(page) {
+    await page.locator('#aiFormulaMode').selectOption('free');
     await page.locator('#difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,

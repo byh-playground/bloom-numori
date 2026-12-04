@@ -103,6 +103,8 @@ def trial(browser, source, out, view, route, baseline):
     else:
         press('[data-act="gameStart"]')
         press('[data-act="chooseAi"]')
+        if page.locator('#aiFormulaMode').count():
+            page.locator('#aiFormulaMode').select_option('free')
     page.evaluate(CLOCK)
     # Playwright actionability waits for native animation frames; start once with force
     # while GameKit binds the deterministic frame source, then return it to Playwright.

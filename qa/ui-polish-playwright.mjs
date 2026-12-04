@@ -37,6 +37,7 @@ async function enter(page) {
     });
     await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
+    await page.locator('#aiFormulaMode').selectOption('free');
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,
