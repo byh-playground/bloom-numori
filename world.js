@@ -1208,6 +1208,7 @@
             }
             case 'sweep': {
                 mode = 'special';
+                runtime = { attackPose: true };
                 sample =
                     age < 500
                         ? 2600 + age
@@ -1218,12 +1219,15 @@
             }
             case 'bowl': {
                 mode = 'special';
+                runtime = { attackPose: true };
+                const { windupMs, swingMs, followMs } = spec.ability;
+                const releaseMs = windupMs + swingMs;
                 sample =
-                    age < 300
-                        ? 2600 + (360 * age) / 300
-                        : age < 500
-                          ? 2960 + (320 * (age - 300)) / 200
-                          : 3280 + 340 * clamp01((age - 500) / 300);
+                    age < windupMs
+                        ? 2600 + (360 * age) / windupMs
+                        : age < releaseMs
+                          ? 2960 + (320 * (age - windupMs)) / swingMs
+                          : 3280 + 340 * clamp01((age - releaseMs) / followMs);
                 // The held ball stays visible until the authoritative release.
                 if (!a.released) sample = Math.min(sample, 3279.999);
                 else sample = Math.max(sample, 3280);
@@ -1397,6 +1401,16 @@
         const aiTokens = aiEquation.querySelector('.nr-ai-tokens');
         const aiValue = aiEquation.querySelector('.nr-ai-value');
         const aiSummary = aiEquation.querySelector('.nr-ai-summary');
+        const spellMarker = document.createElement('button');
+        spellMarker.className = 'nr-spell-marker';
+        spellMarker.type = 'button';
+        spellMarker.hidden = true;
+        spellMarker.innerHTML =
+            '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5"/></svg><span></span>';
+        const spellArrow = spellMarker.firstElementChild;
+        const spellLabel = spellMarker.lastElementChild;
+        const spellLanes = { upper: '상단 전선', bridge: '중앙 다리', supply: '거인 전선' };
+        let spellFocus = null;
         const aiObstacles = [
             ...(container
                 .closest('.arena-layout')
@@ -1409,7 +1423,16 @@
         ];
         let aiContent = '',
             aiLayout = null;
-        container.append(terrainLayer, gpuLayer, field, mini, controls, captureCard, aiEquation);
+        container.append(
+            terrainLayer,
+            gpuLayer,
+            field,
+            mini,
+            controls,
+            captureCard,
+            aiEquation,
+            spellMarker,
+        );
         let device = null;
         let gpu = null;
         let fallbackReason = '';
@@ -1639,6 +1662,13 @@
         );
         // Immutable spell art is prewarmed with the other battlefield sprites.
         const tacticTiming = { burstMs: 1500, markerMs: 3000 };
+        const spellReticle = bake(45, 33, 22.5, 16.5, (g) => {
+            oval(g, 0, 0, 13, 8, 'transparent', '#27283d', 4);
+            oval(g, 0, 0, 13, 8, 'transparent', '#fff4bd', 2);
+            const ticks = 'M-20 0h8 M12 0h8 M0-14v7 M0 7v7';
+            path(g, ticks, null, '#27283d', 4);
+            path(g, ticks, null, '#fff4bd', 2);
+        });
         const tacticStyles = {
             altar: ['#c6a6ff', 'M0 -16 11 0 0 16 -11 0Z'],
             meteor: [
@@ -1870,6 +1900,7 @@
                 vortexArt,
                 tornadoArt,
                 tacticSpark,
+                spellReticle,
                 sweepFootprint,
                 sweepTrail,
                 ...Object.values(tacticArt).flatMap((art) => Object.values(art)),
@@ -2212,6 +2243,18 @@
             setMode('manual');
             constrain();
         }
+        spellMarker.addEventListener(
+            'click',
+            () => {
+                if (!spellFocus) return;
+                cx = spellFocus.x;
+                cy = spellFocus.y;
+                setMode('manual');
+                constrain();
+                field.focus({ preventScroll: true });
+            },
+            on,
+        );
         function fieldPoint(e) {
             const r = field.getBoundingClientRect();
             return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -2393,7 +2436,7 @@
             const towers = b?.towers?.flatMap((lanes) => Object.values(lanes)) ?? [];
             return { base, mines, towers, station: b?.station };
         }
-        function drawMini(b, s) {
+        function drawMini(b, s, spell) {
             const mx = mini.width / W,
                 my = mini.height / mapHeight;
             const mapY = (y) => (y - minY) * my;
@@ -2536,9 +2579,6 @@
             }
             const tactic = b?.tacticalStation;
             if (tactic) {
-                const last = tactic.last;
-                const ageMs = tacticAgeMs(last, b.time);
-                const fresh = ageMs >= 0 && ageMs < tacticTiming.markerMs;
                 const recruitAge = b.time - (tactic.lastRecruit?.time ?? -Infinity);
                 m.save();
                 m.translate(tactic.x * mx, mapY(tactic.y));
@@ -2547,14 +2587,6 @@
                 if (recruitAge >= 0 && recruitAge < 2.4)
                     oval(m, 0, 0, 10, 10, 'transparent', '#fff5d7', 2);
                 m.restore();
-                if (fresh && Number.isFinite(last.x) && Number.isFinite(last.y)) {
-                    const color = tacticStyles[last.kind][0];
-                    const target = Battle.tacticPosition(last, ageMs);
-                    const x = target.x * mx;
-                    const y = mapY(target.y);
-                    oval(m, x, y, 8, 8, 'transparent', '#483b66', 4);
-                    oval(m, x, y, 8, 8, 'transparent', color, 2);
-                }
             }
             const w = Math.min((viewW / zoom) * mx, mini.width - 2),
                 h = Math.min((viewH / (zoom * K)) * my, mini.height - 2);
@@ -2566,6 +2598,28 @@
             m.strokeStyle = '#fff4c9';
             m.lineWidth = 1.6;
             m.strokeRect(left, top, w, h);
+            if (spell) {
+                const { cast, point, impact, color } = spell;
+                const x = point.x * mx,
+                    y = mapY(point.y),
+                    fromX = cast.sourceX * mx,
+                    fromY = mapY(cast.sourceY);
+                m.save();
+                m.beginPath();
+                m.moveTo(fromX, fromY);
+                m.lineTo(x, y);
+                m.lineWidth = 5;
+                m.strokeStyle = '#27283d';
+                m.stroke();
+                m.setLineDash([5, 3]);
+                m.lineWidth = 2.6;
+                m.strokeStyle = color;
+                m.stroke();
+                m.restore();
+                oval(m, fromX, fromY, 4, 4, color, '#27283d', 1.8);
+                oval(m, x, y, 8, 8, impact ? '#fff4bd' : '#27283d', '#27283d', 3);
+                oval(m, x, y, 8, 8, 'transparent', color, 2.4);
+            }
         }
         function updateCaptureCard(station, time) {
             const [allies, enemies] = station
@@ -2826,6 +2880,113 @@
         }
         function tacticAgeMs(last, time) {
             return last?.kind && Number.isFinite(last.time) ? (time - last.time) * 1000 : Infinity;
+        }
+        function spellCue(battle, time) {
+            const cast = battle?.tacticalStation?.last;
+            const ageMs = tacticAgeMs(cast, time);
+            if (
+                battle?.winner !== -1 ||
+                ageMs < 0 ||
+                ageMs >= tacticTiming.markerMs ||
+                !Number.isFinite(cast.sourceX)
+            )
+                return null;
+            const impact = Number.isFinite(cast.impact?.time) ? cast.impact : null;
+            return {
+                cast,
+                ageMs,
+                impact,
+                point: impact ?? Battle.tacticPosition(cast, ageMs),
+                color: tacticStyles[cast.kind][0],
+            };
+        }
+        const spellScreen = { x: 0, y: 0 };
+        function updateSpellMarker(spell) {
+            if (spell) camera.worldToScreenInto(spell.point.x, spell.point.y, 0, spellScreen);
+            const x = spellScreen.x,
+                y = spellScreen.y;
+            const offscreen = !!spell && (x < 0 || x > viewW || y < 0 || y > viewH);
+            if (spellMarker.hidden === offscreen) spellMarker.hidden = !offscreen;
+            spellFocus = offscreen ? spell.point : null;
+            if (!spellFocus) return;
+
+            const { cast, impact, color } = spell;
+            const lane = spellLanes[impact?.route ?? cast.route] ?? '전장';
+            const label = lane + (impact ? ' · 명중' : ' · 낙점');
+            if (spellLabel.textContent !== label) {
+                spellLabel.textContent = label;
+                spellMarker.setAttribute('aria-label', label + ' 위치 보기');
+            }
+            const side = cast.side === localSide ? 'ally' : 'enemy';
+            if (spellMarker.dataset.side !== side) spellMarker.dataset.side = side;
+            if (spellMarker.style.getPropertyValue('--spell-accent') !== color)
+                spellMarker.style.setProperty('--spell-accent', color);
+
+            // The upper tools and lower camera rail stay clear even on short landscape fields.
+            const top = Math.min(72, viewH * 0.42);
+            const bottom = Math.max(top + 1, viewH - 91);
+            const originX = viewW / 2;
+            const originY = (top + bottom) / 2;
+            const dx = x - originX,
+                dy = y - originY;
+            const edgeX = Math.max(1, originX - Math.min(68, viewW * 0.4));
+            const scale = Math.min(
+                dx === 0 ? Infinity : edgeX / Math.abs(dx),
+                dy === 0 ? Infinity : (bottom - originY) / Math.abs(dy),
+                1,
+            );
+            spellMarker.style.transform =
+                'translate(' +
+                Math.round(originX + dx * scale) +
+                'px,' +
+                Math.round(originY + dy * scale) +
+                'px) translate(-50%, -50%)';
+            spellArrow.style.transform =
+                'rotate(' + Math.round((Math.atan2(dy, dx) * 180) / Math.PI) + 'deg)';
+        }
+        function drawSpellCue(spell, visible) {
+            if (!spell) return;
+            const { cast, ageMs, impact, color } = spell;
+            if (impact && visible(impact.x, impact.y)) {
+                const hitAgeMs = ageMs - (impact.time - cast.time) * 1000;
+                const alpha = clamp01((1550 - hitAgeMs) / 400);
+                stampTactic(spellReticle, impact.x, impact.y * K, 0.88 / zoom, alpha);
+            }
+            if (ageMs >= 1000 || !visible(cast.sourceX, cast.sourceY)) return;
+            const dx = cast.x - cast.sourceX;
+            const dy = (cast.y - cast.sourceY) * K;
+            const length = Math.hypot(dx, dy);
+            if (length * zoom < 90) return;
+            const ux = dx / length,
+                uy = dy / length;
+            const alpha = clamp01((1000 - ageMs) / 300);
+            for (let i = 0; i < 2; i++) {
+                const reach = (36 + i * 14) / zoom;
+                const tipX = cast.sourceX + ux * reach;
+                const tipY = cast.sourceY * K - 20 + uy * reach;
+                for (const side of [-1, 1]) {
+                    const wingX = (ux * 7 + side * uy * 4.5) / zoom;
+                    const wingY = (uy * 7 - side * ux * 4.5) / zoom;
+                    tacticStroke(
+                        tipX - wingX,
+                        tipY - wingY,
+                        wingX,
+                        wingY,
+                        4.8 / zoom,
+                        '#27283d',
+                        alpha,
+                    );
+                    tacticStroke(
+                        tipX - wingX,
+                        tipY - wingY,
+                        wingX,
+                        wingY,
+                        2.6 / zoom,
+                        color,
+                        alpha,
+                    );
+                }
+            }
         }
         function drawTacticAltar(station) {
             const active = station.nextSpawn == null;
@@ -3525,12 +3686,11 @@
                         1,
                     );
                 }
-                if (spec.ability?.every)
-                    for (let i = 0; i < 4; i++) {
-                        const lit =
-                                i < (u.special?.gauge ?? 0) ||
-                                ['sweep', 'bowl'].includes(u.special?.phase),
-                            px = x + (i - 1.5) * 6;
+                if (spec.ability?.every) {
+                    const count = spec.ability.every - 1;
+                    for (let i = 0; i < count; i++) {
+                        const lit = i < (u.special?.gauge ?? 0) || u.special?.phase === 'sweep',
+                            px = x + (i - (count - 1) / 2) * 6;
                         if (gpu)
                             gpuDot(
                                 px,
@@ -3541,6 +3701,7 @@
                             );
                         else oval(c, px, cy - 6, 2.3, 2.3, lit ? '#ffce56' : '#524738');
                     }
+                }
             }
             if (wizard && u.spellKind) {
                 const ageMs = (time - u.spellAt) * 1000;
@@ -3937,6 +4098,8 @@
                 e = scene.economy,
                 s = structures(),
                 t = b?.time ?? 0;
+            const spell = spellCue(b, t);
+            updateSpellMarker(spell);
             c.setTransform(1, 0, 0, 1, 0, 0);
             c.clearRect(0, 0, field.width, field.height);
             if (gpu) drawTerrainTiles();
@@ -4284,6 +4447,7 @@
                 width: viewW,
                 height: viewH,
             });
+            drawSpellCue(spell, visible);
             const screenTop = cy * K - viewH / (2 * zoom),
                 screenBottom = cy * K + viewH / (2 * zoom);
             for (const n of drawables) {
@@ -4406,7 +4570,7 @@
                 if (!inHUD) drawLaunchCaption(launch);
             }
             if (miniAt < 0 || clock - miniAt > 0.12) {
-                drawMini(b, s);
+                drawMini(b, s, spell);
                 miniAt = clock;
             }
         }
@@ -4475,6 +4639,7 @@
                 field.remove();
                 captureCard.remove();
                 aiEquation.remove();
+                spellMarker.remove();
                 mini.remove();
                 controls.remove();
                 delete container.dataset.renderer;

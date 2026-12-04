@@ -26,7 +26,7 @@ function testField(type, opponentCount = 3) {
     const hits = [];
     const recordDamage = field.recordDamage.bind(field);
     field.recordDamage = (target, source, amount, style, ...detail) => {
-        if (source === attacker && amount > 0)
+        if ((source === attacker || source?.sourceId === attacker.id) && amount > 0)
             hits.push({ target, tick: field.tick, amount, style });
         recordDamage(target, source, amount, style, ...detail);
     };
@@ -38,27 +38,48 @@ function until(field, condition) {
     assert.ok(condition());
 }
 
-for (const [type, phase] of [
-    ['sweeper', 'sweep'],
-    ['bowler', 'bowl'],
-]) {
-    test(
-        type + ' lands four attacks at 200 ms intervals before the fifth starts its special',
-        () => {
-            const { field, attacker, hits } = testField(type);
-            until(field, () => attacker.special.phase === phase);
-            const ticks = [
-                ...new Set(hits.filter((hit) => hit.style === 'melee').map((hit) => hit.tick)),
-            ];
-            assert.equal(ticks.length, 4);
-            assert.deepEqual(
-                [...ticks.slice(1), attacker.special.startTick].map((tick, i) => tick - ticks[i]),
-                [2, 2, 2, 2],
-            );
-            if (type === 'bowler') until(field, () => field.specialBalls.length === 1);
-        },
+test('sweeper lands two attacks 300 ms apart and prepares the sweep on the third beat', () => {
+    const { field, attacker, hits } = testField('sweeper');
+    until(field, () => attacker.special.phase === 'sweep');
+    const ticks = [...new Set(hits.filter((hit) => hit.style === 'melee').map((hit) => hit.tick))];
+    assert.equal(ticks.length, 2);
+    assert.deepEqual(
+        [...ticks.slice(1), attacker.special.startTick].map((tick, i) => tick - ticks[i]),
+        [3, 3],
     );
-}
+});
+
+test('a bowler rolls its first attack at a close enemy and keeps rolling every 1.5 seconds', () => {
+    const {
+        field,
+        attacker,
+        opponents: [target],
+        hits,
+    } = testField('bowler', 1);
+    const arrivalDistance = attacker.radius + (target.radius ?? 6.5) + 1;
+    const rolls = [];
+    for (let tick = 0; tick < 40 && rolls.length < 3; tick++) {
+        Object.assign(target, {
+            x: attacker.x + arrivalDistance,
+            y: attacker.y,
+            vx: 0,
+            vy: 0,
+            z: 0,
+            vz: 0,
+        });
+        field.step(step);
+        if (field.specialBalls.some((ball) => ball.bornTick === field.tick)) rolls.push(field.tick);
+    }
+    assert.equal(rolls.length, 3);
+    assert.ok(rolls[0] <= 7);
+    assert.deepEqual(
+        rolls.slice(1).map((tick, i) => tick - rolls[i]),
+        [15, 15],
+    );
+    assert.equal(hits[0]?.target, target);
+    assert.equal(hits[0]?.tick, rolls[0]);
+    assert.ok(hits.every((hit) => hit.style === 'giantBlast'));
+});
 
 test('sweep hits each opponent once with one effect through the entire active window', () => {
     const { field, attacker, opponents, hits } = testField('sweeper');

@@ -305,7 +305,7 @@ globalThis.Battle = (() => {
         },
         sweeper: {
             name: '휩쓸기병',
-            description: '평타 4회 후 양주먹 휩쓸기',
+            description: '평타 두 번 뒤 세 번째 공격으로 휩쓸기',
             count: 2,
             affinity: ['shield', 'spear'],
             ...combatStats(9, 4.5),
@@ -313,13 +313,13 @@ globalThis.Battle = (() => {
             impactMass: 550,
             range: 40,
             speed: 75,
-            periodMs: 200,
+            periodMs: 300,
             windupMs: 100,
             push: 12,
             visualScale: 0.45,
             ability: {
                 kind: 'sweep',
-                every: 5,
+                every: 3,
                 splashRadius: 25,
                 splashRatio: 0.5,
                 radius: 115,
@@ -331,7 +331,7 @@ globalThis.Battle = (() => {
         },
         bowler: {
             name: '볼링병',
-            description: '평타 4회 후 볼링공 투구',
+            description: '1.5초마다 볼링공 굴리기',
             count: 2,
             affinity: ['shield', 'thrower'],
             ...combatStats(7.5, 4),
@@ -339,17 +339,13 @@ globalThis.Battle = (() => {
             impactMass: 500,
             range: 40,
             speed: 75,
-            periodMs: 200,
-            windupMs: 100,
+            periodMs: 1500,
             push: 12,
             visualScale: 0.42,
             ability: {
                 kind: 'bowl',
-                every: 5,
-                splashRadius: 25,
-                splashRatio: 0.5,
-                windupMs: 300,
-                swingMs: 200,
+                windupMs: 200,
+                swingMs: 100,
                 followMs: 300,
                 ball: {
                     radius: 37 * 0.42,
@@ -1136,20 +1132,44 @@ globalThis.Battle = (() => {
             }
             return true;
         },
-        bowl(f, u, s) {
-            const a = u.special;
-            if (a.phase !== 'bowl') return false;
+        bowl(f, u, s, target, { inRange }) {
+            const a = u.special,
+                timing = u.timing,
+                period = u.spec.periodMs;
+            if (a.phase === 'bowl' && f.tick >= a.endTick) phase(f, u, 'idle', 0);
+            if (a.phase !== 'bowl') {
+                if (!inRange || timing.recoil || !f.tickTime.charged(timing.attackCharge, period))
+                    return false;
+                a.released = false;
+                a.targetId = target.id;
+                [a.aimX, a.aimY] = direction(u, target.x, target.y);
+                phase(f, u, 'bowl', s.windupMs + s.swingMs + s.followMs);
+                timing.attackCharge = f.tickTime.spend(timing.attackCharge, period);
+                f.stats.attacks++;
+            }
             const release = durationTicks(f, s.windupMs) + durationTicks(f, s.swingMs);
             if (!a.released && f.tick - a.startTick >= release) {
                 a.released = true;
-                const cfg = s.ball,
-                    x = u.x + u.facing * 85 * u.spec.visualScale;
+                const cfg = s.ball;
+                const aimedTarget = lookup(f, a.targetId);
+                const releaseOffset = 85 * u.spec.visualScale;
+                // Start in front of the bowler, but before the target's collision circle at contact range.
+                const targetDepth = aimedTarget
+                    ? (aimedTarget.x - u.x) * a.aimX + (aimedTarget.y - u.y) * a.aimY
+                    : Infinity;
+                const offset = clamp(
+                    targetDepth - (aimedTarget?.radius ?? 6.5) - cfg.radius - 1,
+                    0,
+                    releaseOffset,
+                );
+                const x = u.x + a.aimX * offset,
+                    y = u.y + a.aimY * offset;
                 const ball = {
                     id: f.nextId++,
                     side: u.side,
                     route: u.route,
                     x,
-                    y: u.y,
+                    y,
                     z: 0,
                     vz: 0,
                     vx: a.aimX * cfg.speed,
@@ -1168,18 +1188,14 @@ globalThis.Battle = (() => {
                     impactRy: 0,
                     sourceId: u.id,
                     impactStartX: x,
-                    impactStartY: u.y,
+                    impactStartY: y,
                 };
                 f.specialBalls.push(ball);
-                f.effect('specialBowl', x, u.y, u.side, 0.3, {
+                f.effect('specialBowl', x, y, u.side, 0.3, {
                     dx: a.aimX,
                     dy: a.aimY,
                     radius: cfg.radius,
                 });
-            }
-            if (f.tick >= a.endTick) {
-                phase(f, u, 'idle', 0);
-                return false;
             }
             return true;
         },
@@ -1212,7 +1228,8 @@ globalThis.Battle = (() => {
             if (!a) return;
             if (['airborne', 'recover', 'roll', 'land'].includes(a.phase)) return;
             if (a.sustain.active) SustainedAttack.cut(f, a.sustain, s.sustain);
-            if (a.phase === 'bowl' && !a.released) a.gauge = s.every - 1;
+            if (a.phase === 'bowl' && !a.released)
+                u.timing.attackCharge = f.tickTime.start(u.spec.periodMs);
             if (a.phase === 'sweep') {
                 const elapsed = f.tick - a.startTick - durationTicks(f, s.windupMs);
                 if (elapsed <= 0) a.gauge = s.every - 1;
@@ -1236,22 +1253,11 @@ globalThis.Battle = (() => {
                 a = u.special;
             if (!s || !s.every) return false;
             if (a.gauge >= s.every - 1) {
-                if (s.kind === 'sweep') {
-                    a.gauge = 0;
-                    a.hits.length = 0;
-                    a.targetId = target.id;
-                    phase(f, u, 'sweep', s.windupMs + s.activeMs + s.recoverMs);
-                    return true;
-                }
-                if (s.kind === 'bowl') {
-                    a.gauge = 0;
-                    a.released = false;
-                    [a.aimX, a.aimY] = direction(u, target.x, target.y);
-                    phase(f, u, 'bowl', s.windupMs + s.swingMs + s.followMs);
-                    return true;
-                }
-            }
-            sweepBasic(f, u, target, s);
+                a.gauge = 0;
+                a.hits.length = 0;
+                a.targetId = target.id;
+                phase(f, u, 'sweep', s.windupMs + s.activeMs + s.recoverMs);
+            } else sweepBasic(f, u, target, s);
             return true;
         },
         rolling(u) {
@@ -1852,7 +1858,7 @@ globalThis.Battle = (() => {
                 facing,
                 timing: {
                     attackCharge: this.tickTime.start(
-                        type === 'wizard'
+                        type === 'wizard' || spec.ability?.kind === 'bowl'
                             ? spec.periodMs
                             : Math.max(0, spec.periodMs - Math.round(this.random(id) * 600)),
                     ),
@@ -2705,6 +2711,8 @@ globalThis.Battle = (() => {
                 casterId: wizardUnit.id,
                 time: this.time,
                 serial,
+                sourceX: wizardUnit.x,
+                sourceY: wizardUnit.y,
                 x,
                 y,
                 angle,
@@ -2728,10 +2736,15 @@ globalThis.Battle = (() => {
             const finish = () => {
                 camp.active = null;
             };
+            const hit = (unit, push, style) => {
+                const hp = unit.hp;
+                this.damage(unit, source, spec.damage, push, style);
+                if (unit.hp < hp && camp.last.impact?.time !== this.time)
+                    camp.last.impact = { x: unit.x, y: unit.y, route: unit.route, time: this.time };
+            };
             const blast = () => {
                 for (const u of enemies)
-                    if (distance2(u, center) <= spec.radius ** 2)
-                        this.damage(u, source, spec.damage, spec.push, 'defenseBlast', source);
+                    if (distance2(u, center) <= spec.radius ** 2) hit(u, spec.push, 'defenseBlast');
             };
             if (spell.kind === 'meteor') {
                 if (ageMs < spec.windupMs) return;
@@ -2748,8 +2761,7 @@ globalThis.Battle = (() => {
                 finish();
             } else if (spell.kind === 'laser') {
                 if (ageMs < spec.windupMs) return;
-                for (const u of enemies)
-                    if (inLaser(u, spell)) this.damage(u, source, spec.damage, 0, 'bolt');
+                for (const u of enemies) if (inLaser(u, spell)) hit(u, 0, 'bolt');
                 finish();
             } else if (spell.kind === 'lightning') {
                 if (ageMs < spell.step * spec.intervalMs) return;
@@ -2776,7 +2788,7 @@ globalThis.Battle = (() => {
                     seed: target.id,
                     count: spell.step,
                 });
-                this.damage(target, source, spec.damage, 0, 'bolt');
+                hit(target, 0, 'bolt');
                 spell.hits.push(target.id);
                 spell.fromX = target.x;
                 spell.fromY = target.y;
@@ -2784,8 +2796,7 @@ globalThis.Battle = (() => {
             } else if (spell.kind === 'tornado') {
                 if (ageMs < spell.step * spec.intervalMs) return;
                 for (const u of enemies)
-                    if (distance2(u, center) <= spec.radius ** 2)
-                        this.damage(u, source, spec.damage, 0, 'blast');
+                    if (distance2(u, center) <= spec.radius ** 2) hit(u, 0, 'blast');
                 if (++spell.step * spec.intervalMs > spec.durationMs) finish();
             }
         }
