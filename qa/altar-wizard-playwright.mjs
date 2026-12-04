@@ -32,6 +32,7 @@ try {
             const errors = [];
             page.on('pageerror', (error) => errors.push(error.message));
             await page.goto(new URL('?debug=1&ftue=0&seed=193', origin).href);
+            await page.waitForFunction(() => globalThis.Numori?.titleShowcase);
             await page.locator('#titleScreen [data-act="gameStart"]').click();
             await page.locator('[data-act="chooseAi"]').click();
             await page.locator('#difficulty [data-level="normal"]').click();
@@ -125,7 +126,9 @@ try {
             assert.equal(capture.unit.hp, 120);
             assert.equal(capture.unit.ready, !baseline);
             assert.equal(capture.last, null);
-            assert.match(await page.locator('#launchReceipt').innerText(), /마법사 합류/);
+            if (baseline)
+                assert.match(await page.locator('#launchReceipt').innerText(), /마법사 합류/);
+            else assert.equal(await page.locator('#launchReceipt').isVisible(), false);
             await page.screenshot({ path: `${out}/${name}-capture.png` });
             const idle = await frame(0);
             await page.locator('#world').screenshot({ path: `${out}/${name}-idle-field.png` });
@@ -139,7 +142,9 @@ try {
                 baseline ? 5000 : 100,
             );
             assert.ok(cast.unit.hp > 0 && cast.unit.hp < 120);
-            assert.match(await page.locator('#launchReceipt').innerText(), /마법사 시전/);
+            if (baseline)
+                assert.match(await page.locator('#launchReceipt').innerText(), /마법사 시전/);
+            else assert.equal(await page.locator('#launchReceipt').isVisible(), false);
             await page.screenshot({ path: `${out}/${name}-spell.png` });
             await page.locator('#world').screenshot({ path: `${out}/${name}-spell-field.png` });
             const comparison = await frame(22, true);

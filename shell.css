@@ -1076,7 +1076,7 @@ dialog label {
     text-align: center;
     pointer-events: none;
 }
-.field:has(> #frontRoutes) #launchReceipt:not([data-kind='capture'], [data-kind='wizard']) {
+.field:has(> #frontRoutes) #launchReceipt:not([data-kind='capture']) {
     bottom: calc(52px + var(--route-card-height) + 14px);
 }
 #launchReceipt .launch-equation {
@@ -1157,25 +1157,14 @@ dialog label {
         font-size: 11px;
     }
 }
-#launchReceipt:is([data-kind='capture'], [data-kind='wizard']) {
+#launchReceipt[data-kind='capture'] {
+    top: 46px;
+    bottom: auto;
     min-width: 0;
     padding: 2px 8px;
     font-size: 11px;
 }
-#launchReceipt[data-kind='capture'] {
-    top: 46px;
-    bottom: auto;
-}
-#launchReceipt[data-kind='wizard'] {
-    gap: 5px;
-    align-items: baseline;
-    bottom: 51px;
-    white-space: nowrap;
-}
-#launchReceipt[data-kind='wizard']:not([hidden]) {
-    display: flex;
-}
-#launchReceipt:is([data-kind='capture'], [data-kind='wizard']) strong {
+#launchReceipt[data-kind='capture'] strong {
     font-size: 12px;
 }
 #launchReceipt[data-kind='bridge'] .launch-equation {
