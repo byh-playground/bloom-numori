@@ -42,6 +42,7 @@ class Part(NamedTuple):
     angle: float = 0
     height: int | None = None
     top_slope: float = 0
+    detail_shift: tuple[int, int, int] | None = None
 
 
 class Face(NamedTuple):
@@ -51,6 +52,8 @@ class Face(NamedTuple):
     cheek_y: int
     at: tuple
     scale: float
+    angle: float = 0
+    scale_x: float | None = None
 
 
 # Dictionary order is paint order, independent of joint inheritance.
@@ -126,16 +129,16 @@ WIZARD_PANELS = {
 }
 
 WIZARD = {
-    "legL": Part("legL", (50, 145), 36, (71, 150)),
-    "legR": Part("legR", (91, 145), 38, (106, 150)),
+    "legL": Part("legL", (57, 147), 32, (71, 154), height=21),
+    "legR": Part("legR", (103, 147), 32, (117, 154), height=21),
     # The forehead overlaps the underside, leaving the brim visible at each temple.
-    "hat": Part("hat", (22, 8), 121, (86, 71)),
-    "body": Part("body", (46, 70), 96, (96, 148), None, height=80, top_slope=9),
-    "face": Face((194, 554, 906), 908, (99, 98), .185),
-    "cape": Part("cape", (39, 105), 103, (96, 116)),
-    "armL": Part("leftHand", (43, 108), 30, (65, 119)),
-    "weapon": Part("weapon", (121, 51), 37, (135, 115), "hand"),
-    "hand": Part("rightHand", (122, 103), 25, (134, 115)),
+    "hat": Part("hat", (26, 8), 125, (90, 74), height=91),
+    "body": Part("body", (50, 72), 100, (96, 148), None, height=80, top_slope=9),
+    "face": Face((194, 554, 906), 908, (108, 97), .185, angle=6.5, scale_x=.214),
+    "cape": Part("cape", (29, 99), 120, (111, 111), height=53, detail_shift=(69, 82, 11)),
+    "armL": Part("leftHand", (54, 114), 25, (70, 126), height=23),
+    "weapon": Part("weapon", (129, 63), 40, (142, 115), "hand", angle=-15, height=73),
+    "hand": Part("rightHand", (129, 103), 25, (142, 115)),
 }
 
 
@@ -154,18 +157,35 @@ def face_layers(sheet, face):
     # A common source window around corresponding cheek landmarks keeps
     # eyes and mouth in place as their silhouettes change between states.
     variants = []
+    scale_x = face.scale_x or face.scale
+    center = (round(150 * scale_x), round(128 * face.scale))
     for x in face.cheek_x:
         panel = clean_panel(sheet, (x - 150, face.cheek_y - 128,
                                     x + 150, face.cheek_y + 80))
-        size = tuple(round(n * face.scale) for n in panel.size)
-        variants.append(panel.resize(size, RESAMPLE))
+        size = (round(panel.width * scale_x), round(panel.height * face.scale))
+        image = panel.resize(size, RESAMPLE)
+        if face.angle:
+            image = image.rotate(face.angle, Image.Resampling.BICUBIC, center=center)
+        variants.append(image)
     union = variants[0].getchannel("A")
     for variant in variants[1:]:
         union = ImageChops.lighter(union, variant.getchannel("A"))
     bounds = union.getbbox()
-    at = (face.at[0] - round(150 * face.scale) + bounds[0],
-          face.at[1] - round(128 * face.scale) + bounds[1])
+    at = (face.at[0] - center[0] + bounds[0], face.at[1] - center[1] + bounds[1])
     return at, [variant.crop(bounds) for variant in variants]
+
+
+def shift_detail(image, original, target, radius):
+    """Rebalance the sides of a part while retaining the scale of its clasp."""
+    width, height = image.size
+    source_edges = (0, original - radius, original + radius, width)
+    target_edges = (0, target - radius, target + radius, width)
+    mesh = []
+    for left, right, start, end in zip(
+        source_edges, source_edges[1:], target_edges, target_edges[1:]
+    ):
+        mesh.append(((start, 0, end, height), (left, 0, left, height, right, height, right, 0)))
+    return image.transform(image.size, Image.Transform.MESH, mesh, Image.Resampling.BICUBIC)
 
 
 def pack_actors(actors, panels, atlas_size):
@@ -213,6 +233,8 @@ def pack_actors(actors, panels, atlas_size):
                         (0, left, 0, height, part.width, height, part.width, 0),
                         Image.Resampling.BICUBIC,
                     )
+                if part.detail_shift:
+                    image = shift_detail(image, *part.detail_shift)
                 node = dict(id=name, parent=part.parent, pivot=part.pivot,
                             at=part.at, rect=store(image))
             if role == "archer" and name == "weapon":
