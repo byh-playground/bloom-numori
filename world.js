@@ -3656,6 +3656,30 @@
             }
             rigStats.direct++;
         }
+        function drawBowlingTrail(ball) {
+            if (reducedMotion.matches) return;
+            const vy = ball.vy * K;
+            const speed = Math.hypot(ball.vx, vy);
+            if (speed < 80) return;
+            const dx = ball.vx / speed,
+                dy = vy / speed,
+                length = Math.min(48, speed * 0.13),
+                alpha = Math.min(0.56, (speed - 80) / 350);
+            const endX = ball.x - dx * ball.radius,
+                endY = ball.y * K - dy * ball.radius;
+            for (const side of [-1, 1]) {
+                const offset = side * ball.radius * 0.44;
+                tacticStroke(
+                    endX - dx * length - dy * offset,
+                    endY - dy * length + dx * offset,
+                    dx * length,
+                    dy * length,
+                    2.4,
+                    '#fff0b3',
+                    alpha,
+                );
+            }
+        }
         function drawSpecialBall(ball) {
             const image = globalThis.NumoriSpecialRigImage,
                 rect = globalThis.NumoriSpecialRigData.roles.bowler.find(
@@ -3799,7 +3823,29 @@
                     alpha,
                 );
                 stampTactic(tacticSpark, f.x, y - 18, 0.8, alpha);
-            } else if (['specialPunch', 'specialRollHit', 'specialBowl'].includes(f.kind))
+            } else if (f.kind === 'specialRollHit') {
+                const dx = f.dx ?? 0,
+                    dy = f.dy ?? 0,
+                    radius = f.radius ?? 24,
+                    flash = Math.min(1, alpha * 1.65);
+                stampTactic(tacticSpark, f.x, y - 12, 1.2, flash);
+                const reduced = reducedMotion.matches,
+                    spread = reduced ? 0.32 : 0.32 + (1 - alpha) * 0.6;
+                for (let ray = reduced ? 0 : -1; ray <= (reduced ? 0 : 1); ray++) {
+                    const lineX = dx - dy * ray * 0.45,
+                        lineY = (dy + dx * ray * 0.45) * K,
+                        reach = radius * (ray === 0 ? 1.05 : 0.68);
+                    tacticStroke(
+                        f.x + lineX * radius * spread,
+                        y - 12 + lineY * radius * spread,
+                        lineX * reach,
+                        lineY * reach,
+                        ray === 0 ? 3.4 : 2.5,
+                        ray === 0 ? '#fff1a1' : '#ffc476',
+                        flash,
+                    );
+                }
+            } else if (f.kind === 'specialPunch' || f.kind === 'specialBowl')
                 stampTactic(tacticSpark, f.x, y - 12, 1.2, alpha);
         }
         function drawAnimated(u, type, facing, x, y, scale, time, near) {
@@ -4063,6 +4109,8 @@
                 bottom = cy * K + viewH / (zoom * 2) + 175;
             const visible = (x, y) => x >= left && x <= right && y * K >= top && y * K <= bottom;
             drawRouteCue(left, right, top, bottom);
+            for (const ball of b?.specialBalls ?? [])
+                if (visible(ball.x, ball.y)) drawBowlingTrail(ball);
             combatFx?.drawGround(c, b, {
                 gpu,
                 zoom,
