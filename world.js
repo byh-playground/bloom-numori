@@ -2017,12 +2017,19 @@
                 };
             }
             if (clash) {
-                trackedUnitId = clash.u.id;
-                return {
-                    x: (clash.u.x + clash.target.x) / 2,
-                    y: (clash.u.y + clash.target.y) / 2,
-                    wizard: clash.u.type === 'wizard' || clash.target.type === 'wizard',
-                };
+                const { u, target } = clash;
+                trackedUnitId = u.id;
+                const wizard = u.type === 'wizard' ? u : target.type === 'wizard' ? target : null;
+                if (wizard) {
+                    const scale = fightZoom();
+                    // A long-range duel can put both units outside a midpoint shot.
+                    if (
+                        Math.abs(u.x - target.x) * scale > viewW * 0.72 ||
+                        Math.abs(u.y - target.y) * K * scale > viewH * 0.62
+                    )
+                        return { x: wizard.x, y: wizard.y };
+                }
+                return { x: (u.x + target.x) / 2, y: (u.y + target.y) / 2 };
             }
             // Keep the same marching animal while it stays close to its army's front.
             const front = advance ?? enemy;
@@ -2035,7 +2042,7 @@
                         ? trackedUnit
                         : front;
                 trackedUnitId = u.id;
-                return { x: u.x + (u.side ? -1 : 1) * 28, y: u.y, wizard: u.type === 'wizard' };
+                return { x: u.x + (u.side ? -1 : 1) * 28, y: u.y };
             }
             trackedUnitId = null;
             const mine = b.mines?.find((m) => m.claimant >= 0) ?? b.mines?.[0];
@@ -2046,12 +2053,10 @@
                 tracked = battleSubject();
                 nextScan = clock + 0.24;
             }
-            const desiredZoom =
-                fightZoom(tracked.siege) * (tracked.wizard && viewH < 320 ? 0.88 : 1);
-            const headroom = tracked.wizard
-                ? Math.min(58, viewH * 0.19) / desiredZoom
-                : (tracked.siege ? 50 : 17) - Math.min(18, viewH * 0.07) / desiredZoom;
-            const desiredY = tracked.y - headroom / K;
+            const desiredZoom = fightZoom(tracked.siege);
+            const desiredY =
+                tracked.y +
+                ((tracked.siege ? -50 : -17) + Math.min(18, viewH * 0.07) / desiredZoom) / K;
             if (snap) {
                 cx = tracked.x;
                 cy = desiredY;
@@ -3441,7 +3446,7 @@
                 image = wizard ? globalThis.NumoriWizardRigImage : globalThis.NumoriSpecialRigImage;
             if (!image || alpha <= 0) return;
             const team = relativeSide(u.side),
-                shadowScale = wizard ? 2.2 : spec.radius / 17;
+                shadowScale = wizard ? 2.4 * scale : spec.radius / 17;
             if (gpu) {
                 gpuSprite(actorShadow, x, y, shadowScale, 1, 0, alpha * 0.8);
                 if (!wizard && u.deathAt == null)
