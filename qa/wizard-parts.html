@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>넘모리 · 마법사 파츠 시트</title>
+        <link rel="preload" as="image" href="../assets/wizard-rig.webp" />
+        <style>
+            :root {
+                color-scheme: light;
+                --ink: #263c32;
+                --quiet: #4e6356;
+                --line: #c5d0be;
+                --paper: #f9f7eb;
+                --card: #fffdf6;
+                --green: #285947;
+                --mint: #e4eddf;
+            }
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: var(--paper);
+                color: var(--ink);
+                font-family: system-ui, 'Malgun Gothic', sans-serif;
+                line-height: 1.45;
+            }
+            main {
+                max-width: 1136px;
+                margin: auto;
+                padding: clamp(14px, 3vw, 34px);
+            }
+            h1,
+            h2,
+            h3,
+            p {
+                margin: 0;
+            }
+            h1 {
+                font-size: clamp(24px, 4vw, 36px);
+                letter-spacing: -0.045em;
+            }
+            h2 {
+                font-size: 18px;
+                letter-spacing: -0.03em;
+            }
+            h3 {
+                font-size: 14px;
+            }
+            .header {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 16px;
+            }
+            .header nav {
+                display: flex;
+                gap: 5px;
+                flex-wrap: wrap;
+            }
+            .layout {
+                display: grid;
+                grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+                align-items: start;
+                gap: 12px;
+            }
+            .panel {
+                min-width: 0;
+                border: 1px solid var(--line);
+                background: var(--card);
+                padding: 12px;
+                border-radius: 8px;
+            }
+            .panel > h2 {
+                margin-bottom: 8px;
+            }
+            .hero {
+                display: block;
+                width: 100%;
+                height: auto;
+                background: #edf1dd;
+                border: 1px solid var(--line);
+                border-radius: 5px;
+            }
+            .actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 5px;
+                margin: 8px 0 12px;
+            }
+            .actions button {
+                flex: 1 1 42px;
+            }
+            .actions button:last-child {
+                flex-basis: 80px;
+            }
+            button,
+            .download {
+                font: inherit;
+                font-size: 13px;
+                font-weight: 700;
+                color: var(--green);
+                border: 1px solid #a8beac;
+                border-radius: 4px;
+                background: var(--card);
+                padding: 7px 8px;
+                min-width: 40px;
+                min-height: 44px;
+                cursor: pointer;
+                text-align: center;
+            }
+            button[aria-pressed='true'] {
+                background: var(--green);
+                color: white;
+                border-color: var(--green);
+            }
+            button:focus-visible,
+            .download:focus-visible,
+            summary:focus-visible {
+                outline: 2px solid #8a561b;
+                outline-offset: 2px;
+            }
+            .download {
+                text-decoration: none;
+                display: inline-flex;
+                align-items: center;
+                min-height: 40px;
+            }
+            .field {
+                border: 1px solid var(--line);
+                border-radius: 5px;
+                background: linear-gradient(#bed89f 0 43%, #e9daaa 43% 79%, #bad598 79% 100%);
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 4px;
+                margin-top: 6px;
+                padding: 3px 5px 4px;
+            }
+            .field figure {
+                margin: 0;
+                text-align: center;
+            }
+            .field canvas {
+                width: 80px;
+                max-width: 100%;
+                height: auto;
+                display: block;
+                margin: auto;
+            }
+            .field figcaption {
+                font-size: 12px;
+                font-weight: 700;
+                color: #354735;
+            }
+            .parts {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 6px;
+            }
+            .part {
+                min-width: 0;
+                margin: 0;
+                background: var(--mint);
+                border: 1px solid #d3dfcf;
+                border-radius: 4px;
+                overflow: hidden;
+                text-align: center;
+            }
+            .part canvas {
+                width: 100%;
+                height: auto;
+                display: block;
+                background: #f9fbf2;
+            }
+            .part figcaption {
+                font-size: 12px;
+                padding: 4px 2px;
+                min-height: 25px;
+                overflow-wrap: anywhere;
+            }
+            details {
+                border-top: 1px solid var(--line);
+                margin-top: 10px;
+            }
+            summary {
+                cursor: pointer;
+                min-height: 44px;
+                padding: 11px 1px;
+                font-size: 13px;
+                font-weight: 750;
+                color: var(--green);
+            }
+            .source {
+                display: block;
+                width: 100%;
+                height: auto;
+                border: 1px solid var(--line);
+                border-radius: 4px;
+                background: #faf5e6;
+            }
+            .error {
+                display: block;
+                padding: 12px;
+                background: #f9e1d6;
+                color: #6e291f;
+                margin-bottom: 12px;
+            }
+            .error[hidden] {
+                display: none;
+            }
+            @media (max-width: 730px) {
+                .layout {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+                .panel {
+                    padding: 8px;
+                }
+                .actions {
+                    margin-bottom: 9px;
+                }
+            }
+            @media (max-width: 370px) {
+                .parts {
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                }
+                .actions button {
+                    padding-inline: 4px;
+                }
+                .actions button:last-child {
+                    flex-basis: 64px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <header class="header">
+                <h1>넘모리 마법사 파츠 시트</h1>
+                <nav aria-label="시안 자료">
+                    <a
+                        class="download"
+                        href="https://raw.githubusercontent.com/byh-playground/bloom-numori/8f59b09772458711f27dac1f6fc466d4cfe1e6c9/assets/geometry-character-sheet.webp"
+                        >기존 도형 친구들</a
+                    >
+                    <a
+                        class="download"
+                        href="../assets/source/actors/wizard.png"
+                        download="wizard.png"
+                        >원본 PNG 받기</a
+                    >
+                </nav>
+            </header>
+            <p id="error" class="error" role="alert" hidden></p>
+            <div class="layout">
+                <section class="panel" aria-labelledby="assembly-title">
+                    <h2 id="assembly-title">조립과 동작</h2>
+                    <canvas
+                        class="hero"
+                        width="420"
+                        height="280"
+                        id="assembly"
+                        aria-label="마법사 파츠 조립 미리보기"
+                    ></canvas>
+                    <div class="actions" role="group" aria-label="미리보기 동작">
+                        <button type="button" data-motion="idle" aria-pressed="true">대기</button>
+                        <button type="button" data-motion="walk" aria-pressed="false">이동</button>
+                        <button type="button" data-motion="cast" aria-pressed="false">시전</button>
+                        <button type="button" data-motion="hurt" aria-pressed="false">피격</button>
+                        <button type="button" id="pivots" aria-pressed="false">관절 보기</button>
+                    </div>
+                    <h3>전장 크기 비교</h3>
+                    <div class="field">
+                        <figure>
+                            <canvas
+                                id="small-wizard"
+                                width="80"
+                                height="73"
+                                aria-hidden="true"
+                            ></canvas>
+                            <figcaption>마법사</figcaption>
+                        </figure>
+                        <figure>
+                            <canvas
+                                id="small-thrower"
+                                width="80"
+                                height="73"
+                                aria-hidden="true"
+                            ></canvas>
+                            <figcaption>투척병</figcaption>
+                        </figure>
+                        <figure>
+                            <canvas
+                                id="small-worker"
+                                width="80"
+                                height="73"
+                                aria-hidden="true"
+                            ></canvas>
+                            <figcaption>일꾼</figcaption>
+                        </figure>
+                    </div>
+                </section>
+                <section class="panel" aria-labelledby="parts-title">
+                    <h2 id="parts-title">분리 파츠</h2>
+                    <div class="parts" id="parts"></div>
+                    <details>
+                        <summary>원본 파츠 시트</summary>
+                        <img
+                            class="source"
+                            loading="lazy"
+                            src="../assets/source/actors/wizard.png"
+                            alt="마법사 투명 원본에 조립 예시, 몸통과 장비, 손발, 표정이 분리되어 있다"
+                        />
+                    </details>
+                </section>
+            </div>
+        </main>
+        <script src="../rig-data.js"></script>
+        <script src="../actor-rig.js"></script>
+        <script src="../special-motion.js"></script>
+        <script src="../wizard-rig.generated.js"></script>
+        <script>
+            (() => {
+                'use strict';
+                const wizardImage = new Image(),
+                    geometryImage = new Image();
+                const data = globalThis.NumoriWizardRigData;
+                const { matrix, multiply, point, sample, gaitMs } = globalThis.NumoriSpecialMotion;
+                const parts = data.roles.wizard;
+                const identity = [1, 0, 0, 1, 0, 0];
+                const byName = new Map(parts.map((part) => [part.id, part]));
+                const labels = {
+                    body: '몸통',
+                    face: '기본 표정',
+                    hat: '모자',
+                    cape: '망토',
+                    cloak: '망토',
+                    armL: '왼손',
+                    hand: '오른손',
+                    legL: '왼발',
+                    legR: '오른발',
+                    weapon: '지팡이',
+                    attack: '시전 표정',
+                    hurt: '피격 표정',
+                };
+                const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+                const motionButtons = Array.from(document.querySelectorAll('[data-motion]'));
+                const pivotButton = document.getElementById('pivots');
+                const assembly = document.getElementById('assembly');
+                const miniWizard = document.getElementById('small-wizard');
+                const miniThrower = document.getElementById('small-thrower');
+                const miniWorker = document.getElementById('small-worker');
+                let motion = 'idle',
+                    animationStart = performance.now();
+
+                const clamp = (value) => Math.max(0, Math.min(1, value));
+                const ease = (value) => {
+                    const p = clamp(value);
+                    return p * p * (3 - 2 * p);
+                };
+                function castSample(time) {
+                    const load = ease(time / 350) * (1 - ease((time - 350) / 180));
+                    const cast = ease((time - 350) / 145) * (1 - ease((time - 600) / 310));
+                    const movement = {
+                        body: [-3 * load + 3 * cast, 2 * load, -0.045 * load + 0.055 * cast],
+                        hat: [0, -0.9 * cast, -0.045 * cast],
+                        cape: [0, 0, -0.11 * cast],
+                        cloak: [0, 0, -0.11 * cast],
+                        armL: [-2 * cast, -2 * load, -0.12 * cast],
+                        hand: [
+                            -1.5 * load + 8.5 * cast,
+                            -3 * load - 2 * cast,
+                            -0.18 * load + 1.12 * cast,
+                        ],
+                    };
+                    const maps = {};
+                    function world(part) {
+                        if (maps[part.id]) return maps[part.id];
+                        const parent = byName.get(part.parent);
+                        const local = movement[part.id]
+                            ? matrix(part.pivot, ...movement[part.id])
+                            : identity;
+                        const planted = part.id === 'legL' || part.id === 'legR';
+                        return (maps[part.id] = multiply(
+                            parent && !planted ? world(parent) : identity,
+                            local,
+                        ));
+                    }
+                    parts.forEach(world);
+                    return {
+                        maps,
+                        root: identity,
+                        order: parts.map((part) => part.id),
+                        hidden: new Set(),
+                        expression: cast > 0.15 ? 'attack' : 'neutral',
+                    };
+                }
+
+                function wizardPose(clip, time) {
+                    if (clip === 'cast') return castSample(reduced.matches ? 500 : time % 1900);
+                    if (clip === 'walk')
+                        return sample(
+                            'wizard',
+                            parts,
+                            'walk',
+                            reduced.matches ? 165 : time % gaitMs,
+                        );
+                    if (clip === 'hurt')
+                        return sample('wizard', parts, 'hurt', reduced.matches ? 210 : time % 1450);
+                    return sample('wizard', parts, 'idle', reduced.matches ? 0 : time % 5026);
+                }
+
+                function shadow(ctx, x, y, scale) {
+                    ctx.fillStyle = 'rgba(54,68,40,.20)';
+                    ctx.beginPath();
+                    ctx.ellipse(x, y + 3 * scale, 34 * scale, 8 * scale, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                function renderWizard(canvas, pose, scale, footY, joints) {
+                    const ctx = canvas.getContext('2d');
+                    const x = canvas.width / 2;
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    if (canvas === assembly) {
+                        ctx.fillStyle = '#e2e9d0';
+                        ctx.fillRect(0, footY - 42, canvas.width, canvas.height);
+                        ctx.fillStyle = '#dbe6c5';
+                        ctx.fillRect(0, footY + 31, canvas.width, 1);
+                    }
+                    shadow(ctx, x, footY, scale);
+                    ctx.save();
+                    ctx.translate(x, footY);
+                    ctx.scale(scale, scale);
+                    ctx.translate(-data.foot[0], -data.foot[1]);
+                    for (const id of pose.order) {
+                        if (pose.hidden.has(id)) continue;
+                        const part = byName.get(id);
+                        const [sx, sy, w, h] = part.variants?.[pose.expression] ?? part.rect;
+                        ctx.save();
+                        ctx.transform(...multiply(pose.root, pose.maps[id]));
+                        ctx.drawImage(wizardImage, sx, sy, w, h, ...part.at, w, h);
+                        ctx.restore();
+                    }
+                    if (joints) {
+                        for (const part of parts) {
+                            const [x, y] = point(
+                                multiply(pose.root, pose.maps[part.id]),
+                                ...part.pivot,
+                            );
+                            ctx.beginPath();
+                            ctx.arc(x, y, 2.15, 0, Math.PI * 2);
+                            ctx.fillStyle = '#fff3be';
+                            ctx.strokeStyle = '#405b48';
+                            ctx.lineWidth = 1.4;
+                            ctx.fill();
+                            ctx.stroke();
+                        }
+                    }
+                    ctx.restore();
+                }
+
+                function createPartTiles() {
+                    const target = document.getElementById('parts');
+                    for (const part of parts) {
+                        const views = [
+                            [part.id, part.rect],
+                            ...Object.entries(part.variants ?? {}),
+                        ];
+                        for (const [name, [sx, sy, w, h]] of views) {
+                            const figure = document.createElement('figure');
+                            figure.className = 'part';
+                            const canvas = document.createElement('canvas');
+                            canvas.width = 112;
+                            canvas.height = 91;
+                            canvas.setAttribute('aria-hidden', 'true');
+                            const scale = Math.min(96 / w, 75 / h);
+                            canvas
+                                .getContext('2d')
+                                .drawImage(
+                                    wizardImage,
+                                    sx,
+                                    sy,
+                                    w,
+                                    h,
+                                    (112 - w * scale) / 2,
+                                    (91 - h * scale) / 2,
+                                    w * scale,
+                                    h * scale,
+                                );
+                            const caption = document.createElement('figcaption');
+                            caption.textContent = labels[name] ?? name;
+                            figure.append(canvas, caption);
+                            target.append(figure);
+                        }
+                    }
+                }
+
+                function drawComparison(rig, canvas, type, time) {
+                    const ctx = canvas.getContext('2d');
+                    const foot = globalThis.NumoriRigData.foot;
+                    ctx.clearRect(0, 0, 80, 73);
+                    shadow(ctx, 40, 58, 0.32);
+                    ctx.save();
+                    ctx.translate(40, 58);
+                    ctx.scale(0.32, 0.32);
+                    ctx.translate(-foot[0], -foot[1]);
+                    rig.draw(ctx, type, 'idle', reduced.matches ? 0 : (time % 1700) / 1700);
+                    ctx.restore();
+                }
+
+                function initialize() {
+                    createPartTiles();
+                    const rig = globalThis.NumoriActorRig.create(
+                        globalThis.NumoriRigData,
+                        geometryImage,
+                    );
+                    let pending = 0;
+                    function requestDraw() {
+                        if (!pending) pending = requestAnimationFrame(frame);
+                    }
+                    motionButtons.forEach((button) =>
+                        button.addEventListener('click', () => {
+                            motion = button.dataset.motion;
+                            animationStart = performance.now();
+                            motionButtons.forEach((control) =>
+                                control.setAttribute('aria-pressed', String(control === button)),
+                            );
+                            requestDraw();
+                        }),
+                    );
+                    pivotButton.addEventListener('click', () => {
+                        pivotButton.setAttribute(
+                            'aria-pressed',
+                            String(pivotButton.getAttribute('aria-pressed') !== 'true'),
+                        );
+                        requestDraw();
+                    });
+                    reduced.addEventListener('change', requestDraw);
+                    function frame(now) {
+                        pending = 0;
+                        const pose = wizardPose(motion, Math.max(0, now - animationStart));
+                        renderWizard(
+                            assembly,
+                            pose,
+                            1.27,
+                            233,
+                            pivotButton.getAttribute('aria-pressed') === 'true',
+                        );
+                        renderWizard(miniWizard, pose, 0.32, 58, false);
+                        drawComparison(rig, miniThrower, 'thrower', now);
+                        drawComparison(rig, miniWorker, 'worker', now);
+                        if (!reduced.matches) requestDraw();
+                    }
+                    document.documentElement.dataset.ready = 'true';
+                    requestDraw();
+                }
+
+                wizardImage.src = '../assets/wizard-rig.webp';
+                geometryImage.src = '../assets/geometry-rig.webp';
+                Promise.all([wizardImage.decode(), geometryImage.decode()])
+                    .then(initialize)
+                    .catch((error) => {
+                        const output = document.getElementById('error');
+                        output.hidden = false;
+                        output.textContent = '파츠를 불러오지 못했습니다.';
+                        console.error(error);
+                    });
+            })();
+        </script>
+    </body>
+</html>

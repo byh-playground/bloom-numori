@@ -48,8 +48,8 @@ def local_source(origin, url):
 
 def runtime_files():
     entry = ROOT / "index.html"
-    # Standalone review entry, never loaded by the actual game.
-    entries = (entry, ROOT / "qa/impact-feel-preview.html")
+    # Standalone review entries, never loaded by the actual game.
+    entries = (entry, ROOT / "qa/impact-feel-preview.html", ROOT / "qa/wizard-parts.html")
     files = set(entries)
     pending = []
     for page in entries:
