@@ -375,12 +375,13 @@ globalThis.Battle = (() => {
         ...combatStats(1.2, 0),
         radius: 13,
         impactMass: 130,
-        range: 175,
+        range: 750,
         speed: 45,
         periodMs: wizardPeriodMs,
         lifeMs: 3 * wizardPeriodMs,
-        visualScale: 0.9,
+        visualScale: 0.42,
     });
+    const wizardRange2 = (target) => (wizard.range + (target.radius ?? 0)) ** 2;
     const allTypes = Object.freeze({ ...types, ...specialTypes, wizard });
     const specialKeys = Object.keys(specialTypes);
     const combinationWeights = (a, b) =>
@@ -2003,18 +2004,20 @@ globalThis.Battle = (() => {
             this.metrics.searches++;
             let target = null;
             let best = Infinity;
+            const isWizard = u.type === 'wizard';
             const tower = this.towers[1 - u.side][u.route];
             const separatedLanes =
-                Math.abs(u.x - tower.x) < 175 ||
-                Math.abs(u.x - this.towers[u.side][u.route].x) < 175;
+                !isWizard &&
+                (Math.abs(u.x - tower.x) < 175 ||
+                    Math.abs(u.x - this.towers[u.side][u.route].x) < 175);
             const facing = u.side === 0 ? 1 : -1;
-            const beforeTower = tower.hp > 0 && (u.x - tower.x) * facing < 0;
+            const beforeTower = !isWizard && tower.hp > 0 && (u.x - tower.x) * facing < 0;
             for (const foe of near) {
                 if (foe.hp <= 0) continue;
                 if (separatedLanes && foe.route !== u.route) continue;
                 if (beforeTower && (foe.x - tower.x) * facing > tower.radius) continue;
                 const distance = distance2(u, foe);
-                if (distance > radius * radius) continue;
+                if (distance > (isWizard ? wizardRange2(foe) : radius * radius)) continue;
                 // A cavalry unit can slip around a front line to catch a nearby ranged unit.
                 // It still fights the nearest enemy when an opponent closes to contact.
                 const flank =
@@ -2424,12 +2427,23 @@ globalThis.Battle = (() => {
         advanceUnit(u, dt) {
             const s = u.spec,
                 foeBase = this.bases[1 - u.side],
-                dir = u.side === 0 ? 1 : -1;
+                dir = u.side === 0 ? 1 : -1,
+                isWizard = u.type === 'wizard';
             const tower = this.towers[1 - u.side][u.route],
                 gate = tower.x - dir * tower.radius * 0.55;
             const waitingAtTower = tower.hp > 0 && (u.x - tower.x) * dir < 0;
-            if (u.target && (u.target.hp <= 0 || distance2(u, u.target) > 65000)) u.target = null;
-            if (waitingAtTower && u.target && (u.target.x - tower.x) * dir > tower.radius)
+            if (
+                u.target &&
+                (u.target.hp <= 0 ||
+                    distance2(u, u.target) > (isWizard ? wizardRange2(u.target) : 65000))
+            )
+                u.target = null;
+            if (
+                !isWizard &&
+                waitingAtTower &&
+                u.target &&
+                (u.target.x - tower.x) * dir > tower.radius
+            )
                 u.target = null;
             const timing = u.timing;
             if (this.impactPhysics.driven(u) && !SpecialCombat.rolling(u)) {
@@ -2478,11 +2492,14 @@ globalThis.Battle = (() => {
                 waypoint = road[u.waypoint];
             }
             const approachTower =
+                !isWizard &&
                 waitingAtTower &&
                 (u.route === 'bridge' || (u.waypoint - 3) * dir > 0) &&
                 (tower.x - u.x) * dir <= Math.max(165, s.range + tower.radius + 8);
             const nearBase =
-                !waitingAtTower && distance2(u, foeBase) < (s.range + foeBase.radius + 6) ** 2;
+                !isWizard &&
+                !waitingAtTower &&
+                distance2(u, foeBase) < (s.range + foeBase.radius + 6) ** 2;
             const target = u.target || (approachTower ? tower : nearBase ? foeBase : null);
             u.structureTarget = target?.isStructure ? target : null;
             let gx, gy;
@@ -2524,7 +2541,7 @@ globalThis.Battle = (() => {
                 timing.windup = this.tickTime.advance(timing.windup);
                 if (!timing.windup && target && d < range + 14) this.strike(u, target);
             } else if (
-                u.type !== 'wizard' &&
+                !isWizard &&
                 inRange &&
                 this.tickTime.charged(timing.attackCharge, s.periodMs)
             ) {
@@ -2629,18 +2646,17 @@ globalThis.Battle = (() => {
                 !unit.timing.recoil &&
                 !this.impactPhysics.driven(unit)
             ) {
-                const inRange = (enemy) =>
-                    enemy?.hp > 0 &&
-                    distance2(unit, enemy) <= (wizard.range + (enemy.radius ?? 0)) ** 2;
-                const target = inRange(unit.target) ? unit.target : this.acquire(unit);
-                if (inRange(target)) {
-                    const enemies = this.units.filter(
-                        (enemy) => enemy.side !== unit.side && inRange(enemy),
-                    );
-                    unit.facing = Math.sign(target.x - unit.x) || unit.facing;
+                const enemies = this.units.filter(
+                    (enemy) =>
+                        enemy.side !== unit.side &&
+                        enemy.hp > 0 &&
+                        distance2(unit, enemy) <= wizardRange2(enemy),
+                );
+                if (enemies.length) {
                     unit.timing.attackCharge = 0;
                     this.stats.attacks++;
                     this.castTactic(unit, enemies, dt);
+                    unit.facing = Math.sign(camp.last.x - unit.x) || unit.facing;
                 }
             }
             unit.hp = remaining;

@@ -340,7 +340,7 @@ test('guest recruits a giant on the lower lane and both peers agree on its kind 
     }
 });
 
-test('both peers resolve an upper altar wizard and its spells on the same ticks', () => {
+test('both peers resolve the upper altar wizard casting across fronts on the same ticks', () => {
     const p = pair();
     try {
         p.host.open();
@@ -359,7 +359,10 @@ test('both peers resolve an upper altar wizard and its spells on the same ticks'
             const { x, y } = battle.tacticalStation;
             battle.fireDefenses = () => {};
             battle.deployUnit(1, 'shield', stationary, x, y, { route: 'upper', waypoint: 3 });
-            battle.deployUnit(0, 'shield', stationary, x - 145, y, { route: 'upper', waypoint: 2 });
+            battle.deployUnit(0, 'shield', stationary, x - 640, y + 255, {
+                route: 'bridge',
+                waypoint: 2,
+            });
         }
         p.run(120);
         const host = p.host.battle.tacticalStation;
@@ -371,6 +374,7 @@ test('both peers resolve an upper altar wizard and its spells on the same ticks'
         );
         p.run(1);
         assert.equal(host.serial, 1);
+        assert.equal(host.last.route, 'bridge');
         assert.equal(Math.round((host.last.time - host.lastRecruit.time) * 1000), 100);
         assert.deepEqual(host.last, guest.last);
         p.run(149);
