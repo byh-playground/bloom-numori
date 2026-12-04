@@ -62,65 +62,91 @@ try {
                 battle.deployUnit(1, 'shield', spec, x + 145, y, { route: 'upper', waypoint: 2 });
                 return battle.tick;
             });
-            const frame = (steps) =>
-                page.evaluate((steps) => {
-                    const { battle, economy, world } = globalThis.Numori;
-                    globalThis.Numori.advance(steps);
-                    const time = performance.now();
-                    world.resetPresentation({ battle, economy }, time);
-                    world.battle();
-                    world.render({ battle, economy }, 0, time);
-                    const unit = battle.tacticalStation.wizard;
-                    const camera = world.camera;
-                    const k = new globalThis.NumoriGameKit.OrthographicProjection({ degrees: 48 })
-                        .K;
-                    return {
-                        version: globalThis.NumoriVersion,
-                        tick: battle.tick,
-                        time: battle.time,
-                        recruited: battle.tacticalStation.lastRecruit ?? null,
-                        last: battle.tacticalStation.last,
-                        unit: unit && {
-                            hp: unit.hp,
-                            id: unit.id,
-                            charge: unit.timing.attackCharge,
-                        },
-                        foot: unit && {
-                            x: (unit.x - camera.x) * camera.zoom + camera.width / 2,
-                            y: (unit.y - camera.y) * camera.zoom * k + camera.height / 2,
-                            scale: globalThis.Battle.wizard.visualScale * camera.zoom,
-                        },
-                        renderer: world.renderStats,
-                    };
-                }, steps);
+            const frame = (steps, compareGiant = false) =>
+                page.evaluate(
+                    ({ steps, compareGiant }) => {
+                        const { battle, economy, world } = globalThis.Numori;
+                        globalThis.Numori.advance(steps);
+                        const unit = battle.tacticalStation.wizard;
+                        if (compareGiant) {
+                            const spec = globalThis.Battle.giants.bulwark;
+                            const giant = battle.deployUnit(
+                                1,
+                                spec.unitType,
+                                spec,
+                                unit.x + 128,
+                                unit.y,
+                                {
+                                    giantKind: 'bulwark',
+                                    route: 'upper',
+                                    waypoint: 2,
+                                },
+                            );
+                            giant.target = unit;
+                            giant.moving = false;
+                            unit.target = giant;
+                        }
+                        const time = performance.now();
+                        world.resetPresentation({ battle, economy }, time);
+                        world.battle();
+                        world.render({ battle, economy }, 0, time);
+                        const camera = world.camera;
+                        const k = new globalThis.NumoriGameKit.OrthographicProjection({
+                            degrees: 48,
+                        }).K;
+                        return {
+                            version: globalThis.NumoriVersion,
+                            tick: battle.tick,
+                            time: battle.time,
+                            recruited: battle.tacticalStation.lastRecruit ?? null,
+                            last: battle.tacticalStation.last,
+                            unit: unit && {
+                                hp: unit.hp,
+                                id: unit.id,
+                                ready: battle.tickTime.charged(
+                                    unit.timing.attackCharge,
+                                    unit.spec.periodMs,
+                                ),
+                            },
+                            foot: unit && {
+                                x: (unit.x - camera.x) * camera.zoom + camera.width / 2,
+                                y: (unit.y - camera.y) * camera.zoom * k + camera.height / 2,
+                                scale: globalThis.Battle.wizard.visualScale * camera.zoom,
+                            },
+                            renderer: world.renderStats,
+                        };
+                    },
+                    { steps, compareGiant },
+                );
             const capture = await frame(120);
             assert.ok(['webgl2', 'canvas2d'].includes(capture.renderer.backend));
             assert.equal(capture.tick - initial, 120);
-            if (baseline) {
-                assert.ok(capture.last?.kind);
-                assert.equal(capture.recruited, null);
-            } else {
-                assert.equal(capture.recruited.side, 0);
-                assert.equal(capture.unit.hp, 120);
-                assert.equal(capture.unit.charge, 0);
-                assert.equal(capture.last, null);
-                assert.match(await page.locator('#launchReceipt').innerText(), /마법사 합류/);
-            }
+            assert.equal(capture.recruited.side, 0);
+            assert.equal(capture.unit.hp, 120);
+            assert.equal(capture.unit.ready, !baseline);
+            assert.equal(capture.last, null);
+            assert.match(await page.locator('#launchReceipt').innerText(), /마법사 합류/);
             await page.screenshot({ path: `${out}/${name}-capture.png` });
-            const idle = await frame(24);
+            const idle = await frame(0);
             await page.locator('#world').screenshot({ path: `${out}/${name}-idle-field.png` });
-            const cast = await frame(28);
-            if (!baseline) {
-                assert.equal(cast.last.casterId, capture.unit.id);
-                assert.equal(Math.round((cast.last.time - capture.recruited.time) * 1000), 5000);
-                assert.ok(cast.unit.hp > 0 && cast.unit.hp < 90);
-                assert.match(await page.locator('#launchReceipt').innerText(), /마법사 시전/);
-            }
+            const firstAttack = await frame(1);
+            assert.equal(Boolean(firstAttack.last), !baseline);
+            await page.screenshot({ path: `${out}/${name}-first-tick.png` });
+            const cast = await frame(baseline ? 51 : 2);
+            assert.equal(cast.last.casterId, capture.unit.id);
+            assert.equal(
+                Math.round((cast.last.time - capture.recruited.time) * 1000),
+                baseline ? 5000 : 100,
+            );
+            assert.ok(cast.unit.hp > 0 && cast.unit.hp < 120);
+            assert.match(await page.locator('#launchReceipt').innerText(), /마법사 시전/);
             await page.screenshot({ path: `${out}/${name}-spell.png` });
             await page.locator('#world').screenshot({ path: `${out}/${name}-spell-field.png` });
+            const comparison = await frame(22, true);
+            await page.screenshot({ path: `${out}/${name}-giant.png` });
             await writeFile(
                 `${out}/${name}.json`,
-                JSON.stringify({ capture, idle, cast }, null, 2),
+                JSON.stringify({ capture, idle, firstAttack, cast, comparison }, null, 2),
             );
             assert.deepEqual(errors, []);
             console.log(
