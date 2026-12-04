@@ -47,7 +47,22 @@ globalThis.NumoriSpecialMotion = (() => {
         wizardCastMs = 910;
     const WALK_SPEED = 75,
         WALK_STRIDE = (WALK_SPEED * gaitMs) / 4000;
+    function comboPreviewTime(id, elapsed) {
+        if (id === 'sweeper' && elapsed >= 600) {
+            const age = elapsed - 600;
+            return 2600 + Math.min(age, 1000) + 420 * clamp((age - 1000) / 300);
+        }
+        if (id === 'bowler') {
+            const age = elapsed % 1500;
+            if (age < 200) return 2600 + (age * 360) / 200;
+            if (age < 300) return 2960 + ((age - 200) * 320) / 100;
+            if (age < 600) return 3280 + ((age - 300) * 340) / 300;
+            return 3620 + age - 600;
+        }
+        return elapsed;
+    }
     function sample(id, parts, mode, timeMs, runtime = null) {
+        if (id === 'bowler' && mode === 'attack') mode = 'special';
         const nodes = Object.fromEntries(parts.map((p) => [p.id, p]));
         const local = {},
             absolute = {},
@@ -63,7 +78,9 @@ globalThis.NumoriSpecialMotion = (() => {
             rollAngle = null,
             groundCenter = null,
             ball = null;
-        const t = clamp(timeMs, 0, mode === 'walk' ? walkDurationMs : specialDurationMs);
+        const elapsed = clamp(timeMs, 0, mode === 'walk' ? walkDurationMs : specialDurationMs);
+        const t =
+            mode === 'special' && !runtime?.attackPose ? comboPreviewTime(id, elapsed) : elapsed;
         const set = (name, dx = 0, dy = 0, a = 0, sx = 1, sy = 1) => {
             if (nodes[name]) local[name] = matrix(nodes[name].pivot, dx, dy, a, sx, sy);
         };
@@ -210,7 +227,6 @@ globalThis.NumoriSpecialMotion = (() => {
             else {
                 const p = (t % 800) / 800;
                 punch(p, 'hand');
-                if (id === 'bowler') carryBowlingBall(t);
                 stage = '기본 공격';
             }
         } else if (mode === 'special') {
@@ -277,7 +293,7 @@ globalThis.NumoriSpecialMotion = (() => {
                         color: '#f4b648',
                     });
             } else if (id === 'sweeper' || id === 'bowler') {
-                const basicMs = 650,
+                const basicMs = 300,
                     basicEnd = 2600,
                     p = t / basicMs;
                 if (t < basicEnd) {
@@ -285,19 +301,18 @@ globalThis.NumoriSpecialMotion = (() => {
                         phase = p % 1;
                     count = beat + Number(phase >= 0.55);
                     punch(phase, 'hand');
-                    if (id === 'bowler') carryBowlingBall(t);
                     if (phase >= 0.55 && phase < 0.82)
                         effects.push({
                             kind: 'punch',
-                            x: id === 'sweeper' ? 103 : 79,
+                            x: 103,
                             y: -54,
                             age: (phase - 0.55) / 0.27,
                         });
-                    stage = `평타 ${Math.min(4, beat + 1)}/4`;
+                    stage = `평타 ${beat + 1}/2`;
                 } else {
-                    count = 4;
                     expression = 'attack';
                     if (id === 'sweeper') {
+                        count = 2;
                         const windEnd = 3100,
                             activeEnd = 3600,
                             recoveryEnd = 4020;
@@ -350,14 +365,14 @@ globalThis.NumoriSpecialMotion = (() => {
                         }
                         stage =
                             t < windEnd
-                                ? '5타 · 양팔 준비'
+                                ? '3타 · 양팔 준비'
                                 : t < activeEnd
                                   ? '360° 휩쓸기'
                                   : t < recoveryEnd
                                     ? '회복'
                                     : '대기';
                         if (t >= windEnd) {
-                            count = 5;
+                            count = 3;
                             if (t < activeEnd + 240)
                                 effects.push({
                                     kind: 'sweep',
@@ -407,8 +422,9 @@ globalThis.NumoriSpecialMotion = (() => {
                                 p = smooth((t - basicEnd) / (backEnd - basicEnd));
                             centerMove('armL', mix([bpos[0] - 22, bpos[1] + 6], support, p));
                         } else {
-                            hidden.add('weapon');
-                            count = 5;
+                            if (t < followEnd) hidden.add('weapon');
+                            else carryBowlingBall(160);
+                            count = 1;
                             const q = clamp((t - release) / (followEnd - release)),
                                 hand0 = [releasePoint[0] - 27, releasePoint[1] + 5];
                             const handRest = center(nodes.hand),
@@ -431,7 +447,7 @@ globalThis.NumoriSpecialMotion = (() => {
                         }
                         stage =
                             t < backEnd
-                                ? '5타 · 백스윙'
+                                ? '볼링공 준비'
                                 : t < release
                                   ? '언더핸드 투구'
                                   : t < followEnd

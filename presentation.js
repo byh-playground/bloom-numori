@@ -110,13 +110,20 @@ globalThis.NumoriPresentation = (() => {
             'recruits.1': this.STEP,
             serial: this.STEP,
             'last.side': this.STEP,
+            'last.serial': this.STEP,
             'last.casterId': this.STEP,
             'last.kind': this.STEP,
             'last.route': this.STEP,
             'last.time': this.STEP,
+            'last.sourceX': this.STEP,
+            'last.sourceY': this.STEP,
             'last.x': this.STEP,
             'last.y': this.STEP,
             'last.angle': this.STEP,
+            'last.impact.x': this.STEP,
+            'last.impact.y': this.STEP,
+            'last.impact.route': this.STEP,
+            'last.impact.time': this.STEP,
         };
     }
     class ProjectileView extends RenderObject {
