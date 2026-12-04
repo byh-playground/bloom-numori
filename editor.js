@@ -268,7 +268,7 @@
             );
         }
         function putNumber(key) {
-            if (!digits.includes(key)) return;
+            if (!digits.includes(key) || research?.question.blockedDigits?.includes(key)) return;
             const draft = state.root ?? emptyPair;
             const path = state.selected ?? nextHole(draft) ?? lastNumberPath(draft) ?? '';
             const updated = replace(draft, path, M.num(key));
@@ -663,19 +663,27 @@
             );
             for (const keyButton of find(selector).children) {
                 const key = keyButton.dataset[attr];
+                const locked = !isOp && (research?.question.blockedDigits?.includes(key) ?? false);
                 const available = Math.max(0, (inventory[key] || 0) - (used[key] || 0));
-                const title = free
-                    ? `${isOp ? M.ops[key].name : '숫자 ' + key} · 연구용 블록`
-                    : `${isOp ? M.ops[key].name : key} · 보유 ${inventory[key] || 0} · 예약 ${used[key] || 0}${isOp ? '\n' + M.ops[key].help + ' ' + M.ops[key].example : ''}`;
+                const title = locked
+                    ? `숫자 ${key} · 이번 연구 문제에서 잠김`
+                    : free
+                      ? `${isOp ? M.ops[key].name : '숫자 ' + key} · 연구용 블록`
+                      : `${isOp ? M.ops[key].name : key} · 보유 ${inventory[key] || 0} · 예약 ${used[key] || 0}${isOp ? '\n' + M.ops[key].help + ' ' + M.ops[key].example : ''}`;
                 const shortcut = isOp ? { add: '+', sub: '-', mul: '*', div: '/' }[key] : key;
-                if (keyButton.getAttribute('aria-keyshortcuts') !== shortcut)
+                if (locked) keyButton.removeAttribute('aria-keyshortcuts');
+                else if (keyButton.getAttribute('aria-keyshortcuts') !== shortcut)
                     keyButton.setAttribute('aria-keyshortcuts', shortcut);
                 const unavailable = !isOp && !digits.includes(key);
-                keyButton.disabled = blocked || unavailable || (!free && available === 0);
+                keyButton.toggleAttribute('data-research-locked', locked);
+                keyButton.disabled = blocked || unavailable || locked || (!free && available === 0);
                 if (title !== keyButton.title) {
                     keyButton.title = title;
-                    keyButton.lastElementChild.textContent =
-                        free || unavailable ? '' : String(available);
+                    keyButton.lastElementChild.textContent = locked
+                        ? '잠금'
+                        : free || unavailable
+                          ? ''
+                          : String(available);
                     keyButton.setAttribute(
                         'aria-label',
                         unavailable
@@ -747,6 +755,7 @@
             find('.ne-combo').title = '연구 진행 ' + view.correct + '/' + view.streak;
             find('.ne-combo').setAttribute('aria-label', find('.ne-combo').title);
             const gap = complete ? view.question.target - result.value : 0;
+            const lockedDigits = view.question.blockedDigits;
             const difference = matched
                 ? '✓ 정답'
                 : complete
@@ -755,7 +764,9 @@
                       : decimalText(Math.abs(gap)) + (gap > 0 ? ' 부족' : ' 초과')
                   : state.root && nextHole(state.root) === null
                     ? result.error
-                    : '수식 완성하기';
+                    : lockedDigits?.length
+                      ? '숫자 ' + lockedDigits.join(', ') + ' 잠금'
+                      : '수식 완성하기';
             write('.ne-rule', '');
             write('.ne-delta', escapeHtml(difference));
             renderDraft(result, 0, false, blocked);

@@ -250,6 +250,55 @@ test('the room uses the host formula mode and conflicting seeds cannot replace i
     }
 });
 
+test('restricted research stays in sync and the host rejects a guest answer using a locked digit', async () => {
+    const p = pair(193, 'addition');
+    try {
+        p.guest.open();
+        p.host.open();
+        p.flush();
+        for (const match of [p.host, p.guest]) {
+            const { inventory } = match.economy.sides[1];
+            for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)])
+                inventory[key] = 100;
+        }
+        const pendingStart = p.guest.researchStart('shield');
+        p.flush();
+        assert.ok((await pendingStart).ok);
+        const host = p.host.economy.sides[1];
+        const guest = p.guest.economy.sides[1];
+        const { attempt, question } = guest.research;
+        assert.deepEqual(host.research, guest.research);
+        assert.equal(question.blockedDigits.length, 1);
+        const mode = NumoriFormulaModes.get('addition');
+        const bad = Array.from(NumoriFormulaModes.pairs(mode)).find(
+            ({ ast, r }) =>
+                r.value === question.target &&
+                ast.args.some(({ key }) => question.blockedDigits.includes(key)),
+        );
+        const oldDeadline = guest.research.deadlineMs;
+        const rejected = p.guest.researchSubmit(attempt, 0, bad.ast);
+        p.flush();
+        assert.equal((await rejected).ok, false);
+        assert.deepEqual(host.research, guest.research);
+        assert.equal(guest.research.correct, 0);
+        assert.equal(guest.research.deadlineMs, oldDeadline);
+        for (let index = 0; index < 3; index++) {
+            p.run(20);
+            assert.deepEqual(host.research, guest.research);
+            const pending = p.guest.researchSubmit(attempt, index, guest.research.question.witness);
+            p.flush();
+            assert.ok((await pending).ok);
+        }
+        assert.deepEqual(host.researchResult, guest.researchResult);
+        assert.ok(guest.researchResult.success);
+        assert.equal(p.guest.battle.researchLevels[1].shield, 1);
+        assert.equal(p.host.battle.researchLevels[1].shield, 1);
+        assert.deepEqual(p.errors, []);
+    } finally {
+        p.close();
+    }
+});
+
 test('guest recruits a giant on the lower lane and both peers agree on its kind and next spawn', async () => {
     const p = pair();
     try {

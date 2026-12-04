@@ -1205,7 +1205,11 @@
                 attempt: r.attempt,
                 correct: r.correct,
                 level: r.level,
-                question: { target: r.question.target, witness: r.question.witness },
+                question: {
+                    target: r.question.target,
+                    witness: r.question.witness,
+                    blockedDigits: r.question.blockedDigits,
+                },
                 questionMs: economy.researchDuration(r.level),
                 unitName: Battle.types[r.type].name,
                 remainingMs: Math.max(0, r.deadlineMs - Math.round(economy.time * 1000)),
