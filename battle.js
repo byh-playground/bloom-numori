@@ -313,7 +313,8 @@ globalThis.Battle = (() => {
             impactMass: 550,
             range: 40,
             speed: 75,
-            periodMs: 650,
+            periodMs: 200,
+            windupMs: 100,
             push: 12,
             visualScale: 0.45,
             ability: {
@@ -338,7 +339,8 @@ globalThis.Battle = (() => {
             impactMass: 500,
             range: 40,
             speed: 75,
-            periodMs: 650,
+            periodMs: 200,
+            windupMs: 100,
             push: 12,
             visualScale: 0.42,
             ability: {
@@ -1079,15 +1081,31 @@ globalThis.Battle = (() => {
             const wind = durationTicks(f, s.windupMs),
                 span = durationTicks(f, s.activeMs),
                 elapsed = f.tick - a.startTick - wind;
+            if (elapsed === 0) {
+                a.centerX = u.x;
+                a.centerY = u.y;
+                const step = f.tickTime.stepMs / 1000;
+                f.effect('specialSweep', a.centerX, a.centerY, u.side, span * step, {
+                    radius: s.radius,
+                    seed: u.id,
+                    // The field advances effect clocks at the end of the birth tick.
+                    age: -step,
+                });
+            }
             if (elapsed >= 0 && elapsed < span) {
+                const center = { x: a.centerX, y: a.centerY };
+                const targets = nearby(f, u, center.x, center.y, s.radius);
+                const structure = a.targetId < 0 ? lookup(f, a.targetId) : null;
+                if (structure && distance2(structure, center) <= (s.radius + structure.radius) ** 2)
+                    targets.push(structure);
                 const from = (Math.PI * elapsed) / span,
                     to = (Math.PI * (elapsed + 1)) / span,
                     mid = (from + to) / 2,
                     half = (to - from) / 2;
-                for (const v of nearby(f, u, u.x, u.y, s.radius)) {
+                for (const v of targets) {
                     if (!grounded(v) || a.hits.includes(v.id)) continue;
-                    const dx = v.x - u.x,
-                        dy = v.y - u.y,
+                    const dx = v.x - center.x,
+                        dy = v.y - center.y,
                         d = Math.hypot(dx, dy),
                         padding =
                             d <= (v.radius ?? 6.5) ? Math.PI : Math.asin((v.radius ?? 6.5) / d),
@@ -1095,13 +1113,8 @@ globalThis.Battle = (() => {
                         offset = Math.abs(Math.atan2(Math.sin(2 * angle), Math.cos(2 * angle))) / 2;
                     if (offset > half + padding) continue;
                     a.hits.push(v.id);
-                    f.damage(v, u, u.spec.damage, s.push, 'giantBlast');
+                    f.damage(v, u, u.spec.damage, s.push, 'giantBlast', center);
                 }
-                f.effect('specialSweep', u.x, u.y, u.side, 0.2, {
-                    radius: s.radius,
-                    dx: mid,
-                    seed: u.id,
-                });
             }
             if (f.tick >= a.endTick) {
                 a.hits.length = 0;
@@ -1187,8 +1200,16 @@ globalThis.Battle = (() => {
             if (['airborne', 'recover', 'roll', 'land'].includes(a.phase)) return;
             if (a.sustain.active) SustainedAttack.cut(f, a.sustain, s.sustain);
             if (a.phase === 'bowl' && !a.released) a.gauge = s.every - 1;
-            if (a.phase === 'sweep' && f.tick - a.startTick < durationTicks(f, s.windupMs))
-                a.gauge = s.every - 1;
+            if (a.phase === 'sweep') {
+                const elapsed = f.tick - a.startTick - durationTicks(f, s.windupMs);
+                if (elapsed <= 0) a.gauge = s.every - 1;
+                else if (elapsed < durationTicks(f, s.activeMs)) {
+                    const effectIndex = f.effects.findIndex(
+                        (effect) => effect.kind === 'specialSweep' && effect.seed === u.id,
+                    );
+                    if (effectIndex >= 0) f.effects.splice(effectIndex, 1);
+                }
+            }
             if (a.phase !== 'idle') {
                 phase(f, u, 'idle', 0);
                 a.hits.length = 0;
@@ -1202,9 +1223,10 @@ globalThis.Battle = (() => {
                 a = u.special;
             if (!s || !s.every) return false;
             if (a.gauge >= s.every - 1) {
-                if (s.kind === 'sweep' && !target.isStructure) {
+                if (s.kind === 'sweep') {
                     a.gauge = 0;
                     a.hits.length = 0;
+                    a.targetId = target.id;
                     phase(f, u, 'sweep', s.windupMs + s.activeMs + s.recoverMs);
                     return true;
                 }
@@ -2473,7 +2495,7 @@ globalThis.Battle = (() => {
                 timing.windup = this.tickTime.advance(timing.windup);
                 if (!timing.windup && target && d < range + 14) this.strike(u, target);
             } else if (inRange && this.tickTime.charged(timing.attackCharge, s.periodMs)) {
-                timing.windup = this.tickTime.start(settings.windupMs);
+                timing.windup = this.tickTime.start(s.windupMs ?? settings.windupMs);
                 timing.attackCharge = this.tickTime.spend(timing.attackCharge, s.periodMs);
                 u.attack = 1;
             }

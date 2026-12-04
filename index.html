@@ -171,14 +171,6 @@
                         <canvas width="64" height="64" aria-hidden="true"></canvas>
                         <div><small>가장 많은 적</small><strong></strong></div>
                     </div>
-                    <section id="targetHint" hidden aria-label="식 힌트">
-                        <div class="hint-copy">
-                            <strong id="hintTitle" hidden>짧은 풀이 못 찾음</strong>
-                            <p id="hintClue"></p>
-                        </div>
-                        <button data-act="hintReveal">풀이 보기</button>
-                        <button data-act="hintClose" aria-label="힌트 닫기">×</button>
-                    </section>
                     <div id="combinationReceipt" hidden aria-live="polite">
                         <div class="combination-materials"></div>
                         <div class="combination-reel">
@@ -277,6 +269,14 @@
                         <span class="learning-bar" aria-hidden="true"><i></i></span>
                     </div>
                     <div id="editor" tabindex="-1"></div>
+                    <section id="targetHint" hidden aria-label="식 힌트">
+                        <div class="hint-copy">
+                            <strong id="hintTitle">힌트</strong>
+                            <p id="hintClue" aria-live="polite" aria-atomic="true"></p>
+                        </div>
+                        <button type="button" data-act="hintReveal">풀이 보기</button>
+                        <button type="button" data-act="hintClose" aria-label="힌트 닫기">×</button>
+                    </section>
                     <div id="fieldToolsDock"></div>
                 </aside>
             </div>

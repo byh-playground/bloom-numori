@@ -1235,7 +1235,12 @@
                     mode = 'attack';
                     const p =
                         u.windup > 0
-                            ? 0.55 * (1 - clamp01(u.windup / (Battle.settings.windupMs / 1000)))
+                            ? 0.55 *
+                              (1 -
+                                  clamp01(
+                                      (u.windup * 1000) /
+                                          (spec.windupMs ?? Battle.settings.windupMs),
+                                  ))
                             : 0.55 + 0.449 * (1 - clamp01(u.attack / 0.25));
                     sample = 800 * p;
                 } else if (u.moving && !reduced) {
@@ -1738,6 +1743,23 @@
         const tacticSpark = bake(20, 20, 10, 10, (g) => {
             path(g, 'M0 -10 2 -2 10 0 2 2 0 10 -2 2 -10 0 -2 -2Z', '#fff8dc');
         });
+        const sweepFootprint = bake(216, 216 * K + 10, 108, 108 * K + 5, (g) => {
+            oval(g, 0, 0, 100, 100 * K, '#ffcb6d19', '#82472c', 5);
+            oval(g, 0, 0, 100, 100 * K, 'transparent', '#ffe19d', 2);
+        });
+        const sweepTrail = bake(228, 228, 114, 114, (g) => {
+            for (let fist = 0; fist < 2; fist++) {
+                path(
+                    g,
+                    'M37 -93 C79 -86 109 -51 106 1 Q106 12 95 13 C96 -23 85 -64 37 -93Z',
+                    '#ffad54',
+                    '#934a2f',
+                    3,
+                );
+                path(g, 'M60 -79 C86 -67 106 -35 102 4 L96 7 C98 -27 85 -61 60 -79Z', '#fff6d1');
+                g.rotate(Math.PI);
+            }
+        });
         const launchCircles = [0, 1].map((side) =>
             [false, true].map((bonus) =>
                 bake(200, 110, 100, 55, (context) => {
@@ -1825,6 +1847,8 @@
                 vortexArt,
                 tornadoArt,
                 tacticSpark,
+                sweepFootprint,
+                sweepTrail,
                 ...Object.values(tacticArt).flatMap((art) => Object.values(art)),
                 ...launchCircles.flat(),
                 ...projectileArt.flatMap((side) => Object.values(side)),
@@ -3495,6 +3519,43 @@
         function drawSpecialEffect(f, ground = false) {
             const alpha = clamp01(1 - f.age / f.life),
                 y = f.y * K;
+            if (f.kind === 'specialSweep') {
+                const scale = f.radius / 100;
+                if (ground) {
+                    stampTactic(sweepFootprint, f.x, y, scale, 0.28 + alpha * 0.42);
+                    return;
+                }
+                const turn = reducedMotion.matches ? Math.PI / 4 : (1 - alpha) * Math.PI;
+                const visibility = Math.min(1, alpha * 3);
+                const co = Math.cos(turn) * scale,
+                    si = Math.sin(turn) * scale,
+                    top = y - 20;
+                // Keep the opposing trails in the same projected plane as the hit radius.
+                if (gpu) {
+                    const { img, w, h, ox, oy } = sweepTrail;
+                    gpu.part(
+                        img,
+                        0,
+                        0,
+                        img.width,
+                        img.height,
+                        (co * w) / img.width,
+                        (si * w * K) / img.width,
+                        (-si * h) / img.height,
+                        (co * h * K) / img.height,
+                        f.x - co * ox + si * oy,
+                        top - (si * ox + co * oy) * K,
+                        visibility,
+                    );
+                } else {
+                    c.save();
+                    c.globalAlpha *= visibility;
+                    c.transform(co, si * K, -si, co * K, f.x, top);
+                    blit(c, sweepTrail, 0, 0);
+                    c.restore();
+                }
+                return;
+            }
             if (['specialBlast', 'specialLeap'].includes(f.kind)) {
                 if (ground)
                     stampTactic(tacticArt.meteor.ring, f.x, y, (f.radius ?? 80) / 100, alpha);
@@ -3569,20 +3630,6 @@
                     alpha,
                 );
                 stampTactic(tacticSpark, f.x, y - 18, 0.8, alpha);
-            } else if (f.kind === 'specialSweep') {
-                for (let side = 0; side < 2; side++) {
-                    let px = f.x + Math.cos(f.dx + side * Math.PI - 0.32) * f.radius,
-                        py = y + Math.sin(f.dx + side * Math.PI - 0.32) * f.radius * K - 20;
-                    for (let i = 1; i <= 7; i++) {
-                        const angle = f.dx + side * Math.PI - 0.32 + (i * 0.64) / 7,
-                            x = f.x + Math.cos(angle) * f.radius,
-                            yy = y + Math.sin(angle) * f.radius * K - 20;
-                        tacticStroke(px, py, x - px, yy - py, 7, '#ffbb50', alpha);
-                        tacticStroke(px, py, x - px, yy - py, 2, '#fff4bf', alpha);
-                        px = x;
-                        py = yy;
-                    }
-                }
             } else if (['specialPunch', 'specialRollHit', 'specialBowl'].includes(f.kind))
                 stampTactic(tacticSpark, f.x, y - 12, 1.2, alpha);
         }
