@@ -9,9 +9,10 @@ require('../ai-solver.js');
 require('../economy.js');
 
 const cases = [
-    { formulaMode: 'multiplication', durations: [4000, 4000, 3500], lockedQuestions: [1, 1, 2] },
-    { formulaMode: 'addition', durations: [3500, 3500, 3000], lockedQuestions: [3, 3, 3] },
+    { formulaMode: 'multiplication', maxLocks: [0, 1, 1], lockedQuestions: [0, 1, 2] },
+    { formulaMode: 'addition', maxLocks: [0, 1, 2] },
 ];
+const durations = [4000, 4000, 3000];
 const usesBlocked = (ast, blocked) => ast.args.some(({ key }) => blocked.includes(key));
 
 function game(seed, formulaMode, options) {
@@ -25,12 +26,14 @@ function stockResearch(economy, side) {
     for (const key of [...MathCore.numbers, ...Object.keys(MathCore.ops)]) inventory[key] = 100;
 }
 
-for (const { formulaMode, durations, lockedQuestions } of cases) {
+for (const { formulaMode, maxLocks, lockedQuestions } of cases) {
     const mode = NumoriFormulaModes.get(formulaMode);
     const pairs = Array.from(NumoriFormulaModes.pairs(mode));
 
     test(`${formulaMode} research is deterministic and every digit restriction changes the possible answers`, () => {
         const positions = durations.map(() => new Set());
+        const lockCounts = durations.map(() => new Set());
+        const lockedGoals = durations.map(() => new Set());
         for (const seed of [1, 7, 42, 123, 193, 421]) {
             const { economy } = game(seed, formulaMode);
             const { economy: peer } = game(seed, formulaMode);
@@ -44,6 +47,8 @@ for (const { formulaMode, durations, lockedQuestions } of cases) {
                             const q = economy.researchQuestion(side, attempt, level, index);
                             assert.deepEqual(q, peer.researchQuestion(side, attempt, level, index));
                             const blocked = q.blockedDigits ?? [];
+                            assert.ok(blocked.length <= maxLocks[step]);
+                            lockCounts[step].add(blocked.length);
                             assert.equal(new Set(blocked).size, blocked.length);
                             assert.ok(blocked.every((digit) => mode.digits.includes(digit)));
                             assert.ok(NumoriFormulaModes.accepts(mode, q.witness));
@@ -52,7 +57,7 @@ for (const { formulaMode, durations, lockedQuestions } of cases) {
                             if (!blocked.length) continue;
                             restricted++;
                             positions[step].add(index);
-                            assert.equal(blocked.length, formulaMode === 'addition' ? level : 1);
+                            lockedGoals[step].add(q.target);
                             const solutions = pairs.filter(({ r }) => r.value === q.target);
                             assert.ok(solutions.some(({ ast }) => !usesBlocked(ast, blocked)));
                             for (const digit of blocked) {
@@ -67,12 +72,20 @@ for (const { formulaMode, durations, lockedQuestions } of cases) {
                                 );
                             }
                         }
-                        assert.equal(restricted, lockedQuestions[step]);
+                        if (lockedQuestions) assert.equal(restricted, lockedQuestions[step]);
                     }
                 }
             }
         }
-        assert.ok(positions.every((indices) => indices.size === 3));
+        assert.deepEqual(
+            positions.map((indices) => indices.size),
+            [0, 3, 3],
+        );
+        assert.deepEqual(
+            lockCounts.map((counts) => Array.from(counts).sort()),
+            maxLocks.map((max) => Array.from({ length: max + 1 }, (_, count) => count)),
+        );
+        if (formulaMode === 'multiplication') assert.deepEqual(lockedGoals[1], lockedGoals[2]);
     });
 
     test(`${formulaMode} research rejects a locked exact answer and only advances for legal exact answers`, () => {
