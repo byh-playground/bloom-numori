@@ -32,7 +32,7 @@ PANELS = {
 
 
 class Part(NamedTuple):
-    """Bind-frame top-left, width preserving source aspect, and joint."""
+    """Bind-frame position, default aspect ratio, and joint."""
 
     panel: str
     at: tuple
@@ -40,6 +40,8 @@ class Part(NamedTuple):
     pivot: tuple
     parent: str | None = "body"
     angle: float = 0
+    height: int | None = None
+    top_slope: float = 0
 
 
 class Face(NamedTuple):
@@ -126,9 +128,10 @@ WIZARD_PANELS = {
 WIZARD = {
     "legL": Part("legL", (50, 145), 36, (71, 150)),
     "legR": Part("legR", (91, 145), 38, (106, 150)),
-    "body": Part("body", (47, 79), 92, (96, 148), None),
-    "hat": Part("hat", (22, 6), 121, (86, 69)),
-    "face": Face((194, 554, 906), 908, (95, 105), .185),
+    # The forehead overlaps the underside, leaving the brim visible at each temple.
+    "hat": Part("hat", (22, 8), 121, (86, 71)),
+    "body": Part("body", (46, 70), 96, (96, 148), None, height=80, top_slope=9),
+    "face": Face((194, 554, 906), 908, (99, 98), .185),
     "cape": Part("cape", (39, 105), 103, (96, 116)),
     "armL": Part("leftHand", (43, 108), 30, (65, 119)),
     "weapon": Part("weapon", (121, 51), 37, (135, 115), "hand"),
@@ -199,8 +202,17 @@ def pack_actors(actors, panels, atlas_size):
                 if part.angle:
                     cut = cut.rotate(part.angle, Image.Resampling.BICUBIC, expand=True)
                     cut = cut.crop(cut.getchannel("A").getbbox())
-                height = round(cut.height * part.width / cut.width)
+                height = part.height or round(cut.height * part.width / cut.width)
                 image = cut.resize((part.width, height), RESAMPLE)
+                if part.top_slope:
+                    # Raise the right forehead into the brim without lifting the hem off the boots.
+                    left = -height * part.top_slope / (height - part.top_slope)
+                    image = image.transform(
+                        image.size,
+                        Image.Transform.QUAD,
+                        (0, left, 0, height, part.width, height, part.width, 0),
+                        Image.Resampling.BICUBIC,
+                    )
                 node = dict(id=name, parent=part.parent, pivot=part.pivot,
                             at=part.at, rect=store(image))
             if role == "archer" and name == "weapon":
