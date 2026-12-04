@@ -210,7 +210,7 @@ node tools/pwa.mjs
 node tools/pwa.mjs --check
 ```
 
-이미 설치한 Chromium을 사용하려면 `NUMORI_PWA_CHROMIUM`에 실행 파일의 절대 경로를 지정한다. PNG의 바이트 비교는 같은 Chromium 빌드에서 수행한다.
+커밋된 PNG는 Windows에서 저장소의 Playwright가 고정한 Chromium으로 생성했다. `--check`로 PNG 바이트를 비교할 때는 같은 OS와 Chromium 빌드를 사용한다. 공유 이미지의 글꼴도 생성 환경과 같아야 한다. 이미 설치한 Chromium을 사용하려면 `NUMORI_PWA_CHROMIUM`에 실행 파일의 절대 경로를 지정한다.
 
 ## 경기 구조
 
