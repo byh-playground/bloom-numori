@@ -1,4 +1,4 @@
-// Run against a served build. Pass the preceding build as the optional second URL for comparison.
+// Run against a served build. Pass a v0.41.0 build as the optional second URL for comparison.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -9,11 +9,40 @@ const baseline = process.argv[3];
 const captures = process.env.NUMORI_RESEARCH_CAPTURES ?? 'qa-out/fixed-mode-research';
 const seed = 193;
 const screens = [
-    { name: 'mini-addition', width: 320, height: 700, mode: 'addition', touch: true },
-    { name: 'mini-multiplication', width: 320, height: 700, mode: 'multiplication', touch: true },
-    { name: 'landscape-addition', width: 568, height: 320, mode: 'addition', touch: true },
-    { name: 'desktop-multiplication', width: 1440, height: 900, mode: 'multiplication' },
+    {
+        name: 'mini-addition',
+        width: 320,
+        height: 700,
+        mode: 'addition',
+        touch: true,
+        levels: [1, 3],
+    },
+    {
+        name: 'mini-multiplication',
+        width: 320,
+        height: 700,
+        mode: 'multiplication',
+        touch: true,
+        levels: [1, 3],
+    },
+    {
+        name: 'landscape-addition',
+        width: 568,
+        height: 320,
+        mode: 'addition',
+        touch: true,
+        levels: [3],
+    },
+    {
+        name: 'desktop-multiplication',
+        width: 1440,
+        height: 900,
+        mode: 'multiplication',
+        levels: [3],
+    },
 ];
+const priorTimes = { addition: [3.5, 3.5, 3], multiplication: [4, 4, 3.5] };
+const currentTimes = [4, 4, 3];
 await mkdir(captures, { recursive: true });
 
 const browser = await chromium.launch({
@@ -40,9 +69,9 @@ function getLayout(page) {
     });
 }
 
-async function visit(address, screen, reference, expectedLayout) {
+async function visit(address, screen, level, reference, expectedLayout) {
     const { name, width, height, touch, mode } = screen;
-    const label = `${name}-${reference ? 'before' : 'after'}`;
+    const label = `${name}-lv${level}-${reference ? 'before' : 'after'}`;
     const context = await browser.newContext({
         viewport: { width, height },
         isMobile: !!touch,
@@ -66,7 +95,7 @@ async function visit(address, screen, reference, expectedLayout) {
         await page.locator('#aiFormulaMode').selectOption(mode);
         await press('#difficulty [data-level="normal"]');
         await page.waitForFunction(() => globalThis.Numori?.world);
-        await page.evaluate(() => {
+        await page.evaluate((level) => {
             const { battle, economy, editor, loop } = globalThis.Numori;
             loop.stop();
             const { inventory } = economy.sides[0];
@@ -75,16 +104,16 @@ async function visit(address, screen, reference, expectedLayout) {
                 ...Object.keys(globalThis.MathCore.ops),
             ])
                 inventory[key] = 100;
-            battle.researchLevels[0].shield = 2;
+            battle.researchLevels[0].shield = level - 1;
             editor.refresh();
-        });
+        }, level);
 
         await press(key('2'));
         const originalDraft = await page.locator('.ne-expression').innerText();
         await pickGesture(page, '#researchOpen', 'shield');
         await page.locator(challenge).waitFor();
         const first = await getResearch();
-        assert.equal(first.level, 3);
+        assert.equal(first.level, level);
         const layout = await getLayout(page);
         assert.equal(layout.keys.length, 9);
         if (expectedLayout) assert.deepEqual(layout, expectedLayout, `${name}: layout changed`);
@@ -101,8 +130,11 @@ async function visit(address, screen, reference, expectedLayout) {
                 .locator(lockedKey)
                 .evaluateAll((keys) => keys.map((key) => key.dataset.number).sort());
             assert.deepEqual(lockView, locked.slice().sort());
-            const time = reference ? '4.0초' : mode === 'addition' ? '3.0초' : '3.5초';
-            assert.match(await page.locator('.ne-equals-label').innerText(), new RegExp(time));
+            const time = (reference ? priorTimes[mode] : currentTimes)[level - 1];
+            assert.equal(
+                await page.locator('.ne-equals-label').innerText(),
+                `${time.toFixed(1)}초`,
+            );
 
             if (index === 0) await capture('first');
             if (locked.length) {
@@ -138,12 +170,22 @@ async function visit(address, screen, reference, expectedLayout) {
             }
         }
 
-        const expectedLocks = reference ? [0, 0, 0] : mode === 'addition' ? [3, 3, 3] : [0, 1, 1];
-        assert.deepEqual(locksPerQuestion.slice().sort(), expectedLocks);
+        if (reference && mode === 'addition') {
+            assert.deepEqual(locksPerQuestion, [level, level, level]);
+        } else if (reference || (mode === 'multiplication' && level > 1)) {
+            assert.deepEqual(locksPerQuestion.slice().sort(), level === 3 ? [0, 1, 1] : [0, 0, 1]);
+        } else if (level === 1) {
+            assert.deepEqual(locksPerQuestion, [0, 0, 0]);
+        } else {
+            assert.ok(locksPerQuestion.every((count) => count <= 2));
+            assert.ok(locksPerQuestion.some((count) => count > 0));
+        }
         assert.equal(await page.locator(lockedKey).count(), 0);
         assert.equal(await page.locator('.ne-expression').innerText(), originalDraft);
-        const level = await page.evaluate(() => globalThis.Numori.battle.researchLevels[0].shield);
-        assert.equal(level, 3);
+        const actualLevel = await page.evaluate(
+            () => globalThis.Numori.battle.researchLevels[0].shield,
+        );
+        assert.equal(actualLevel, level);
 
         await pickGesture(page, '#researchOpen', 'spear');
         await page.locator('#researchOpen[aria-label="연구 취소"]:enabled').waitFor();
@@ -163,8 +205,10 @@ async function visit(address, screen, reference, expectedLayout) {
 
 try {
     for (const screen of screens) {
-        const before = baseline ? await visit(baseline, screen, true) : undefined;
-        await visit(origin, screen, false, before);
+        for (const level of screen.levels) {
+            const before = baseline ? await visit(baseline, screen, level, true) : undefined;
+            await visit(origin, screen, level, false, before);
+        }
     }
 } finally {
     await browser.close();

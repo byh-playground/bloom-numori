@@ -1312,8 +1312,7 @@
             return supported;
         }
         researchDuration(level) {
-            const preset = this.#formulaPreset?.research[level - 1];
-            if (preset) return preset.durationMs;
+            if (this.#formulaPreset) return FormulaModes.researchDurationsMs[level - 1];
             return level === 3
                 ? this.config.researchFinalQuestionMs
                 : this.config.researchQuestionMs;
@@ -1326,20 +1325,12 @@
                     (round + index * 17 + salt * 0x1000) >>> 0,
                 );
             if (this.#formulaPreset) {
-                const rule = this.#formulaPreset.research[level - 1];
                 const streak = this.config.researchStreak;
                 const firstRestricted =
                     NumoriGameKit.statelessRandom(this.researchSeed, (round ^ 0x85ebca6b) >>> 0) %
                     streak;
-                const restricted =
-                    (index + streak - firstRestricted) % streak <
-                    (rule.restrictedQuestions ?? streak);
-                return FormulaModes.researchQuestion(
-                    this.#formulaPreset,
-                    level,
-                    restricted,
-                    sample,
-                );
+                const lockOrder = (index + streak - firstRestricted) % streak;
+                return FormulaModes.researchQuestion(this.#formulaPreset, level, lockOrder, sample);
             }
             const candidates = researchCandidates()[level === 1 ? 'two' : 'three'];
             return candidates[sample(0) % candidates.length];

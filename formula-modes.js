@@ -4,6 +4,8 @@ globalThis.NumoriFormulaModes = (() => {
     const M = globalThis.MathCore;
     const freeId = 'free';
     const versusDefaultId = 'multiplication';
+    const researchDurationsMs = Object.freeze([4000, 4000, 3000]);
+    const noResearchLocks = Object.freeze({ maxBlockedDigits: 0 });
     const all = Object.freeze([
         Object.freeze({
             id: 'multiplication',
@@ -11,24 +13,9 @@ globalThis.NumoriFormulaModes = (() => {
             operator: 'mul',
             digits: Object.freeze(M.numbers.slice(1)),
             research: Object.freeze([
-                Object.freeze({
-                    durationMs: 4000,
-                    blockedCount: 1,
-                    restrictedQuestions: 1,
-                    maxTarget: 16,
-                }),
-                Object.freeze({
-                    durationMs: 4000,
-                    blockedCount: 1,
-                    restrictedQuestions: 1,
-                    minTarget: 18,
-                }),
-                Object.freeze({
-                    durationMs: 3500,
-                    blockedCount: 1,
-                    restrictedQuestions: 2,
-                    minTarget: 18,
-                }),
+                noResearchLocks,
+                Object.freeze({ maxBlockedDigits: 1, restrictedQuestions: 1 }),
+                Object.freeze({ maxBlockedDigits: 1, restrictedQuestions: 2 }),
             ]),
         }),
         Object.freeze({
@@ -37,9 +24,9 @@ globalThis.NumoriFormulaModes = (() => {
             operator: 'add',
             digits: M.numbers,
             research: Object.freeze([
-                Object.freeze({ durationMs: 3500, blockedCount: 1 }),
-                Object.freeze({ durationMs: 3500, blockedCount: 2 }),
-                Object.freeze({ durationMs: 3000, blockedCount: 3 }),
+                noResearchLocks,
+                Object.freeze({ maxBlockedDigits: 1 }),
+                Object.freeze({ maxBlockedDigits: 2 }),
             ]),
         }),
         Object.freeze({ id: freeId, label: '자유 사칙연산', operator: null, digits: M.numbers }),
@@ -97,22 +84,25 @@ globalThis.NumoriFormulaModes = (() => {
         );
     }
 
-    function researchQuestion(mode, level, restricted, sample) {
-        const { minTarget = 0, maxTarget = Infinity, blockedCount } = mode.research[level - 1];
+    function researchQuestion(mode, level, lockOrder, sample) {
+        const { maxBlockedDigits, restrictedQuestions } = mode.research[level - 1];
+        const blockedCount =
+            restrictedQuestions == null
+                ? sample(2) % (maxBlockedDigits + 1)
+                : lockOrder < restrictedQuestions
+                  ? maxBlockedDigits
+                  : 0;
         const pool = researchPools.get(mode);
-        const candidates = restricted
-            ? pool.filter(
-                  ({ target, answers }) =>
-                      target >= minTarget && target <= maxTarget && answers.length > blockedCount,
-              )
+        const candidates = blockedCount
+            ? pool.filter(({ answers }) => answers.length > blockedCount)
             : pool;
         const { target, answers } = candidates[sample(0) % candidates.length];
         const witnessIndex = sample(1) % answers.length;
         // For a fixed sum or product each digit has exactly one partner.
         // Blocking one digit from each other pair removes only that pair.
-        const blockedDigits = Array.from({ length: restricted ? blockedCount : 0 }, (_, i) => {
+        const blockedDigits = Array.from({ length: blockedCount }, (_, i) => {
             const pair = answers[(witnessIndex + 1 + i) % answers.length];
-            return pair.args[sample(i + 2) % 2].key;
+            return pair.args[sample(i + 3) % 2].key;
         }).sort();
         return { target, witness: answers[witnessIndex], blockedDigits };
     }
@@ -120,6 +110,7 @@ globalThis.NumoriFormulaModes = (() => {
     return Object.freeze({
         freeId,
         versusDefaultId,
+        researchDurationsMs,
         all,
         get,
         accepts,
