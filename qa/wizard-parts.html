@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>넘모리 · 마법사 파츠 시트</title>
-        <link rel="preload" as="image" href="../assets/wizard-rig.webp" />
+        <link id="wizard-atlas-preload" rel="preload" as="image" href="../assets/wizard-rig.webp?v=2" />
         <style>
             :root {
                 color-scheme: light;
@@ -322,7 +322,7 @@
         <script src="../rig-data.js"></script>
         <script src="../actor-rig.js"></script>
         <script src="../special-motion.js"></script>
-        <script src="../wizard-rig.generated.js"></script>
+        <script src="../wizard-rig.generated.js?v=2"></script>
         <script>
             (() => {
                 'use strict';
@@ -559,7 +559,7 @@
                     requestDraw();
                 }
 
-                wizardImage.src = '../assets/wizard-rig.webp';
+                wizardImage.src = document.getElementById('wizard-atlas-preload').href;
                 geometryImage.src = '../assets/geometry-rig.webp';
                 Promise.all([wizardImage.decode(), geometryImage.decode()])
                     .then(initialize)
