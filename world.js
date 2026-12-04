@@ -2018,7 +2018,11 @@
             }
             if (clash) {
                 trackedUnitId = clash.u.id;
-                return { x: (clash.u.x + clash.target.x) / 2, y: (clash.u.y + clash.target.y) / 2 };
+                return {
+                    x: (clash.u.x + clash.target.x) / 2,
+                    y: (clash.u.y + clash.target.y) / 2,
+                    wizard: clash.u.type === 'wizard' || clash.target.type === 'wizard',
+                };
             }
             // Keep the same marching animal while it stays close to its army's front.
             const front = advance ?? enemy;
@@ -2031,7 +2035,7 @@
                         ? trackedUnit
                         : front;
                 trackedUnitId = u.id;
-                return { x: u.x + (u.side ? -1 : 1) * 28, y: u.y };
+                return { x: u.x + (u.side ? -1 : 1) * 28, y: u.y, wizard: u.type === 'wizard' };
             }
             trackedUnitId = null;
             const mine = b.mines?.find((m) => m.claimant >= 0) ?? b.mines?.[0];
@@ -2042,10 +2046,12 @@
                 tracked = battleSubject();
                 nextScan = clock + 0.24;
             }
-            const desiredZoom = fightZoom(tracked.siege);
-            const desiredY =
-                tracked.y +
-                ((tracked.siege ? -50 : -17) + Math.min(18, viewH * 0.07) / desiredZoom) / K;
+            const desiredZoom =
+                fightZoom(tracked.siege) * (tracked.wizard && viewH < 320 ? 0.88 : 1);
+            const headroom = tracked.wizard
+                ? Math.min(58, viewH * 0.19) / desiredZoom
+                : (tracked.siege ? 50 : 17) - Math.min(18, viewH * 0.07) / desiredZoom;
+            const desiredY = tracked.y - headroom / K;
             if (snap) {
                 cx = tracked.x;
                 cy = desiredY;
@@ -3086,7 +3092,6 @@
             const last = station.last;
             const ageMs = tacticAgeMs(last, time);
             if (visible(station.x, station.y)) {
-                if (!ground) drawTacticCore(station, time);
                 const recruitAgeMs = (time - (station.lastRecruit?.time ?? -Infinity)) * 1000;
                 drawTacticBurst(
                     'altar',
@@ -3436,7 +3441,7 @@
                 image = wizard ? globalThis.NumoriWizardRigImage : globalThis.NumoriSpecialRigImage;
             if (!image || alpha <= 0) return;
             const team = relativeSide(u.side),
-                shadowScale = spec.radius / 17;
+                shadowScale = wizard ? 2.2 : spec.radius / 17;
             if (gpu) {
                 gpuSprite(actorShadow, x, y, shadowScale, 1, 0, alpha * 0.8);
                 if (!wizard && u.deathAt == null)
@@ -3480,7 +3485,7 @@
             if (!gpu) c.restore();
             const cy = y - height - 168 * scale - 6;
             if (u.deathAt == null && (wizard || zoom >= 0.48)) {
-                const width = wizard ? Math.max(spec.radius * 1.7, 15 / zoom) : spec.radius * 1.45;
+                const width = wizard ? Math.max(44 * scale, 15 / zoom) : spec.radius * 1.45;
                 if (gpu) {
                     gpu.image(linePixel, 1, 1, 1, 1, x - width / 2, cy, width, 2.5, 1, healthTrack);
                     gpu.image(
@@ -3971,7 +3976,10 @@
             for (const obj of s.mines)
                 if (visible(obj.x, obj.y)) drawables.push({ kind: 'mine', obj });
             const tactic = b?.tacticalStation;
-            if (tactic && visible(tactic.x, tactic.y)) drawTacticAltar(tactic);
+            if (tactic && visible(tactic.x, tactic.y)) {
+                drawTacticAltar(tactic);
+                drawables.push({ kind: 'tacticCore', obj: tactic });
+            }
             drawTacticCast(tactic, t, visible, true);
             for (const f of b?.effects ?? [])
                 if (f.kind.startsWith('special') && visible(f.x, f.y)) drawSpecialEffect(f, true);
@@ -4020,6 +4028,10 @@
                 const u = d.obj,
                     x = u.x,
                     y = u.y * K;
+                if (d.kind === 'tacticCore') {
+                    drawTacticCore(u, t);
+                    continue;
+                }
                 if (d.kind === 'base' || d.kind === 'tower') {
                     const side = u.side ?? d.side;
                     const sprite =

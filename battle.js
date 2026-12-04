@@ -379,7 +379,7 @@ globalThis.Battle = (() => {
         speed: 45,
         periodMs: wizardPeriodMs,
         lifeMs: 3 * wizardPeriodMs,
-        visualScale: 0.32,
+        visualScale: 0.9,
     });
     const allTypes = Object.freeze({ ...types, ...specialTypes, wizard });
     const specialKeys = Object.keys(specialTypes);
@@ -1852,7 +1852,7 @@ globalThis.Battle = (() => {
                 timing: {
                     attackCharge: this.tickTime.start(
                         type === 'wizard'
-                            ? 0
+                            ? spec.periodMs
                             : Math.max(0, spec.periodMs - Math.round(this.random(id) * 600)),
                     ),
                     windup: 0,

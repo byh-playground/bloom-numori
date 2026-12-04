@@ -47,19 +47,19 @@ function observe(scene, beforeTick = () => {}) {
     return casts;
 }
 
-test('upper ownership recruits at 12 seconds with no target and an empty gauge', () => {
+test('upper ownership recruits at 12 seconds with a full gauge', () => {
     const { battle, altar, unit } = recruit();
     assert.equal(unit.type, 'wizard');
     assert.equal(unit.route, 'upper');
     assert.equal(unit.hp, 120);
-    assert.equal(unit.timing.attackCharge, 0);
+    assert.ok(battle.tickTime.charged(unit.timing.attackCharge, Battle.wizard.periodMs));
     assert.equal(altar.lastRecruit.id, unit.id);
     assert.equal(altar.nextSpawn, battle.time + 28);
     assert.equal(altar.last, null);
     assert.equal(battle.count(0), 2);
 });
 
-test('a healthy wizard casts at 5, 10 and 15 seconds, sustaining the last spell at death', () => {
+test('a healthy wizard with a nearby enemy casts on its first tick and every five seconds', () => {
     const scene = recruit();
     const { battle, altar, unit } = scene;
     opponent(battle, unit.x + 125, unit.y);
@@ -69,22 +69,36 @@ test('a healthy wizard casts at 5, 10 and 15 seconds, sustaining the last spell 
     });
     assert.deepEqual(
         spells.map((spell) => spell.at),
-        [5000, 10000, 15000],
+        [100, 5100, 10100],
     );
     assert.ok(spells.every(({ kind }) => Battle.tactics[kind]));
     assert.equal(altar.last.casterId, unit.id);
-    assert.ok(altar.active);
     assert.equal(unit.hp, 0);
     assert.equal(altar.wizard, null);
     assert.ok(battle.fallen.includes(unit));
     assert.equal(battle.stats.deaths[0], 0);
 });
 
-test('one point of enemy damage before expiration costs the third spell', () => {
+test('a wizard that first casts at 5 seconds sustains its last spell through natural expiration', () => {
+    const scene = recruit();
+    const { battle, altar, unit } = scene;
+    const casts = observe(scene, (tick) => {
+        if (tick === 50) opponent(battle, unit.x + 125, unit.y);
+    });
+    assert.deepEqual(
+        casts.map((spell) => spell.at),
+        [5000, 10000, 15000],
+    );
+    assert.ok(altar.active);
+    assert.equal(unit.hp, 0);
+});
+
+test('one point of enemy damage costs a spell scheduled for natural expiration', () => {
     const scene = recruit();
     const { battle, unit } = scene;
-    const enemy = opponent(battle, unit.x + 125, unit.y);
+    let enemy;
     const casts = observe(scene, (tick) => {
+        if (tick === 50) enemy = opponent(battle, unit.x + 125, unit.y);
         if (tick === 60) battle.damage(unit, enemy, 1, 0);
     });
     assert.deepEqual(
@@ -97,11 +111,13 @@ test('one point of enemy damage before expiration costs the third spell', () => 
 test('a hit on the last tick settles before the third spell', () => {
     const scene = recruit();
     const { battle, unit, bornTick } = scene;
-    const enemy = opponent(battle, unit.x + 125, unit.y);
+    let enemy;
     battle.fireDefenses = () => {
         if (battle.tick - bornTick === 150) battle.damage(unit, enemy, 1, 0);
     };
-    const casts = observe(scene);
+    const casts = observe(scene, (tick) => {
+        if (tick === 50) enemy = opponent(battle, unit.x + 125, unit.y);
+    });
     assert.deepEqual(
         casts.map((spell) => spell.at),
         [5000, 10000],

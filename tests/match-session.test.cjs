@@ -340,7 +340,7 @@ test('guest recruits a giant on the lower lane and both peers agree on its kind 
     }
 });
 
-test('both peers resolve an upper altar wizard and its final spell on the same ticks', () => {
+test('both peers resolve an upper altar wizard and its spells on the same ticks', () => {
     const p = pair();
     try {
         p.host.open();
@@ -366,8 +366,14 @@ test('both peers resolve an upper altar wizard and its final spell on the same t
         const guest = p.guest.battle.tacticalStation;
         assert.deepEqual(host.lastRecruit, guest.lastRecruit);
         assert.equal(host.wizard.side, 1);
-        assert.equal(host.wizard.timing.attackCharge, 0);
-        p.run(150);
+        assert.ok(
+            p.host.battle.tickTime.charged(host.wizard.timing.attackCharge, Battle.wizard.periodMs),
+        );
+        p.run(1);
+        assert.equal(host.serial, 1);
+        assert.equal(Math.round((host.last.time - host.lastRecruit.time) * 1000), 100);
+        assert.deepEqual(host.last, guest.last);
+        p.run(149);
         assert.equal(host.serial, 3);
         assert.deepEqual(host.last, guest.last);
         assert.equal(host.wizard, null);
