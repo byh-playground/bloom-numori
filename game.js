@@ -79,7 +79,8 @@
     let researchBusy = false;
     let researchNotice = '',
         lastResearchResult = 0,
-        lastTactic = 0;
+        lastTactic = 0,
+        lastWizardRecruit = 0;
     let selectedRoute = 'bridge',
         routePreselected = false,
         aimRoute = null;
@@ -113,8 +114,12 @@
             world.presentationStats.delayMs +
             'ms';
     }
-    const formatTime = (t) =>
-        [Math.floor(t / 60), Math.floor(t % 60)].map((n) => String(n).padStart(2, '0')).join(':');
+    const formatTime = (t) => {
+        const seconds = Math.floor(Math.round(t * 1000) / 1000);
+        return [Math.floor(seconds / 60), seconds % 60]
+            .map((n) => String(n).padStart(2, '0'))
+            .join(':');
+    };
     const active = () => !!battle && battle.winner < 0 && !paused && !modal.open;
     const currentScene = () => ({ battle, economy, routeCue: currentRouteCue() });
     function setPaused(value) {
@@ -380,7 +385,10 @@
         const giant = Object.keys(Battle.giants).find(
             (kind) => battle.giantCounts[enemy][kind] > 0,
         );
-        const special = Battle.specialKeys.find((kind) => battle.counts[enemy][kind] > 0);
+        const special =
+            battle.counts[enemy].wizard > 0
+                ? 'wizard'
+                : Battle.specialKeys.find((kind) => battle.counts[enemy][kind] > 0);
         const type = giant ?? special ?? enemyLead();
         view.hidden = type === null;
         if (type === null) return;
@@ -574,7 +582,7 @@
         $('#campaignHud').hidden = true;
         researchNotice = '';
         researchBusy = false;
-        lastResearchResult = lastTactic = 0;
+        lastResearchResult = lastTactic = lastWizardRecruit = 0;
         $('#campaignHud').removeAttribute('data-level');
         $('#gameScreen').classList.remove('kids-mode', 'adult-mode', 'free-campaign');
         delete $('#gameScreen').dataset.kidsRouteCount;
@@ -641,17 +649,25 @@
         const rigImage = $('#rigImage');
         const environmentImage = $('#environmentImage');
         const specialRigImage = $('#specialRigImage');
-        if (!rigImage.complete || !environmentImage.complete || !specialRigImage.complete)
+        const wizardRigImage = $('#wizardRigImage');
+        if (
+            ![rigImage, environmentImage, specialRigImage, wizardRigImage].every(
+                (image) => image.complete,
+            )
+        )
             await Promise.all([
                 rigImage.decode(),
                 environmentImage.decode(),
                 specialRigImage.decode(),
+                wizardRigImage.decode(),
             ]);
         if (
             !rigImage.naturalWidth ||
             !globalThis.NumoriRigData ||
             !specialRigImage.naturalWidth ||
             !globalThis.NumoriSpecialRigData ||
+            !wizardRigImage.naturalWidth ||
+            !globalThis.NumoriWizardRigData ||
             !globalThis.NumoriSpecialMotion ||
             environmentImage.naturalWidth !== 1024 ||
             environmentImage.naturalHeight !== 512
@@ -659,6 +675,7 @@
             throw new Error('전장 그림을 불러오지 못했습니다.');
         globalThis.NumoriRigImage = rigImage;
         globalThis.NumoriSpecialRigImage = specialRigImage;
+        globalThis.NumoriWizardRigImage = wizardRigImage;
         globalThis.NumoriEnvironmentImage = environmentImage;
     }
     function failedMatch(reason) {
@@ -1287,11 +1304,22 @@
             audio.play(result.success ? 'bonus' : 'lose');
             editor?.researchFeedback?.(feedback, result.success);
         }
-        const tactic = battle.tacticalStation?.last;
+        const altar = battle.tacticalStation;
+        const recruit = altar?.lastRecruit;
+        if (recruit && recruit.id !== lastWizardRecruit) {
+            lastWizardRecruit = recruit.id;
+            showFieldReceipt(
+                '상단 마법 제단',
+                recruit.side === localSide ? '아군 마법사 합류' : '적 마법사 합류',
+                'capture',
+            );
+            audio.play('tactic');
+        }
+        const tactic = altar?.last;
         if (tactic && tactic.serial !== lastTactic) {
             lastTactic = tactic.serial;
             showFieldReceipt(
-                '상단 마법 제단 · ' + routeNames[tactic.route],
+                '마법사 시전',
                 (tactic.side === localSide ? '아군 ' : '적군 ') + Battle.tactics[tactic.kind].name,
                 'capture',
             );

@@ -106,6 +106,8 @@ globalThis.NumoriMatch = (() => {
             add(tactics.claimant);
             add(Math.round(tactics.progress * 1000));
             add(tactics.nextSpawn == null ? -1 : Math.round(tactics.nextSpawn / dt));
+            add(tactics.wizard?.id ?? 0);
+            add(Math.round((tactics.wizard?.born ?? 0) * 1000));
             add(Object.keys(Battle.tactics).indexOf(tactics.last?.kind));
             add(tactics.last?.side ?? -1);
             add(routeKeys.indexOf(tactics.last?.route));

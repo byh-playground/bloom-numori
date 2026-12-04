@@ -1152,11 +1152,13 @@
         return library;
     }
     function specialPose(u, time, reduced = false) {
-        const data = globalThis.NumoriSpecialRigData,
+        const wizard = u.type === 'wizard';
+        const data = wizard ? globalThis.NumoriWizardRigData : globalThis.NumoriSpecialRigData,
             motion = globalThis.NumoriSpecialMotion;
         const parts = data.roles[u.type],
             a = u.special ?? {},
-            spec = Battle.specialTypes[u.type];
+            spec = wizard ? Battle.wizard : Battle.specialTypes[u.type];
+        const spellAgeMs = (time - (u.spellAt ?? -Infinity)) * 1000;
         const age = Math.max(
             0,
             time * 1000 - ((a.startTick ?? 0) * 1000) / Battle.settings.tickRate,
@@ -1231,6 +1233,20 @@
                 if (u.deathAt != null || u.z > 0.3 || u.recoil > 0.06) {
                     mode = 'hurt';
                     sample = 160;
+                } else if (
+                    wizard &&
+                    spellAgeMs >= 0 &&
+                    spellAgeMs < motion.wizardCastMs - motion.wizardReleaseMs
+                ) {
+                    mode = 'special';
+                    sample = reduced ? 500 : motion.wizardReleaseMs + spellAgeMs;
+                } else if (
+                    wizard &&
+                    !u.moving &&
+                    u.spellCharge * spec.periodMs >= spec.periodMs - motion.wizardReleaseMs
+                ) {
+                    mode = 'special';
+                    sample = spec.periodMs * (u.spellCharge - 1) + motion.wizardReleaseMs;
                 } else if (u.windup > 0 || u.attack > 0) {
                     mode = 'attack';
                     const p =
@@ -1277,8 +1293,11 @@
         const c = canvas.getContext('2d'),
             a = sprites();
         c.clearRect(0, 0, size, size);
-        if (Battle.specialTypes[type]) {
-            const image = globalThis.NumoriSpecialRigImage;
+        if (Battle.specialTypes[type] || type === 'wizard') {
+            const image =
+                type === 'wizard'
+                    ? globalThis.NumoriWizardRigImage
+                    : globalThis.NumoriSpecialRigImage;
             if (!image) return;
             c.save();
             c.translate(size / 2, size * 0.88);
@@ -1822,11 +1841,15 @@
                 backend.register(a.lodAtlas);
             }
             backend.register(a.bases[0].img);
-            if (globalThis.NumoriSpecialRigImage) {
-                for (const parts of Object.values(globalThis.NumoriSpecialRigData.roles))
+            for (const [image, data] of [
+                [globalThis.NumoriSpecialRigImage, globalThis.NumoriSpecialRigData],
+                [globalThis.NumoriWizardRigImage, globalThis.NumoriWizardRigData],
+            ]) {
+                if (!image) continue;
+                for (const parts of Object.values(data.roles))
                     for (const part of parts)
                         for (const rect of [part.rect, ...Object.values(part.variants ?? {})])
-                            backend.register(globalThis.NumoriSpecialRigImage, ...rect);
+                            backend.register(image, ...rect);
             }
             backend.register(specialFlameArt.img);
             combatFx?.prewarm(backend);
@@ -2505,11 +2528,13 @@
                 const last = tactic.last;
                 const ageMs = tacticAgeMs(last, b.time);
                 const fresh = ageMs >= 0 && ageMs < tacticTiming.markerMs;
+                const recruitAge = b.time - (tactic.lastRecruit?.time ?? -Infinity);
                 m.save();
                 m.translate(tactic.x * mx, mapY(tactic.y));
                 const color = tactic.nextSpawn == null ? '#c6a6ff' : '#9c90ad';
                 path(m, 'M0 -8 6 0 0 8 -6 0Z', color, '#483b66', 2);
-                if (fresh) oval(m, 0, 0, 10, 10, 'transparent', '#fff5d7', 2);
+                if (recruitAge >= 0 && recruitAge < 2.4)
+                    oval(m, 0, 0, 10, 10, 'transparent', '#fff5d7', 2);
                 m.restore();
                 if (fresh && Number.isFinite(last.x) && Number.isFinite(last.y)) {
                     const color = tacticStyles[last.kind][0];
@@ -2810,7 +2835,7 @@
             const y = station.y * K;
             const moving = !reducedMotion.matches;
             const bob = moving && active ? Math.sin(time * (2 + progress * 4)) * 5 : 0;
-            const ageMs = tacticAgeMs(station.last, time);
+            const ageMs = (time - (station.lastRecruit?.time ?? -Infinity)) * 1000;
             const release =
                 !active && ageMs >= 0 && ageMs < tacticTiming.burstMs
                     ? 1 - ageMs / tacticTiming.burstMs
@@ -3062,7 +3087,15 @@
             const ageMs = tacticAgeMs(last, time);
             if (visible(station.x, station.y)) {
                 if (!ground) drawTacticCore(station, time);
-                drawTacticBurst('altar', station.x, station.y * K, ageMs, giantRadius, ground);
+                const recruitAgeMs = (time - (station.lastRecruit?.time ?? -Infinity)) * 1000;
+                drawTacticBurst(
+                    'altar',
+                    station.x,
+                    station.y * K,
+                    recruitAgeMs,
+                    giantRadius,
+                    ground,
+                );
             }
             if (last?.kind && Number.isFinite(last.x) && Number.isFinite(last.y))
                 drawTacticSpell(last, ageMs, ground);
@@ -3394,24 +3427,25 @@
             return clamp(1 - (time - (u.landedAt ?? u.deathAt) - 0.25) / 0.4, 0, 1);
         }
         function drawSpecialUnit(u, x, y, time) {
-            const spec = Battle.specialTypes[u.type],
+            const wizard = u.type === 'wizard';
+            const spec = wizard ? Battle.wizard : Battle.specialTypes[u.type],
                 scale = spec.visualScale,
                 facing = u.facing === -1 ? -1 : 1;
             const height = u.z ?? 0,
                 alpha = fallenAlpha(u, time),
-                image = globalThis.NumoriSpecialRigImage;
+                image = wizard ? globalThis.NumoriWizardRigImage : globalThis.NumoriSpecialRigImage;
             if (!image || alpha <= 0) return;
             const team = relativeSide(u.side),
                 shadowScale = spec.radius / 17;
             if (gpu) {
                 gpuSprite(actorShadow, x, y, shadowScale, 1, 0, alpha * 0.8);
-                if (u.deathAt == null)
+                if (!wizard && u.deathAt == null)
                     gpuDot(x, y + 1, spec.radius * 1.12, 4, healthTint[team], 0.85);
             } else {
                 c.save();
                 c.globalAlpha = alpha * 0.8;
                 blit(c, actorShadow, x, y, shadowScale);
-                if (u.deathAt == null)
+                if (!wizard && u.deathAt == null)
                     oval(c, x, y + 1, spec.radius * 1.12, 4, teamColors[u.side].flag);
                 c.restore();
             }
@@ -3444,9 +3478,9 @@
                 }
             });
             if (!gpu) c.restore();
-            if (u.deathAt == null && zoom >= 0.48) {
-                const cy = y - height - 168 * scale - 6,
-                    width = spec.radius * 1.45;
+            const cy = y - height - 168 * scale - 6;
+            if (u.deathAt == null && (wizard || zoom >= 0.48)) {
+                const width = wizard ? Math.max(spec.radius * 1.7, 15 / zoom) : spec.radius * 1.45;
                 if (gpu) {
                     gpu.image(linePixel, 1, 1, 1, 1, x - width / 2, cy, width, 2.5, 1, healthTrack);
                     gpu.image(
@@ -3468,7 +3502,20 @@
                     c.fillStyle = teamColors[u.side].flag;
                     c.fillRect(x - width / 2, cy, width * clamp01(u.hp / u.maxHp), 2.5);
                 }
-                if (spec.ability.every)
+                if (wizard) {
+                    const left = x - width / 2;
+                    tacticStroke(left, cy + 5, width, 0, 2, '#514261', 1);
+                    tacticStroke(
+                        left,
+                        cy + 5,
+                        width * clamp01(u.spellCharge ?? 0),
+                        0,
+                        2,
+                        '#e4beff',
+                        1,
+                    );
+                }
+                if (spec.ability?.every)
                     for (let i = 0; i < 4; i++) {
                         const lit =
                                 i < (u.special?.gauge ?? 0) ||
@@ -3484,6 +3531,17 @@
                             );
                         else oval(c, px, cy - 6, 2.3, 2.3, lit ? '#ffce56' : '#524738');
                     }
+            }
+            if (wizard && u.spellKind) {
+                const ageMs = (time - u.spellAt) * 1000;
+                if (ageMs >= 0 && ageMs < 1000)
+                    stampTactic(
+                        tacticArt[u.spellKind].glyph,
+                        x,
+                        cy - 12,
+                        0.29,
+                        Math.min(1, (1000 - ageMs) / 200),
+                    );
             }
             rigStats.direct++;
         }
@@ -3992,7 +4050,7 @@
                     continue;
                 }
                 const { side, type } = u;
-                if (Battle.specialTypes[type]) {
+                if (Battle.specialTypes[type] || type === 'wizard') {
                     drawSpecialUnit(u, x, y, t);
                     continue;
                 }
@@ -4283,13 +4341,13 @@
                     upperY < screenBottom - 50 / zoom
                 ) {
                     const cooldown = tactic.nextSpawn != null;
-                    const ageMs = tacticAgeMs(tactic?.last, t);
-                    const fresh = ageMs >= 0 && ageMs < tacticTiming.markerMs;
+                    const age = t - (tactic.lastRecruit?.time ?? -Infinity);
+                    const fresh = age >= 0 && age < 2.4;
                     let text = '마법 제단';
-                    if (fresh) text = Battle.tactics[tactic.last.kind].name + ' 발동';
+                    if (fresh) text = '마법사 합류';
                     else if (cooldown)
                         text += ' · ' + Math.ceil(Math.max(0, tactic.nextSpawn - t)) + '초';
-                    else if (tactic.progress >= 1) text += ' · 대상 대기';
+                    else if (tactic.progress >= 1) text += ' · 병력 자리 대기';
                     else if (tactic.claimant >= 0)
                         text +=
                             ' · ' +
@@ -4301,7 +4359,7 @@
                         tactic.x,
                         upperY,
                         text,
-                        fresh ? tactic.last.side : (tactic?.claimant ?? -1),
+                        fresh ? tactic.lastRecruit.side : (tactic?.claimant ?? -1),
                         cooldown ? undefined : tactic?.progress,
                     );
                 }

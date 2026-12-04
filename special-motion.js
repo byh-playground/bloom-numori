@@ -43,6 +43,8 @@ globalThis.NumoriSpecialMotion = (() => {
     const specialDurationMs = 5200,
         walkDurationMs = 4200,
         gaitMs = 680;
+    const wizardReleaseMs = 350,
+        wizardCastMs = 910;
     const WALK_SPEED = 75,
         WALK_STRIDE = (WALK_SPEED * gaitMs) / 4000;
     function sample(id, parts, mode, timeMs, runtime = null) {
@@ -213,7 +215,23 @@ globalThis.NumoriSpecialMotion = (() => {
             }
         } else if (mode === 'special') {
             if (id === 'roller') tuckRoll();
-            else if (id === 'leaper') {
+            else if (id === 'wizard') {
+                const afterRelease = t - wizardReleaseMs;
+                const load = smooth(t / wizardReleaseMs) * (1 - smooth(afterRelease / 180));
+                const cast = smooth(afterRelease / 145) * (1 - smooth((t - 600) / 310));
+                set('body', -3 * load + 3 * cast, 2 * load, -0.045 * load + 0.055 * cast);
+                set('hat', 0, -0.9 * cast, -0.045 * cast);
+                set('cape', 0, 0, -0.11 * cast);
+                set('armL', -2 * cast, -2 * load, -0.12 * cast);
+                set(
+                    'hand',
+                    -1.5 * load + 8.5 * cast,
+                    -3 * load - 2 * cast,
+                    -0.18 * load + 1.12 * cast,
+                );
+                expression = cast > 0.15 ? 'attack' : 'neutral';
+                stage = afterRelease < 0 ? '충전' : '시전';
+            } else if (id === 'leaper') {
                 const crouchEnd = 380,
                     land = 1300,
                     recoveryEnd = 1840;
@@ -510,6 +528,8 @@ globalThis.NumoriSpecialMotion = (() => {
         sample,
         point,
         center,
+        wizardReleaseMs,
+        wizardCastMs,
         sole,
         multiply,
         matrix,
