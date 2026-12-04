@@ -14,6 +14,9 @@ globalThis.NumoriLobby = (() => {
     const cancelButton = dialog.querySelector('#cancelRoom');
     const copyButton = dialog.querySelector('#copyCode');
     const opener = document.querySelector('[data-act="multiplayer"]');
+    const defaultRoomMode = 'multiplication';
+    for (const { id, label } of NumoriFormulaModes.all) modePicker.add(new Option(label, id));
+    modePicker.value = defaultRoomMode;
     let hooks = {};
     let current = null;
 
@@ -105,7 +108,7 @@ globalThis.NumoriLobby = (() => {
         }
         const formulaMode =
             role === 'host'
-                ? (NumoriFormulaModes.get(modePicker.value)?.id ?? NumoriFormulaModes.defaultId)
+                ? (NumoriFormulaModes.get(modePicker.value)?.id ?? defaultRoomMode)
                 : undefined;
         const attempt = { controller: new AbortController(), link: null };
         current = attempt;

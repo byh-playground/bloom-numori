@@ -178,7 +178,10 @@ async def duel(browser, url, mode, local, output):
         await asyncio.gather(initialize(host, url, errors), initialize(guest, url, errors))
         await asyncio.gather(press(host, '[data-act="multiplayer"]'),
                              press(guest, '[data-act="multiplayer"]', True))
-        await host.locator("#roomFormulaMode").select_option(mode)
+        formula_picker = host.locator("#roomFormulaMode")
+        await expect(formula_picker).to_have_value("multiplication")
+        if mode != "multiplication":
+            await formula_picker.select_option(mode)
         await press(host, "#createRoom")
         code = host.locator("#lobbyCode")
         await expect(code).to_have_value(re.compile(r"^[0-9]{4}$"), timeout=45000)
