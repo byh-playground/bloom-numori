@@ -13,6 +13,7 @@ const gameGlobals = {
     NumoriAudio: 'readonly',
     NumoriCombatFx: 'readonly',
     NumoriEditor: 'readonly',
+    NumoriFormulaModes: 'readonly',
     NumoriGPU: 'readonly',
     NumoriGameKit: 'readonly',
     NumoriGameKitTransport: 'readonly',

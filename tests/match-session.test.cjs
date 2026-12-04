@@ -3,12 +3,13 @@ const assert = require('node:assert/strict');
 
 require('../vendor/gamekit-core.js');
 require('../math.js');
+require('../formula-modes.js');
 require('../battle.js');
 require('../ai-solver.js');
 require('../economy.js');
 require('../match-session.js');
 
-function pair(seed = 123) {
+function pair(seed = 123, formulaMode = 'free') {
     const outgoing = [];
     const errors = [];
     const starts = [];
@@ -17,6 +18,7 @@ function pair(seed = 123) {
         NumoriMatch.create({
             role,
             seed,
+            formulaMode: role === 'host' ? formulaMode : 'free',
             send(packet) {
                 outgoing.push([role, structuredClone(packet)]);
                 return true;
@@ -63,6 +65,7 @@ function snapshot(m) {
         e = m.economy;
     return {
         tick: b.tick,
+        formulaMode: m.formulaMode,
         winner: b.winner,
         units: b.units.map((u) => [
             u.id,
@@ -193,6 +196,42 @@ test('same tick actions, stale targets and duplicate packets settle atomically',
         assert.deepEqual(p.errors, []);
     } finally {
         p.close();
+    }
+});
+
+test('the room uses the host formula mode and conflicting seeds cannot replace it', async () => {
+    for (const formulaMode of ['multiplication', 'addition']) {
+        const p = pair(123, formulaMode);
+        try {
+            p.guest.open();
+            p.host.open();
+            const seed = p.outgoing.find(([, packet]) => packet.kind === 'seed')[1];
+            p.guest.receive({ ...seed, formulaMode: 'unknown-mode' });
+            assert.equal(p.guest.battle, undefined);
+            assert.equal(p.guest.formulaMode, null);
+
+            p.guest.receive(seed);
+            const battle = p.guest.battle;
+            const pending = p.outgoing.length;
+            p.guest.receive({ ...seed, formulaMode: 'free' });
+            assert.equal(p.guest.battle, battle);
+            assert.equal(p.guest.formulaMode, formulaMode);
+            assert.equal(p.outgoing.length, pending);
+
+            p.flush();
+            assert.ok(p.host.ready && p.guest.ready);
+            const answer = exact(p.guest, 1);
+            assert.equal(answer.id, NumoriFormulaModes.get(formulaMode).operator);
+            assert.ok(answer.args.every((node) => node.type === 'num'));
+            const summon = p.guest.produce(answer);
+            p.flush();
+            assert.equal((await summon).ok, true);
+            p.run(40);
+            assert.deepEqual(snapshot(p.host), snapshot(p.guest));
+            assert.deepEqual(p.errors, []);
+        } finally {
+            p.close();
+        }
     }
 });
 

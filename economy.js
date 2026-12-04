@@ -1,5 +1,6 @@
 (() => {
     'use strict';
+    const FormulaModes = globalThis.NumoriFormulaModes;
     const TYPES = Object.keys(Battle.types);
     const ACTIONS = ['summon'];
     const MINE_KEYS = ['mineral', 'gas'];
@@ -55,6 +56,7 @@
         );
     const HAND_KEYS = [...MathCore.numbers, ...BASIC, '='];
     const AI_RECEIPT_SECONDS = 1.8;
+    const FIXED_FORMULA_ERROR = '선택한 모드의 연산자로 숫자 두 개를 계산하세요.';
     // Campaign pacing is calibrated per operation, not by monotonically increasing level.
     // Entries are [expected seconds per correct formula, baseline waves per minute].
     const LEARNING_PACING = Object.freeze(
@@ -345,6 +347,7 @@
     }
 
     class Economy {
+        #formulaPreset = null;
         #reviewCache = [null, null];
         #aiView = null;
         #aiDraft = null;
@@ -366,7 +369,12 @@
             kidsMode = false,
             learningStage = 1,
             researchPractice = false,
+            formulaMode = FormulaModes.defaultId,
         }) {
+            const mode = FormulaModes.get(formulaMode);
+            if (!mode || (kidsMode && mode.operator))
+                throw new RangeError('유효하지 않은 수식 모드');
+            if (mode.operator) this.#formulaPreset = mode;
             const allowedWeights = (overrides, defaults) => {
                 const entries = Object.entries(overrides ?? {}).filter(
                     ([key, value]) =>
@@ -487,6 +495,9 @@
                 this.refreshTarget(side, {});
             });
             if (computerOpponent) this.#waitAI('opening');
+        }
+        get formulaMode() {
+            return this.#formulaPreset?.id ?? FormulaModes.defaultId;
         }
         get aiWork() {
             return this.#aiView;
@@ -704,6 +715,15 @@
             }
             const stock = availableInventory(s.inventory, reserved);
             const previous = s.targets.summon;
+            if (this.#formulaPreset) {
+                const goals = FormulaModes.goals(this.#formulaPreset, stock);
+                const alternatives = goals.filter(({ target }) => target !== previous);
+                const pool = alternatives.length ? alternatives : goals;
+                const choice = pool.length ? pool[Math.floor(this.rng() * pool.length)] : null;
+                s.targets.summon = choice?.target ?? null;
+                s.summonWitness = choice?.witness ?? null;
+                return;
+            }
             let best = null,
                 rank = -1,
                 ties = 0;
@@ -753,10 +773,17 @@
             const witness = summonWitness && math.evaluate(summonWitness);
             if (
                 math.matches(witness, goal) &&
+                (!this.#formulaPreset ||
+                    FormulaModes.accepts(this.#formulaPreset, summonWitness)) &&
                 Object.entries(witness.cost).every(([key, n]) => stock[key] >= n)
             )
                 return summonWitness;
 
+            if (this.#formulaPreset) {
+                for (const { ast, r } of FormulaModes.pairs(this.#formulaPreset, stock))
+                    if (math.matches(r, goal)) return ast;
+                return null;
+            }
             // At most three digit blocks and two operators. A fixed traversal keeps hints off the match RNG.
             let fallback = null;
             for (const { ast, r } of basicCandidates(stock, () => 0, Infinity)) {
@@ -771,6 +798,7 @@
         // Read-only feedback after an exact answer. Search the shortest stocked
         // solution within the same three-digit-block limit as goal generation.
         summonReview(side, result, reserved = {}) {
+            if (this.#formulaPreset) return null;
             const s = this.sides[side];
             const goal = s.targets.summon;
             const M = MathCore;
@@ -851,6 +879,8 @@
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
             if (s.research) return fail('연구 진행 중에는 출격 수식을 제출할 수 없어요.');
+            if (this.#formulaPreset && !FormulaModes.accepts(this.#formulaPreset, ast))
+                return fail(FIXED_FORMULA_ERROR);
             if (!Object.hasOwn(this.battle.layout.routes, route))
                 return fail('이 스테이지에 존재하지 않는 전선이에요.');
             if (this.kidsMode && side === 0) {
@@ -1363,7 +1393,9 @@
                 : this.config.researchQuestionMs;
         }
         researchQuestion(side, attempt, level, index) {
-            const candidates = researchCandidates()[level === 1 ? 'two' : 'three'];
+            const candidates = this.#formulaPreset
+                ? FormulaModes.goals(this.#formulaPreset)
+                : researchCandidates()[level === 1 ? 'two' : 'three'];
             const random = NumoriGameKit.statelessRandom(
                 this.researchSeed,
                 (0x73d00000 + side * 0x100000 + attempt * 131 + index * 17) >>> 0,
@@ -1427,6 +1459,8 @@
                 return { ok: false, reason: '현재 연구 문제를 확인하세요.' };
             const result = MathCore.evaluate(ast);
             if (!result.ok) return { ok: false, reason: result.error };
+            if (this.#formulaPreset && !FormulaModes.accepts(this.#formulaPreset, ast))
+                return { ok: false, reason: FIXED_FORMULA_ERROR };
             if (Math.round(this.time * 1000) >= active.deadlineMs) {
                 this.finishResearch(side, false, '시간 초과');
             } else if (!researchMatches(result, active.question)) {
@@ -1488,14 +1522,15 @@
                             this.researchSeed,
                             0x5ca00000 + r.attempt * 17 + r.correct,
                         ) / 4294967296;
-                    this.submitResearch(
-                        side,
-                        r.attempt,
-                        r.correct,
-                        roll < chance
-                            ? r.question.witness
-                            : MathCore.op('add', r.question.witness, MathCore.num(1)),
-                    );
+                    let answer = r.question.witness;
+                    if (roll >= chance) {
+                        answer = this.#formulaPreset
+                            ? FormulaModes.goals(this.#formulaPreset).find(
+                                  ({ target }) => target !== r.question.target,
+                              ).witness
+                            : MathCore.op('add', r.question.witness, MathCore.num(1));
+                    }
+                    this.submitResearch(side, r.attempt, r.correct, answer);
                 }
             } else if (
                 s.stats.firstProduction !== null &&
@@ -1617,13 +1652,23 @@
                     cost
                 );
             };
-            // Goals come from up to three digits. Easy prefers fewer cards, but may try a
-            // longer draft when its preferred hand size yields no usable move.
-            const opening = this.sides[side].stats.firstProduction === null;
-            const cards = opening ? 3 : this.ai.cards;
-            const solver = globalThis.NumoriAISolver;
-            let solution = solver.solve(stock, goal, { cards }, rank);
-            if (!solution && cards < 3) solution = solver.solve(stock, goal, { cards: 3 }, rank);
+            let solution = null;
+            if (this.#formulaPreset) {
+                for (const { ast, r } of FormulaModes.pairs(this.#formulaPreset, stock)) {
+                    if (r.value < range.min || r.value > range.max) continue;
+                    const score = rank(ast, r);
+                    if (!solution || score > solution.score) solution = { ast, score };
+                }
+            } else {
+                // Free-mode goals use up to three digits. Easy prefers fewer cards, but
+                // may try a longer draft when its preferred hand size yields no usable move.
+                const opening = this.sides[side].stats.firstProduction === null;
+                const cards = opening ? 3 : this.ai.cards;
+                const solver = globalThis.NumoriAISolver;
+                solution = solver.solve(stock, goal, { cards }, rank);
+                if (!solution && cards < 3)
+                    solution = solver.solve(stock, goal, { cards: 3 }, rank);
+            }
             return (
                 solution && {
                     type: 'summon',

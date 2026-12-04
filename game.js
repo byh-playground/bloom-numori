@@ -6,6 +6,10 @@
         modal = $('#modal'),
         params = new URLSearchParams(location.search);
     const mines = { mineral: '미네랄', gas: '가스' };
+    for (const picker of [$('#aiFormulaMode'), $('#roomFormulaMode')]) {
+        for (const { id, label } of NumoriFormulaModes.all) picker.add(new Option(label, id));
+        picker.value = NumoriFormulaModes.defaultId;
+    }
     let perkProfile = (() => {
         try {
             return NumoriPerks.load(localStorage);
@@ -379,11 +383,16 @@
             return;
         }
         const strategy = !economy || economy.strategyEnabled;
+        const fixed = NumoriFormulaModes.get(match?.formulaMode)?.operator;
+        const example = fixed === 'mul' ? '목표 24 → 3 × 8 = 24' : '목표 10 → 5 + 5 = 10';
         openPanel(
             '플레이 방법',
             '<div class="help-simple">' +
                 '<p class="help-win"><b>목표</b> 적 본진을 먼저 부수세요!</p>' +
-                '<p><b>① 목표 숫자 맞히기</b><span>목표 10 → 5 + 5 = 10</span></p>' +
+                '<p><b>① 목표 숫자 맞히기</b><span>' +
+                (fixed ? '숫자 두 개를 골라요. ' : '') +
+                example +
+                '</span></p>' +
                 (strategy
                     ? '<p><b>② 병종 선택</b><span>식이 없거나 틀리면 병종을 골라요. 정답이면 3배.</span></p>' +
                       '<p><b>③ 출격</b><span>탭: 중앙 · 좌우: 상단/하단 · 위: 조합 준비.</span></p>' +
@@ -391,7 +400,7 @@
                     : '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
                       '<p><b>③ 전선 고르기</b><span>출격 버튼을 왼쪽으로 밀면 상단, 오른쪽은 하단. 누르면 중앙.</span></p>') +
                 '<details class="help-more"><summary>다른 버튼</summary>' +
-                '<p><b>식 담기</b> · 만든 식 보관</p>' +
+                (fixed ? '' : '<p><b>식 담기</b> · 만든 식 보관</p>') +
                 (strategy
                     ? '<p><b>조합 준비</b> · 출격을 위로 밀면 등호 없이 준비. 대기 슬롯은 단독 출격.</p>'
                     : '<p><b>병력 준비</b> · 등호 없이 미리 준비, 출격 시 등호 사용</p>') +
@@ -736,7 +745,14 @@
             $('#modalBody p').textContent = reason;
         }
     }
-    function makeMatch(role, send = () => false, tutorial = false, kids = false, stage = 1) {
+    function makeMatch(
+        role,
+        send = () => false,
+        tutorial = false,
+        kids = false,
+        stage = 1,
+        formulaMode = NumoriFormulaModes.defaultId,
+    ) {
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
             : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -744,6 +760,7 @@
             role,
             seed,
             difficulty: kids || tutorial ? 'easy' : level,
+            formulaMode,
             researchPractice: role === 'solo' && tutorial && !kids,
             kidsMode: role === 'solo' && kids,
             learningStage: stage,
@@ -769,10 +786,10 @@
         match = instance;
         return instance;
     }
-    function start(tutorial = false, kids = false, stage = 1) {
+    function start(tutorial = false, kids = false, stage = 1, formulaMode) {
         if (kids && !Learning.canPlay(learningProfile(), stage)) return;
         cleanup();
-        makeMatch('solo', undefined, tutorial, kids, stage).open();
+        makeMatch('solo', undefined, tutorial, kids, stage, formulaMode).open();
     }
     function enterMatch(instance, tutorial, kids = false) {
         titleShowcase.stop();
@@ -784,6 +801,7 @@
         battle = instance.battle;
         economy = instance.economy;
         localSide = instance.side;
+        const formulaMode = NumoriFormulaModes.get(instance.formulaMode);
         if (kidsMode) {
             const profile = instance.learning.profile;
             learningSave = {
@@ -898,6 +916,7 @@
               })
             : NumoriEditor.mount($('#editor'), {
                   freeUnits: economy.strategyEnabled,
+                  formulaMode,
                   researchView,
                   unitLevel: (type) => battle.researchLevels[localSide][type],
                   onResearchAction: researchAction,
@@ -1033,6 +1052,7 @@
                   route: () => aimRoute ?? selectedRoute,
                   guided: economy.freeCampaign,
                   practice: economy.researchPractice,
+                  fixedOperator: formulaMode.operator,
               })
             : null;
         $('#guide').hidden = !ftue;
@@ -1453,8 +1473,9 @@
         }
         if (b.dataset.level && $('#aiDifficultyDialog').open) {
             level = b.dataset.level;
+            const formulaMode = $('#aiFormulaMode').value;
             $('#aiDifficultyDialog').close();
-            start();
+            start(false, false, 1, formulaMode);
             return;
         }
         if (b.dataset.delta && active()) {
@@ -1493,6 +1514,7 @@
                     economy?.researchPractice ?? false,
                     adultMode ? 'adult' : kidsMode,
                     match?.learning?.stage ?? 1,
+                    match?.formulaMode,
                 );
                 break;
             case 'hint':
@@ -1653,10 +1675,10 @@
         }
     });
     NumoriLobby.configure({
-        onRoom(link) {
+        onRoom(link, formulaMode) {
             cleanup();
             series = NumoriPeerSeries.create(link, {
-                createMatch: (role, send) => makeMatch(role, send),
+                createMatch: (role, send) => makeMatch(role, send, false, false, 1, formulaMode),
                 onFailure: failedMatch,
                 onVote(mine, theirs) {
                     const control = $('[data-act="rematch"]');

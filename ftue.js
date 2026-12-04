@@ -70,6 +70,7 @@ globalThis.NumoriFTUE = (() => {
         route,
         guided = false,
         practice = false,
+        fixedOperator = null,
     }) {
         const label = guide.querySelector('#guideCount');
         const message = guide.querySelector('#guideText');
@@ -330,7 +331,13 @@ globalThis.NumoriFTUE = (() => {
                 }
             } else if (stage === 'solve') {
                 label.textContent = '첫 출격 · 2/3';
-                if (need === 'number')
+                if (fixedOperator)
+                    message.textContent =
+                        '숫자 두 개로 목표 ' +
+                        goal +
+                        '을 맞혀요.' +
+                        (example ? ' 예: ' + example : '');
+                else if (need === 'number')
                     message.textContent =
                         '빈칸에 숫자를 넣어요.' + (example ? ' 예: ' + example : '');
                 else

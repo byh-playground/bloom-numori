@@ -1,6 +1,7 @@
 // Reproducible comparisons with simulated controllers. Times are simulated seconds.
 const { performance } = require('node:perf_hooks');
 require('../math.js');
+require('../formula-modes.js');
 require('../vendor/gamekit-core.js');
 require('../battle.js');
 require('../ai-solver.js');

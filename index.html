@@ -286,7 +286,11 @@
                 <h2 id="aiDifficultyTitle">AI 대전</h2>
                 <button type="button" data-act="closeAi" aria-label="난이도 선택 닫기">×</button>
             </header>
-            <p>난이도를 고르면 바로 시작합니다.</p>
+            <label class="formula-mode-picker" for="aiFormulaMode">
+                <span>수식 모드</span>
+                <select id="aiFormulaMode"></select>
+            </label>
+            <p>AI 난이도를 고르면 바로 시작합니다.</p>
             <div id="difficulty" role="group" aria-label="AI 난이도">
                 <button type="button" data-level="easy">쉬움</button>
                 <button type="button" data-level="normal">보통</button>
@@ -307,6 +311,10 @@
                 <button type="button" class="lobby-close" aria-label="대기실 닫기">×</button>
             </header>
             <div id="lobbyEntry">
+                <label class="formula-mode-picker" for="roomFormulaMode">
+                    <span>방의 수식 모드</span>
+                    <select id="roomFormulaMode"></select>
+                </label>
                 <button id="createRoom" type="button" class="lobby-primary">새 방 만들기</button>
                 <form id="joinForm" novalidate>
                     <label for="joinCode">상대의 채널 코드</label>
@@ -329,6 +337,7 @@
             </div>
             <section id="lobbyWaiting" aria-label="연결 상태" hidden>
                 <div id="hostCode" hidden>
+                    <p id="hostFormulaMode"></p>
                     <label for="lobbyCode">상대에게 알려줄 채널 코드</label>
                     <div class="lobby-code-row">
                         <input id="lobbyCode" readonly type="text" aria-label="생성한 채널 코드" />
@@ -354,6 +363,7 @@
         <script src="version.js"></script>
         <script src="network.js"></script>
         <script src="math.js"></script>
+        <script src="formula-modes.js"></script>
         <script src="kids.js"></script>
         <script src="adult.js"></script>
         <script src="learning-progress.js"></script>
