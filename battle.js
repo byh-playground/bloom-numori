@@ -2060,6 +2060,7 @@ globalThis.Battle = (() => {
                     else if (progress < 0) waypoint -= facing;
                 }
             }
+            const firstUnitId = this.nextId;
             for (let i = 0; i < count; i++) {
                 const lateral = ((i % cols) - (cols - 1) / 2) * spacing,
                     depth = (Math.floor(i / cols) - (rows - 1) / 2) * spacing;
@@ -2073,6 +2074,7 @@ globalThis.Battle = (() => {
                 count,
                 equation,
                 route,
+                ...(opening ? { firstUnitId } : {}),
             });
             return count;
         }
@@ -2128,6 +2130,7 @@ globalThis.Battle = (() => {
                 dy: dy / distance,
                 style,
                 side: source.side,
+                attackerId: source.ball ? source.sourceId : source.id,
                 targetSide: target.side,
                 base: !!target.isStructure,
                 targetId: target.id,
@@ -2217,6 +2220,7 @@ globalThis.Battle = (() => {
                     y: u.y,
                     z: 4,
                     side: u.side,
+                    attackerId: u.id,
                     kind: s.shot,
                     dx,
                     dy,
@@ -2473,6 +2477,7 @@ globalThis.Battle = (() => {
                         x: p.startX,
                         y: p.startY,
                         side: p.side,
+                        id: p.attackerId ?? p.sourceId,
                         isStructure: !!p.sourceId,
                         spec: s,
                         giantKind: p.giantKind,

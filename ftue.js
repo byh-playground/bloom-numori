@@ -68,6 +68,9 @@ globalThis.NumoriFTUE = (() => {
         side,
         editor,
         route,
+        routeName,
+        onOpening,
+        onOpeningEnd,
         guided = false,
         practice = false,
         fixedOperator = null,
@@ -84,6 +87,7 @@ globalThis.NumoriFTUE = (() => {
         let guidedGoal = null;
         let guidedActions = [];
         let launched = false;
+        let opening = null;
         let lessonDone = false;
         let recommendedType = null;
         let combinationType = null;
@@ -100,7 +104,7 @@ globalThis.NumoriFTUE = (() => {
             }
             suggested?.classList.add('is-ftue-suggested');
         }
-        function paintPractice(next, caption, copy, node) {
+        function paintNotice(next, caption, copy, node, close = false) {
             if (!active) return;
             stage = next;
             need = '';
@@ -110,8 +114,8 @@ globalThis.NumoriFTUE = (() => {
             guide.hidden = false;
             if (label.textContent !== caption) label.textContent = caption;
             if (message.textContent !== copy) message.textContent = copy;
-            skip.textContent = '건너뛰기';
-            skip.setAttribute('aria-label', '연습 안내 건너뛰기');
+            skip.textContent = close ? '닫기' : '건너뛰기';
+            skip.setAttribute('aria-label', close ? '안내 닫기' : '연습 안내 건너뛰기');
             focus(node);
         }
         function editorControl(selector) {
@@ -122,7 +126,7 @@ globalThis.NumoriFTUE = (() => {
             const option = document.querySelector(
                 '.up-picker[data-mode="research"]:not([hidden]) [data-unit-choice="' + unit + '"]',
             );
-            paintPractice(
+            paintNotice(
                 'research-ready',
                 '연구 연습 · 문제당 ' + economy.researchDuration(1) / 1000 + '초',
                 retry
@@ -139,7 +143,7 @@ globalThis.NumoriFTUE = (() => {
             const formula = M.format(sample) + ' = ' + r.question.target;
             const result = ast && M.evaluate(ast);
             if (Economy.researchMatches(result, r.question)) {
-                paintPractice(
+                paintNotice(
                     'research-submit',
                     caption,
                     '정답! 연구 제출을 눌러요. · ' +
@@ -154,7 +158,7 @@ globalThis.NumoriFTUE = (() => {
             const copy = step
                 ? step.label + ' 선택 · ' + formula
                 : '예: ' + formula + ' · 식을 고쳐봐요.';
-            paintPractice(
+            paintNotice(
                 'research-solve',
                 caption,
                 copy,
@@ -171,7 +175,7 @@ globalThis.NumoriFTUE = (() => {
                 return;
             }
             if (s.pendingCombinations.length) {
-                paintPractice(
+                paintNotice(
                     'combo-reveal',
                     '조합 연습 · 3/3',
                     '조합 중! 특수 병력이 출격해요.',
@@ -196,7 +200,7 @@ globalThis.NumoriFTUE = (() => {
             );
             const caption = held ? '조합 연습 · 2/3' : '조합 연습 · 1/3';
             if (result.ok) {
-                paintPractice(
+                paintNotice(
                     held ? 'combo-launch' : 'combo-hold',
                     caption,
                     held
@@ -207,7 +211,7 @@ globalThis.NumoriFTUE = (() => {
                 return;
             }
             if (held && !(s.inventory['='] > 0) && MathCore.matches(MathCore.evaluate(ast), goal)) {
-                paintPractice(
+                paintNotice(
                     'combo-charge',
                     caption,
                     '식은 완성됐어요. 등호가 충전되면 조합 출격해요.',
@@ -218,7 +222,7 @@ globalThis.NumoriFTUE = (() => {
             const step = guideActions(sample).find((action) => action.ast === JSON.stringify(ast));
             const example = sample ? MathCore.format(sample) + ' = ' + goal : '';
             const prefix = held ? '새 식을 만들어요. ' : '조합 준비용 식을 만들어요. ';
-            paintPractice(
+            paintNotice(
                 'combo-solve',
                 caption,
                 prefix + (step ? step.label + ' 선택 · ' + example : example || '블록을 모아요.'),
@@ -227,9 +231,19 @@ globalThis.NumoriFTUE = (() => {
                     : editorControl('[data-action="clear"]:enabled'),
             );
         }
-        function complete() {
-            if (!guided) remember();
-            show('success');
+        function complete(engagement = null) {
+            if (practice) remember();
+            if (engagement) {
+                paintNotice(
+                    'success',
+                    routeName(engagement.route) + ' · 첫 교전',
+                    economy.sides[side].stats.combinations
+                        ? '내가 보낸 병력이 싸우고 있어요. 적 본진을 부수세요!'
+                        : '출격 버튼을 위로 밀어 병력을 준비한 뒤, 새 식으로 출격하면 조합해요.',
+                    null,
+                    true,
+                );
+            } else show('success');
             if (practice) {
                 const result = economy.sides[side].researchResult;
                 const detail = result && Battle.research[result.type][result.level - 1]?.detail;
@@ -362,7 +376,8 @@ globalThis.NumoriFTUE = (() => {
         }
 
         function onExpression(ast) {
-            if (!active || stage === 'success') return;
+            if (!active || stage === 'success' || stage === 'deploying' || stage === 'marching')
+                return;
             if (practice && (launched || economy.sides[side].research)) {
                 refresh();
                 return;
@@ -391,6 +406,57 @@ globalThis.NumoriFTUE = (() => {
             );
         }
 
+        function advanceOpening() {
+            if (!active || stage !== 'deploying') return false;
+            const formation = economy.battle.effects.findLast(
+                (effect) => effect.side === side && effect.firstUnitId !== undefined,
+            );
+            if (!formation) return false;
+            opening = formation;
+            paintNotice(
+                'marching',
+                '첫 출격 성공!',
+                Battle.allTypes[formation.type].name +
+                    ' ' +
+                    formation.count +
+                    '마리 · ' +
+                    routeName(formation.route) +
+                    ' · 이동 중',
+                null,
+                true,
+            );
+            onOpening(formation);
+            return true;
+        }
+
+        function endOpening() {
+            if (!opening) return;
+            opening = null;
+            onOpeningEnd();
+        }
+
+        function onDamage(battleView) {
+            if (!opening) return;
+            const { firstUnitId, count } = opening;
+            const inFirstWave = (id) => id >= firstUnitId && id < firstUnitId + count;
+            for (const damage of battleView.damageFx.values()) {
+                if (damage.born > battleView.time) continue;
+                const dealt =
+                    damage.side === side &&
+                    damage.targetSide === 1 - side &&
+                    inFirstWave(damage.attackerId);
+                const received =
+                    damage.side === 1 - side &&
+                    damage.targetSide === side &&
+                    inFirstWave(damage.targetId);
+                if (!dealt && !received) continue;
+                const engagement = opening;
+                endOpening();
+                complete(engagement);
+                return;
+            }
+        }
+
         function onLaunch(outcome) {
             if (!active || !outcome?.ok || stage === 'success') return;
             if (practice) {
@@ -411,7 +477,23 @@ globalThis.NumoriFTUE = (() => {
                 refresh();
                 return;
             }
-            complete();
+            if (guided) {
+                complete();
+                return;
+            }
+            if (launched) return;
+            launched = true;
+            remember();
+            stage = 'deploying';
+            if (!advanceOpening())
+                paintNotice(
+                    'deploying',
+                    '첫 출격 준비',
+                    routeName(outcome.route) + '에 병력이 출격할 거예요.',
+                    null,
+                    true,
+                );
+            return true;
         }
 
         function dismiss(save = true) {
@@ -420,6 +502,7 @@ globalThis.NumoriFTUE = (() => {
             active = false;
             window.clearTimeout(timer);
             timer = 0;
+            endOpening();
             removeFocus();
             guide.hidden = true;
             delete guide.dataset.step;
@@ -431,6 +514,11 @@ globalThis.NumoriFTUE = (() => {
         return {
             onExpression,
             onLaunch,
+            advanceOpening,
+            onDamage,
+            get showingOpening() {
+                return active && (stage === 'deploying' || stage === 'marching');
+            },
             refresh,
             dismiss,
             destroy: () => dismiss(false),

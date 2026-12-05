@@ -1087,6 +1087,77 @@ dialog label {
 #launchReceipt strong {
     font-size: 16px;
 }
+#frontStatus {
+    position: absolute;
+    top: 48px;
+    right: 6px;
+    z-index: 2;
+    display: grid;
+    gap: 2px;
+    width: max-content;
+    max-width: 160px;
+    padding: 4px 7px;
+    border: 1px solid #b7c198;
+    border-radius: 6px;
+    background: #173c30f5;
+    color: #fff7df;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.front-status-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    line-height: 1.15;
+}
+.front-status-counts {
+    display: flex;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.15;
+}
+.front-status-ally {
+    color: #a7ead5;
+}
+.front-status-enemy {
+    color: #ffb997;
+}
+.field-focused #frontStatus {
+    display: none;
+}
+@media (max-width: 900px), (max-height: 500px) {
+    #frontStatus {
+        top: auto;
+        right: auto;
+        left: 6px;
+        bottom: 6px;
+        max-width: calc(100% - 208px);
+        padding-inline: 4px;
+    }
+    .front-status-counts {
+        gap: 4px;
+    }
+    #gameScreen:not(.field-focused) .field:has(> #frontStatus:not([hidden])) .nr-map {
+        bottom: 47px;
+    }
+    #gameScreen:not(.field-focused)
+        .field:has(> #frontStatus:not([hidden]))
+        #launchReceipt:not([data-kind='capture']) {
+        bottom: 116px;
+    }
+}
+@media (max-width: 610px) and (max-height: 500px) and (orientation: landscape) {
+    #frontStatus {
+        bottom: 58px;
+        max-width: calc(100% - 12px);
+    }
+    #gameScreen:not(.field-focused) .field:has(> #frontStatus:not([hidden])) .nr-map {
+        bottom: 6px;
+    }
+}
 @media (prefers-reduced-motion: no-preference) {
     #launchReceipt:not([hidden]) {
         animation: launch-receipt-in 0.24s ease-out;
