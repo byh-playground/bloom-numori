@@ -56,7 +56,13 @@
     });
     const routeNames = { upper: '상단 전술 전선', bridge: '중앙 다리', supply: '하단 거인 전선' };
     const frontNames = { upper: '상단', bridge: '중앙', supply: '하단' };
+    const goalHints = {
+        upper: '출격 버튼을 왼쪽으로 밀어 상단으로 보내세요.',
+        bridge: '출격 버튼을 눌러 중앙으로 보내세요.',
+        supply: '출격 버튼을 오른쪽으로 밀어 하단으로 보내세요.',
+    };
     let frontRoute = null;
+    let rematchGoal = null;
     let match,
         series,
         localSide = 0;
@@ -622,6 +628,8 @@
         $('#frameMeter').hidden = true;
         $('#launchReceipt').hidden = true;
         frontRoute = null;
+        rematchGoal = null;
+        delete $('#frontStatus').dataset.rematchGoal;
         $('#frontStatus').hidden = true;
         loop?.stop();
         editor?.destroy();
@@ -742,6 +750,7 @@
         kids = false,
         stage = 1,
         formulaMode,
+        goalRoute = null,
     ) {
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
@@ -764,7 +773,7 @@
                         if (match !== instance) return;
                         cleanView();
                         if (role !== 'solo') NumoriLobby.enterGame();
-                        enterMatch(instance, tutorial, kids);
+                        enterMatch(instance, tutorial, kids, goalRoute);
                     })
                     .catch(() => failedMatch('전장 그림을 불러오지 못했습니다.'));
             },
@@ -775,12 +784,12 @@
         match = instance;
         return instance;
     }
-    function start(tutorial = false, kids = false, stage = 1, formulaMode) {
+    function start(tutorial = false, kids = false, stage = 1, formulaMode, goalRoute = null) {
         if (kids && !Learning.canPlay(learningProfile(), stage)) return;
         cleanup();
-        makeMatch('solo', undefined, tutorial, kids, stage, formulaMode).open();
+        makeMatch('solo', undefined, tutorial, kids, stage, formulaMode, goalRoute).open();
     }
-    function enterMatch(instance, tutorial, kids = false) {
+    function enterMatch(instance, tutorial, kids = false, goalRoute = null) {
         titleShowcase.stop();
         setTitleModeSelection(false, false);
         kidsMode = !!kids;
@@ -788,6 +797,8 @@
         const curriculum = adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids;
         battle = instance.battle;
         economy = instance.economy;
+        rematchGoal = goalRoute;
+        if (rematchGoal) $('#frontStatus').dataset.rematchGoal = rematchGoal;
         localSide = instance.side;
         const formulaMode = NumoriFormulaModes.get(instance.formulaMode);
         if (kidsMode) {
@@ -1091,6 +1102,59 @@
         if (battle.winner >= 0) result();
         return progress;
     }
+    const enemyTower = (route) => battle.towers[1 - localSide][route];
+    const towerGoalProgress = () => (enemyTower(rematchGoal).hp <= 0 ? '1/1' : '0/1');
+    function nextTowerGoal() {
+        if (
+            match?.role !== 'solo' ||
+            kidsMode ||
+            economy.researchPractice ||
+            battle.bases.every((base) => base.hp > 0)
+        )
+            return null;
+        if (rematchGoal && enemyTower(rematchGoal).hp > 0) return { route: rematchGoal };
+
+        const routes = battle.layout.activeRoutes;
+        const dispatches = economy.sides[localSide].stats.byRoute;
+        const used = routes.filter((route) => dispatches[route] > 0);
+        if (used.length !== 1) return null;
+        const route = routes.find(
+            (candidate) => candidate !== used[0] && enemyTower(candidate).hp > 0,
+        );
+        return route ? { route, from: used[0] } : null;
+    }
+    function rematchGoalMarkup(offer) {
+        const progress = rematchGoal ? towerGoalProgress() : null;
+        const achieved = progress === '1/1';
+        const result = progress
+            ? '<p class="rematch-goal-result" data-achieved="' +
+              achieved +
+              '">' +
+              (achieved ? '도전 달성' : '도전 결과') +
+              ' · ' +
+              frontNames[rematchGoal] +
+              ' 타워 ' +
+              progress +
+              '</p>'
+            : '';
+        if (!offer) return result;
+        const reason = offer.from
+            ? '<p>이번 판에 출격한 전선은 ' + routeNames[offer.from] + ' 한 곳이었어요.</p>'
+            : '';
+        return (
+            result +
+            '<section class="rematch-goal" aria-label="다음 판 도전">' +
+            '<small>다음 판 도전</small><strong>' +
+            frontNames[offer.route] +
+            ' 타워 1개 부수기</strong>' +
+            reason +
+            '<p class="rematch-goal-hint">' +
+            goalHints[offer.route] +
+            '</p>' +
+            button('goalRematch', '이 목표로 재경기') +
+            '</section>'
+        );
+    }
     function result() {
         if (endShown) return;
         endShown = true;
@@ -1187,31 +1251,35 @@
                     .join(' · ') || '없음',
             ],
         ];
+        const offer = nextTowerGoal();
+        const stats =
+            '<dl class="result-stats">' +
+            rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
+            '</dl>';
+        const actions =
+            '<div class="modal-actions">' +
+            (series
+                ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
+                : learning
+                  ? ((won || learning.progress.level > learning.initialLevel) &&
+                    Learning.canPlay(learning.profile, learning.stage + 1)
+                        ? button('nextStage', '다음 스테이지', 'wide stage-next')
+                        : '') +
+                    button('restart', won ? '다시 플레이' : '다시 도전') +
+                    button('stages', '스테이지 선택')
+                  : button('restart', '재경기')) +
+            button('leave', '메인 화면') +
+            '</div>';
+        const title = battle.bases.every((base) => base.hp > 0)
+            ? won
+                ? '승리 · 상대 기권'
+                : '패배 · 기권'
+            : won
+              ? '승리 · 적 본진 함락'
+              : '패배 · 아군 본진 함락';
         openPanel(
-            battle.bases.every((base) => base.hp > 0)
-                ? won
-                    ? '승리 · 상대 기권'
-                    : '패배 · 기권'
-                : won
-                  ? '승리 · 적 본진 함락'
-                  : '패배 · 아군 본진 함락',
-            learningResult +
-                '<dl class="result-stats">' +
-                rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
-                '</dl>' +
-                '<div class="modal-actions">' +
-                (series
-                    ? button('rematch', series.peerRequested ? '재경기 수락' : '재경기 요청')
-                    : learning
-                      ? ((won || learning.progress.level > learning.initialLevel) &&
-                        Learning.canPlay(learning.profile, learning.stage + 1)
-                            ? button('nextStage', '다음 스테이지', 'wide stage-next')
-                            : '') +
-                        button('restart', won ? '다시 플레이' : '다시 도전') +
-                        button('stages', '스테이지 선택')
-                      : button('restart', '재경기')) +
-                button('leave', '메인 화면') +
-                '</div>',
+            title,
+            rematchGoalMarkup(offer) + learningResult + (offer ? actions + stats : stats + actions),
             'result',
         );
     }
@@ -1333,14 +1401,15 @@
     }
     function showFrontStatus() {
         const panel = $('#frontStatus');
-        panel.hidden = frontRoute === null;
+        const route = rematchGoal ?? frontRoute;
+        panel.hidden = route === null;
         if (panel.hidden) return;
         let allies = 0,
             enemies = 0,
             fighting = false,
             advancing = false;
         for (const unit of battle.units) {
-            if (unit.route !== frontRoute || unit.hp <= 0) continue;
+            if (unit.route !== route || unit.hp <= 0) continue;
             if (unit.side === localSide) {
                 allies++;
                 advancing ||= unit.moving;
@@ -1360,7 +1429,12 @@
             const node = panel.querySelector(selector);
             if (node.textContent !== value) node.textContent = value;
         };
-        write('.front-status-title', frontNames[frontRoute] + ' · ' + phase);
+        write(
+            '.front-status-title',
+            rematchGoal
+                ? frontNames[route] + ' 타워 ' + towerGoalProgress()
+                : frontNames[route] + ' · ' + phase,
+        );
         write('.front-status-ally', '아군 ' + allies.toLocaleString('ko-KR'));
         write('.front-status-enemy', '적 ' + enemies.toLocaleString('ko-KR'));
     }
@@ -1501,6 +1575,11 @@
             case 'closeAi':
                 $('#aiDifficultyDialog').close();
                 break;
+            case 'goalRematch': {
+                const goal = modalPage === 'result' ? nextTowerGoal() : null;
+                if (goal) start(false, false, 1, match.formulaMode, goal.route);
+                break;
+            }
             case 'start':
             case 'restart':
                 start(

@@ -760,6 +760,75 @@ dialog label {
         min-height: 48px;
     }
 }
+.rematch-goal {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    margin-bottom: 14px;
+    border: 1px solid #a8bea3;
+    border-radius: 10px;
+    background: #eef4e7;
+}
+.rematch-goal > small {
+    color: #3f654e;
+    font-size: 12px;
+    font-weight: 750;
+}
+.rematch-goal > strong {
+    font-size: 18px;
+    line-height: 1.3;
+}
+.rematch-goal > p {
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+}
+.rematch-goal-hint {
+    color: #4c6555;
+}
+.rematch-goal [data-act='goalRematch'],
+.rematch-goal + .modal-actions > button {
+    min-height: 44px;
+}
+.rematch-goal [data-act='goalRematch'] {
+    margin-top: 5px;
+    padding: 8px 12px;
+    border: 1px solid var(--forest);
+    border-radius: 7px;
+    background: var(--forest);
+    color: var(--paper);
+    font-size: 14px;
+    font-weight: 750;
+}
+.rematch-goal-result {
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: #f1eee2;
+    font-weight: 650;
+}
+.rematch-goal-result[data-achieved='true'] {
+    background: #e4f1df;
+    color: #2b583e;
+}
+@media (max-height: 430px) {
+    #modal:has(.rematch-goal) {
+        padding-block: 12px;
+    }
+    #modal:has(.rematch-goal) > header {
+        margin-bottom: 10px;
+    }
+    .rematch-goal {
+        gap: 2px;
+        margin-bottom: 8px;
+        padding-block: 8px;
+    }
+    .rematch-goal-result {
+        margin-bottom: 6px;
+        padding-block: 4px;
+    }
+}
 .result-stats {
     grid-template-columns: minmax(105px, auto) 1fr;
 }
@@ -1111,6 +1180,12 @@ dialog label {
     text-overflow: ellipsis;
     font-size: 12px;
     line-height: 1.15;
+}
+#frontStatus[data-rematch-goal] {
+    border-color: #d8bd79;
+}
+#frontStatus[data-rematch-goal] .front-status-title {
+    color: #ffdc91;
 }
 .front-status-counts {
     display: flex;
