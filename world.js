@@ -1405,7 +1405,7 @@
             ...(container
                 .closest('.arena-layout')
                 ?.querySelectorAll(
-                    '#enemyForces, .field-tools, #laborPanel, #guide, #launchReceipt, #frameMeter',
+                    '#enemyForces, .field-tools, #laborPanel, #guide, #launchReceipt, #frontStatus, #frameMeter',
                 ) ?? []),
             captureCard,
             controls,
@@ -1927,20 +1927,24 @@
             { hp: null, last: -10 },
             { hp: null, last: -10 },
         ];
-        let tracked = null,
+        let openingDeployment = null,
+            tracked = null,
             trackedUnitId = null,
             nextScan = -1;
         function homeZoom() {
             return Math.min(1.45, viewW / 430, Math.max(0.43, (viewH - 48) / 282));
         }
+        const combatViewWidth = (width) =>
+            options.widerCombatView && viewW <= 640 ? Math.max(width, 420) : width;
         function fightZoom(siege = false) {
             return Math.min(
                 siege ? 1.45 : 1.72,
-                viewW / (siege ? 310 : 270),
+                viewW / combatViewWidth(siege ? 310 : 270),
                 Math.max(0.72, (viewH - 33) / (siege ? 224 : 147)),
             );
         }
         function setMode(next) {
+            if (next !== 'battle') openingDeployment = null;
             mode = next;
             for (const btn of controls.children) {
                 if (['home', 'overview', 'battle'].includes(btn.dataset.camera))
@@ -1971,14 +1975,16 @@
         }
         function battleSubject() {
             const b = scene.battle;
-            if (!b) return { x: 1500, y: 900 };
-            const collapse = b.effects.findLast(
-                (effect) =>
-                    effect.kind === 'towerDestroy' &&
-                    effect.age < 0.78 &&
-                    Math.abs(effect.x - cx) * zoom < viewW * 0.44 &&
-                    Math.abs(effect.y - cy) * K * zoom < viewH * 0.42,
-            );
+            if (!b) return openingDeployment ?? { x: 1500, y: 900 };
+            const collapse =
+                !openingDeployment &&
+                b.effects.findLast(
+                    (effect) =>
+                        effect.kind === 'towerDestroy' &&
+                        effect.age < 0.78 &&
+                        Math.abs(effect.x - cx) * zoom < viewW * 0.44 &&
+                        Math.abs(effect.y - cy) * K * zoom < viewH * 0.42,
+                );
             if (collapse) return { x: collapse.x, y: collapse.y, siege: true };
             let clash = null,
                 siege = null,
@@ -1988,6 +1994,7 @@
                 siegeScore = Infinity;
             for (const u of b.units) {
                 if (u.hp <= 0) continue;
+                if (openingDeployment && !inOpeningDeployment(u)) continue;
                 if (u.side === localSide && (!advance || (u.x - advance.x) * attackDirection > 0))
                     advance = u;
                 if (u.side === enemySide && (!enemy || (u.x - enemy.x) * attackDirection < 0))
@@ -2050,6 +2057,7 @@
                 const u =
                     trackedUnit?.hp > 0 &&
                     trackedUnit.side === front.side &&
+                    (!openingDeployment || inOpeningDeployment(trackedUnit)) &&
                     Math.abs(trackedUnit.x - front.x) < 105
                         ? trackedUnit
                         : front;
@@ -2057,8 +2065,15 @@
                 return { x: u.x + (u.side ? -1 : 1) * 28, y: u.y };
             }
             trackedUnitId = null;
+            if (openingDeployment) return openingDeployment;
             const mine = b.mines?.find((m) => m.claimant >= 0) ?? b.mines?.[0];
             return mine ? { x: mine.x, y: mine.y } : { x: 1500, y: 900 };
+        }
+        function inOpeningDeployment(unit) {
+            const { firstUnitId, count } = openingDeployment;
+            return (
+                unit.side === localSide && unit.id >= firstUnitId && unit.id < firstUnitId + count
+            );
         }
         function frameBattle(snap = false, dt = 0) {
             if (snap || !tracked || clock >= nextScan) {
@@ -2122,7 +2137,11 @@
             }
             const destinationX = convoyUnit.x + attackDirection * 52;
             const destinationY = convoyUnit.y + 10;
-            const nextZoom = Math.min(1.38, viewW / 330, Math.max(0.54, (viewH - 53) / (216 * K)));
+            const nextZoom = Math.min(
+                1.38,
+                viewW / combatViewWidth(330),
+                Math.max(0.54, (viewH - 53) / (216 * K)),
+            );
             const alpha = snap ? 1 : 1 - Math.exp(-Math.max(0, dt) * 5);
             cx += (destinationX - cx) * alpha;
             cy += (destinationY - cy) * alpha;
@@ -2158,6 +2177,7 @@
         function navigate(name) {
             if (name === 'supply' && !layout.routes.supply) return;
             openingViewAvailable = false;
+            openingDeployment = null;
             pendingConvoy = null;
             if (name === 'home') {
                 setMode(name);
@@ -4598,6 +4618,7 @@
             followDeployment(route, type = null) {
                 if (
                     !Object.hasOwn(layout.routes, route) ||
+                    openingDeployment ||
                     mode === 'manual' ||
                     mode === 'overview' ||
                     mode === 'home'
@@ -4611,9 +4632,22 @@
                         scene.battle.units.findLast((unit) => unit.side === localSide)?.id ?? 0,
                 };
             },
-            followFirstDeployment() {
-                if (openingViewAvailable && mode === 'routes') navigate('battle');
+            followFirstDeployment(formation = null) {
+                if (openingViewAvailable && mode === 'routes') {
+                    if (formation) {
+                        openingDeployment = formation;
+                        pendingConvoy = null;
+                        setMode('battle');
+                        frameBattle(true);
+                        constrain();
+                    } else navigate('battle');
+                }
                 openingViewAvailable = false;
+            },
+            finishFirstDeployment() {
+                if (!openingDeployment) return;
+                openingDeployment = null;
+                nextScan = -1;
             },
             zoom: setZoom,
             get renderStats() {

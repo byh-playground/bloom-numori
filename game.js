@@ -55,6 +55,8 @@
         if (document.hidden) syncLearning(true);
     });
     const routeNames = { upper: '상단 전술 전선', bridge: '중앙 다리', supply: '하단 거인 전선' };
+    const frontNames = { upper: '상단', bridge: '중앙', supply: '하단' };
+    let frontRoute = null;
     let match,
         series,
         localSide = 0;
@@ -547,6 +549,28 @@
             outcome.route,
         );
     }
+    function presentLaunch(outcome, followOpening) {
+        if (!kidsMode && !economy.researchPractice) frontRoute = outcome.route;
+        audio.play(outcome.matched || outcome.elite || outcome.overclock ? 'bonus' : 'spawn');
+        closeHint();
+        const firstGuided = ftue?.onLaunch(outcome);
+        if (!ftue?.showingOpening) {
+            if (outcome.combination) world.followDeployment(outcome.route, outcome.unitType);
+            else if (followOpening) world.followFirstDeployment();
+            else world.followDeployment(outcome.route);
+        }
+        if (firstGuided && !outcome.combination) return;
+        if (outcome.waves)
+            showFieldReceipt(
+                routeNames[outcome.route] + ' · 이동 중',
+                outcome.actual +
+                    '마리 함께 출격' +
+                    (outcome.overclock ? ' · 오버클럭' : '') +
+                    (outcome.elite ? ' · 정예' : ''),
+                outcome.route,
+            );
+        else showLaunchReceipt(outcome);
+    }
     function closeHint() {
         editor?.closeHint?.();
     }
@@ -597,6 +621,8 @@
         meterAt = -Infinity;
         $('#frameMeter').hidden = true;
         $('#launchReceipt').hidden = true;
+        frontRoute = null;
+        $('#frontStatus').hidden = true;
         loop?.stop();
         editor?.destroy();
         world?.destroy();
@@ -788,11 +814,16 @@
         $('#gameScreen').classList.toggle('free-campaign', economy.freeCampaign);
         $('#campaignHud').hidden = !economy.freeCampaign;
         fieldFocus(false);
+        const combatAudio = audio.combatFeedback();
         world = NumoriWorld.mount($('#world'), {
-            onDamage: audio.combatFeedback(),
+            onDamage(view, visible) {
+                combatAudio(view, visible);
+                ftue?.onDamage(view);
+            },
             localSide,
             role: instance.role,
             layout: battle.layout,
+            widerCombatView: !kidsMode && !tutorial,
         });
         // Prepared orders share one HUD/navigation path, whether released singly or together.
         const finishPrepared = (p, followOpening) => {
@@ -801,21 +832,7 @@
                     selectedRoute = 'bridge';
                     routePreselected = false;
                 }
-                audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
-                if (followOpening) world.followFirstDeployment();
-                else world.followDeployment(p.route);
-                if (p.waves) {
-                    showFieldReceipt(
-                        routeNames[p.route] + ' · 이동 중',
-                        p.actual +
-                            '마리 함께 출격' +
-                            (p.overclock ? ' · 오버클럭' : '') +
-                            (p.elite ? ' · 정예' : ''),
-                        p.route,
-                    );
-                } else showLaunchReceipt(p);
-                closeHint();
-                ftue?.onLaunch(p);
+                presentLaunch(p, followOpening);
             }
             return p;
         };
@@ -928,13 +945,7 @@
                           if (p?.ok && match === instance) {
                               selectedRoute = 'bridge';
                               routePreselected = false;
-                              audio.play(p.matched || p.elite || p.overclock ? 'bonus' : 'spawn');
-                              if (p.combination) world.followDeployment(p.route, p.unitType);
-                              else if (followOpening) world.followFirstDeployment();
-                              else world.followDeployment(p.route);
-                              showLaunchReceipt(p);
-                              closeHint();
-                              ftue?.onLaunch(p);
+                              presentLaunch(p, followOpening);
                           }
                           return p;
                       };
@@ -1012,6 +1023,9 @@
                   economy,
                   side: localSide,
                   route: () => aimRoute ?? selectedRoute,
+                  routeName: (route) => routeNames[route],
+                  onOpening: (formation) => world.followFirstDeployment(formation),
+                  onOpeningEnd: () => world.finishFirstDeployment(),
                   guided: economy.freeCampaign,
                   practice: economy.researchPractice,
                   fixedOperator: formulaMode.operator,
@@ -1068,6 +1082,7 @@
     function step() {
         if (paused || learningHold || battle.winner >= 0) return { status: 'held' };
         const progress = match.step();
+        if (progress.status === 'advanced') ftue?.advanceOpening();
         if (kidsMode) syncLearning();
         if (receiptUntil && battle.time >= receiptUntil) {
             $('#launchReceipt').hidden = true;
@@ -1316,6 +1331,40 @@
             audio.play('tactic');
         }
     }
+    function showFrontStatus() {
+        const panel = $('#frontStatus');
+        panel.hidden = frontRoute === null;
+        if (panel.hidden) return;
+        let allies = 0,
+            enemies = 0,
+            fighting = false,
+            advancing = false;
+        for (const unit of battle.units) {
+            if (unit.route !== frontRoute || unit.hp <= 0) continue;
+            if (unit.side === localSide) {
+                allies++;
+                advancing ||= unit.moving;
+            } else enemies++;
+            fighting ||= unit.attack > 0 || unit.hit > 0;
+        }
+        const phase = fighting
+            ? '교전 중'
+            : advancing
+              ? '전진 중'
+              : allies
+                ? '아군 대기'
+                : enemies
+                  ? '적 병력'
+                  : '병력 없음';
+        const write = (selector, value) => {
+            const node = panel.querySelector(selector);
+            if (node.textContent !== value) node.textContent = value;
+        };
+        write('.front-status-title', frontNames[frontRoute] + ' · ' + phase);
+        write('.front-status-ally', '아군 ' + allies.toLocaleString('ko-KR'));
+        write('.front-status-enemy', '적 ' + enemies.toLocaleString('ko-KR'));
+    }
+
     function hud() {
         const s = economy.sides[localSide];
         if (kidsMode) {
@@ -1342,6 +1391,7 @@
         }
         $('#timer').textContent = formatTime(battle.time);
         showEnemyForces();
+        showFrontStatus();
         if (editor?.hintOpen && hintGoal !== s.targets.summon) closeHint();
         $('#baseHud').innerHTML = [localSide, 1 - localSide]
             .map(

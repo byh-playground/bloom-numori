@@ -97,8 +97,9 @@ async function test(view) {
 
     assert.match(await banner.innerText(), /전선/);
     await page.locator('#gameScreen [data-action="produce"]').click();
-    assert.equal(await banner.getAttribute('data-step'), 'success');
-    assert.match(await banner.innerText(), /적 본진/);
+    assert.equal(await banner.getAttribute('data-step'), 'marching');
+    assert.match(await banner.innerText(), /창병 24마리 · 중앙 다리 · 이동 중/);
+    assert.doesNotMatch(await banner.innerText(), /조합/);
     const produced = await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced);
     assert.equal(produced, 24, 'first production must use authoritative equation reward');
     assert.equal(
@@ -107,6 +108,11 @@ async function test(view) {
     );
     const seen = await page.evaluate(() => localStorage.getItem('numori.first-deployment.v3'));
     assert.equal(seen, 'done', 'successful launch should persist onboarding completion');
+    await page.locator('#frontStatus:not([hidden])').waitFor();
+    await page.screenshot({ path: captures + '/' + view.name + '-marching.png' });
+    await page.locator('#guide[data-step="success"]').waitFor({ timeout: 15000 });
+    assert.match(await banner.innerText(), /중앙 다리 · 첫 교전/);
+    assert.match(await banner.innerText(), /조합/);
     await page.screenshot({ path: captures + '/' + view.name + '-success.png' });
 
     // The celebration disappears automatically; gameplay never waits for a click.

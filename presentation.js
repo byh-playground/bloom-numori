@@ -192,6 +192,7 @@ globalThis.NumoriPresentation = (() => {
             dy: this.STEP,
             style: this.STEP,
             side: this.STEP,
+            attackerId: this.STEP,
             targetSide: this.STEP,
             targetId: this.STEP,
             height: this.STEP,
