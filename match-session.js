@@ -256,6 +256,7 @@ globalThis.NumoriMatch = (() => {
         learningStage = 1,
         learningProfile = {},
         researchPractice = false,
+        gentleStart = false,
     } = {}) {
         if (!['solo', 'host', 'guest'].includes(role)) throw new Error('알 수 없는 경기 방식');
         if (role !== 'solo' && typeof send !== 'function')
@@ -328,6 +329,7 @@ globalThis.NumoriMatch = (() => {
                 difficulty,
                 battle,
                 formulaMode,
+                gentleStart: role === 'solo' && gentleStart,
                 computerOpponent: role === 'solo',
                 kidsMode: role === 'solo' && kidsMode,
                 learningStage,
