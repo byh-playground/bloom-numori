@@ -879,7 +879,11 @@
                           if (outcome?.ok && match === instance) {
                               selectedRoute = 'bridge';
                               routePreselected = false;
-                              audio.play('bonus');
+                              audio.play(
+                                  outcome.matched || outcome.elite || outcome.overclock
+                                      ? 'bonus'
+                                      : 'spawn',
+                              );
                               if (opening) world.followFirstDeployment();
                               else world.followDeployment(outcome.route);
                               showLaunchReceipt(outcome);
@@ -898,6 +902,7 @@
                           coaching.record(economy.sides[localSide].kidStage, learningOutcome);
                   },
                   onExact: () => audio.play('ready'),
+                  onTier: (tier) => audio.play(tier),
                   onLevelUp: () => audio.play('bonus'),
                   onChange: () => {
                       audio.play('pick');
@@ -999,6 +1004,7 @@
                           : finish(result);
                   },
                   onExact: () => audio.play('ready'),
+                  onTier: (tier) => audio.play(tier),
                   onChange: (ast) => {
                       if (ast) audio.play(ast.type === 'op' ? 'merge' : 'pick');
                       ftue?.onExpression(ast);
