@@ -12,6 +12,7 @@ globalThis.NumoriLobby = (() => {
     const modePicker = dialog.querySelector('#roomFormulaMode');
     const hostMode = dialog.querySelector('#hostFormulaMode');
     const cancelButton = dialog.querySelector('#cancelRoom');
+    const practiceButton = dialog.querySelector('#lobbyPractice');
     const copyButton = dialog.querySelector('#copyCode');
     const opener = document.querySelector('[data-act="multiplayer"]');
     let hooks = {};
@@ -19,6 +20,7 @@ globalThis.NumoriLobby = (() => {
 
     function status(text, error = false) {
         message.classList.toggle('is-error', error);
+        practiceButton.hidden = true;
         message.textContent = text;
     }
 
@@ -85,6 +87,8 @@ globalThis.NumoriLobby = (() => {
             typeof error === 'string' && /[가-힣]/u.test(error) ? error : errorText(error),
             true,
         );
+        // A failed connection must not be a dead end for someone who just wants to play.
+        practiceButton.hidden = false;
         createButton.focus();
     }
 
@@ -168,6 +172,8 @@ globalThis.NumoriLobby = (() => {
         status('');
         createButton.focus();
     });
+    // The shared data-act handler opens the AI match once the lobby has closed.
+    practiceButton.addEventListener('click', reset);
     dialog.querySelector('.lobby-close').addEventListener('click', reset);
     dialog.addEventListener('cancel', (event) => {
         event.preventDefault();
