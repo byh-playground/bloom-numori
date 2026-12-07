@@ -776,6 +776,15 @@ dialog label {
         min-height: 48px;
     }
 }
+.result-highlight {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #fff4c9;
+    color: #5b4300;
+    font-weight: 800;
+    text-align: center;
+}
 .rematch-goal {
     display: grid;
     gap: 4px;

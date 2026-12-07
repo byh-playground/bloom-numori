@@ -1165,6 +1165,14 @@
             '</section>'
         );
     }
+    // One sentence about the player's best moment, so the result is not only a table.
+    function resultHighlight(st) {
+        const towers = battle.stats.towerLosses[1 - localSide];
+        if (st.comboPeak >= 3) return '✨ 연속 ' + st.comboPeak + '번 정확히 맞혔어요!';
+        if (towers >= 1) return '✨ 적 타워 ' + towers + '개를 무너뜨렸어요!';
+        if (st.hits >= 1) return '✨ 정확히 맞힌 목표 ' + st.hits + '번!';
+        return '';
+    }
     function result() {
         if (endShown) return;
         endShown = true;
@@ -1262,7 +1270,9 @@
             ],
         ];
         const offer = nextTowerGoal();
+        const highlight = resultHighlight(st);
         const stats =
+            (highlight ? '<p class="result-highlight">' + highlight + '</p>' : '') +
             '<dl class="result-stats">' +
             rows.map(([a, b]) => '<dt>' + a + '</dt><dd>' + b + '</dd>').join('') +
             '</dl>';
