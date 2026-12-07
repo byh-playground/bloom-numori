@@ -4,6 +4,10 @@
 
 **[바로 플레이](https://byh-playground.github.io/bloom-numori/)** · [BLOOM PLAYGROUND](https://byh-playground.github.io/bloom-world/playground/)
 
+## 플레이 화면
+
+![넘모리 실제 플레이](docs/media/gameplay.gif)
+
 ## 주요 특징
 
 - 덧셈·구구단·자유 사칙연산을 선택하는 AI 대전과 친구와의 1대1 대전
