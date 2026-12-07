@@ -91,6 +91,8 @@ globalThis.NumoriAudio = (() => {
         pick: [530, 0.09],
         merge: [720, 0.16],
         ready: [880, 0.13],
+        base: [560, 0.08],
+        near: [700, 0.1],
         return: [900, 0.09],
         spawn: [370, 0.24],
         bonus: [620, 0.3],

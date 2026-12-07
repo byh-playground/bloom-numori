@@ -147,6 +147,7 @@
         let lastPortrait = '';
         let lastPayable = null;
         let lastExact = false;
+        let lastTier = null;
         let research = null;
         let dispatchDraft = null;
         let researchPrompt = '';
@@ -975,7 +976,22 @@
             write('.ne-delta', escapeHtml(difference));
             const enteringExact = qualified && !lastExact;
             lastExact = !!qualified;
-            if (enteringExact) options.onExact?.();
+            if (enteringExact) {
+                options.onExact?.();
+                haptic(25);
+            }
+            const tier =
+                complete && hasTarget && (valid || holdValid)
+                    ? qualified
+                        ? 'exact'
+                        : Math.abs(delta) === 1
+                          ? 'near'
+                          : 'base'
+                    : null;
+            if (tier !== lastTier) {
+                lastTier = tier;
+                if (tier === 'near' || tier === 'base') options.onTier?.(tier);
+            }
             const showUnit =
                 options.freeUnits || (!!preview?.unitType && complete && result.value > 0);
             find('.ne-unit').hidden = !showUnit;
