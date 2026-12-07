@@ -28,6 +28,8 @@
             mul: 24.5,
             div: 24.5,
         },
+        // First solo match only: small products until 3 exact answers, and the AI waits.
+        gentleStart: { goalCount: 3, maxTarget: 20, aiHoldSeconds: 25 },
         mineralWeights: Object.fromEntries(MathCore.numbers.map((digit) => [digit, 1])),
         ai: {
             easy: { cards: 2, cardSeconds: 0.54, recovery: 11.6, counterWeight: 0.15 },
@@ -369,6 +371,7 @@
             learningStage = 1,
             researchPractice = false,
             formulaMode = FormulaModes.freeId,
+            gentleStart = false,
         }) {
             const mode = FormulaModes.get(formulaMode);
             if (!mode || (kidsMode && mode.operator))
@@ -425,6 +428,7 @@
             this.reservations = reservations;
             this.difficulty = difficulty in this.config.ai ? difficulty : 'normal';
             this.computerOpponent = computerOpponent;
+            this.gentleStart = gentleStart;
             this.ai = this.learningMode ? this.config.ai.easy : this.config.ai[this.difficulty];
             this.time = 0;
             this.bases = battle.bases;
@@ -711,7 +715,14 @@
             const previous = s.targets.summon;
             if (this.#formulaPreset) {
                 const goals = FormulaModes.goals(this.#formulaPreset, stock);
-                const alternatives = goals.filter(({ target }) => target !== previous);
+                const gentle =
+                    this.gentleStart && side === 0 && s.stats.hits < CONFIG.gentleStart.goalCount;
+                const easyGoals = gentle
+                    ? goals.filter(({ target }) => target <= CONFIG.gentleStart.maxTarget)
+                    : goals;
+                const alternatives = (easyGoals.length ? easyGoals : goals).filter(
+                    ({ target }) => target !== previous,
+                );
                 const pool = alternatives.length ? alternatives : goals;
                 const choice = pool.length ? pool[Math.floor(this.rng() * pool.length)] : null;
                 s.targets.summon = choice?.target ?? null;
@@ -1746,6 +1757,10 @@
                     waveCount(this.battle.counts[0], this.config)) /
                 Math.max(1, this.config.troopMultiplier * 2);
             const tempo = underSiege ? 0.55 : Math.min(1.35, Math.max(0.7, 1 + 0.2 * lead));
+            if (this.gentleStart && this.time < CONFIG.gentleStart.aiHoldSeconds) {
+                this.#waitAI('tactics');
+                return;
+            }
             if (
                 this.learningMode
                     ? this.#learningAiCredit < this.#learningAiThreshold

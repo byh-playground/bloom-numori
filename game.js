@@ -760,6 +760,8 @@
             seed,
             difficulty: kids || tutorial ? 'easy' : level,
             formulaMode,
+            gentleStart:
+                role === 'solo' && !tutorial && !kids && globalThis.NumoriFTUE.firstTime(params),
             researchPractice: role === 'solo' && tutorial && !kids,
             kidsMode: role === 'solo' && kids,
             learningStage: stage,
@@ -1576,7 +1578,11 @@
                 setTitleModeSelection(false);
                 break;
             case 'chooseAi':
-                $('#aiDifficultyDialog').showModal();
+                if (globalThis.NumoriFTUE.firstTime(params)) {
+                    // First run: skip mode and difficulty so the first match starts at once.
+                    level = 'easy';
+                    start(false, false, 1, NumoriFormulaModes.get(aiFormulaMode.value)?.id);
+                } else $('#aiDifficultyDialog').showModal();
                 break;
             case 'closeAi':
                 $('#aiDifficultyDialog').close();
