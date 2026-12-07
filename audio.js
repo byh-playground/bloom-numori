@@ -91,6 +91,7 @@ globalThis.NumoriAudio = (() => {
         pick: [530, 0.09],
         merge: [720, 0.16],
         ready: [880, 0.13],
+        alarm: [330, 0.32],
         base: [560, 0.08],
         near: [700, 0.1],
         return: [900, 0.09],
@@ -132,6 +133,7 @@ globalThis.NumoriAudio = (() => {
         if (key === 'attack') impact(0.09, 1050, 0.095 * weight, 1.5);
         if (key === 'spawn' || key === 'bonus') impact(0.23, 310, 0.22);
         if (key === 'destroy') impact(0.27, 240, 0.36);
+        if (key === 'alarm') tone(f * 1.26, d, 'triangle', 0.12, 0.17);
     }
     function combatFeedback() {
         const seen = new Set();

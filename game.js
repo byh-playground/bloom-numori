@@ -88,6 +88,7 @@
     let researchNotice = '',
         lastResearchResult = 0,
         lastTactic = 0,
+        baseDanger = false,
         lastWizardRecruit = 0;
     let selectedRoute = 'bridge',
         routePreselected = false,
@@ -613,6 +614,7 @@
         researchNotice = '';
         researchBusy = false;
         lastResearchResult = lastTactic = lastWizardRecruit = 0;
+        baseDanger = false;
         $('#campaignHud').removeAttribute('data-level');
         $('#gameScreen').classList.remove('kids-mode', 'adult-mode', 'free-campaign');
         delete $('#gameScreen').dataset.kidsRouteCount;
@@ -1475,18 +1477,24 @@
         showEnemyForces();
         showFrontStatus();
         if (editor?.hintOpen && hintGoal !== s.targets.summon) closeHint();
+        const ownBase = battle.bases[localSide];
+        const danger =
+            battle.winner < 0 && (battle.threat[localSide] || ownBase.hp / ownBase.maxHp <= 0.35);
+        if (danger && !baseDanger) audio.play('alarm');
+        baseDanger = danger;
         $('#baseHud').innerHTML = [localSide, 1 - localSide]
             .map(
                 (index, i) =>
                     '<span class="hp ' +
                     (i ? 'enemy' : '') +
+                    (!i && danger ? ' danger' : '') +
                     '" title="본진 체력 ' +
                     Math.ceil(battle.bases[index].hp) +
                     '/' +
                     battle.bases[index].maxHp +
                     '"><span>' +
                     (battle.threat[index] ? '⚠ ' : '') +
-                    (i ? '적군' : '아군') +
+                    (i ? (ftue ? '목표 · 적군' : '적군') : '아군') +
                     '</span><b>' +
                     Math.ceil((battle.bases[index].hp / battle.bases[index].maxHp) * 100) +
                     '%</b><i><em style="width:' +
