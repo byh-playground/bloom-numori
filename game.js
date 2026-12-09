@@ -1590,7 +1590,12 @@
                 hud();
                 break;
             case 'gameStart':
-                setTitleModeSelection(true);
+                if (!opening.seen && (params.get('debug') !== '1' || params.get('intro') === '1')) {
+                    viewOpening('modes');
+                } else setTitleModeSelection(true);
+                break;
+            case 'opening':
+                viewOpening('replay');
                 break;
             case 'backModes':
                 setTitleModeSelection(false);
@@ -1803,6 +1808,22 @@
     const titleShowcase = globalThis.NumoriTitleShowcase.create($('#titleScreen'), {
         prepareAssets: loadArt,
     });
+    const opening = globalThis.NumoriOpening?.create($('#pvpOpening'), {
+        prepareAssets: loadArt,
+        onClose(mode) {
+            if ($('#titleScreen').hidden) return;
+            titleShowcase.start();
+            if (mode === 'modes') setTitleModeSelection(true);
+        },
+    }) ?? { seen: true, active: false, play: async () => false };
+    async function viewOpening(mode) {
+        if (opening.active) return;
+        titleShowcase.stop();
+        if (!(await opening.play(mode))) {
+            titleShowcase.start();
+            if (mode === 'modes') setTitleModeSelection(true);
+        }
+    }
     titleShowcase.start();
     if (params.get('debug') === '1')
         window.Numori = {

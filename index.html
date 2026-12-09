@@ -35,6 +35,7 @@
         <link rel="stylesheet" href="unit-picker.css" />
         <link rel="stylesheet" href="lobby.css" />
         <link rel="stylesheet" href="title-showcase.css" />
+        <link rel="stylesheet" href="pvp-opening.css" />
         <link rel="stylesheet" href="kids.css" />
     </head>
     <body>
@@ -47,6 +48,14 @@
                     ><i class="studio-mark" aria-hidden="true"></i>BLOOM</span
                 >
                 <div class="title-tools">
+                    <button
+                        type="button"
+                        data-act="opening"
+                        aria-label="오프닝 다시 보기"
+                        title="오프닝 보기"
+                    >
+                        ▶
+                    </button>
                     <button type="button" id="installGame" class="pwa-install" hidden>
                         앱 설치
                     </button>
@@ -155,6 +164,22 @@
                 <small id="productVersion"></small>
             </footer>
         </main>
+        <dialog id="pvpOpening" class="pvp-opening" aria-label="도형 계곡의 수식 대난투">
+            <div class="opening-frame">
+                <canvas width="960" height="540" aria-hidden="true" hidden></canvas>
+                <span class="opening-loading" role="status">아레나 준비 중</span>
+                <div class="title-lockup opening-lockup" hidden>
+                    <span class="title-english">NUMORI</span>
+                    <div class="opening-logo" aria-label="넘모리">
+                        <span>넘</span><span>모</span><span>리</span>
+                    </div>
+                </div>
+            </div>
+            <div class="opening-bar">
+                <span class="opening-progress" aria-hidden="true"><i></i></span>
+                <button class="opening-skip" type="button" autofocus>건너뛰기</button>
+            </div>
+        </dialog>
         <main id="gameScreen" hidden>
             <header class="gamehead">
                 <b class="brand"><i class="sprout">❧</i> 넘모리</b>
@@ -389,6 +414,7 @@
         <script src="audio.js"></script>
         <script src="lobby.js"></script>
         <script src="title-showcase.js"></script>
+        <script src="pvp-opening.js"></script>
         <script src="ftue.js"></script>
         <script src="game.js"></script>
         <script type="module" src="pwa.js"></script>
