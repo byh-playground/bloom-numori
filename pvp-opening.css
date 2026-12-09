@@ -1,0 +1,129 @@
+.pvp-opening {
+    position: fixed;
+    inset: 0;
+    width: min(100vw, 1160px);
+    max-width: 100vw;
+    max-height: 100dvh;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: #121f26;
+    color: #fff5cb;
+    isolation: isolate;
+}
+.pvp-opening::backdrop {
+    background: #071820;
+}
+.opening-frame {
+    position: relative;
+    width: 100%;
+    height: min(56.25vw, 74dvh, 652px);
+    min-height: 130px;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 48% 65%, #355d55, #142831 78%);
+}
+.opening-frame canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.opening-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    font-weight: 900;
+}
+.opening-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px max(10px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom));
+}
+.opening-progress {
+    display: block;
+    flex: 1;
+    height: 3px;
+    background: #ebdfa53d;
+    border-radius: 4px;
+}
+.opening-progress i {
+    display: block;
+    height: 100%;
+    background: #ffe29a;
+    border-radius: inherit;
+    width: 0;
+}
+.opening-skip {
+    min-height: 44px;
+    padding: 5px 14px;
+    color: #fff5cb;
+    background: #243d44;
+    border: 1px solid #a3b1a9;
+    border-radius: 8px;
+    font:
+        750 14px system-ui,
+        sans-serif;
+    white-space: nowrap;
+}
+.opening-skip:focus-visible {
+    outline: 3px solid #ffda75;
+    outline-offset: -3px;
+}
+.opening-lockup {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    background: radial-gradient(ellipse, #1d2a2cd9 2%, transparent 70%);
+    pointer-events: none;
+    animation: opening-logo-in 270ms ease-out both;
+    --cover-ink: #202b30;
+}
+.opening-lockup[hidden],
+.opening-frame canvas[hidden],
+.opening-loading[hidden] {
+    display: none;
+}
+.opening-logo {
+    display: flex;
+    margin: -0.02em 0 0;
+    font:
+        1000 clamp(66px, 14vw, 172px)/0.98 'Malgun Gothic',
+        system-ui,
+        sans-serif;
+    letter-spacing: -0.12em;
+    color: #fff8dc;
+    -webkit-text-stroke: 0.067em var(--cover-ink);
+    paint-order: stroke fill;
+    filter: drop-shadow(0 0.045em 0 var(--cover-ink));
+}
+.opening-logo span:first-child {
+    transform: rotate(-7deg);
+}
+.opening-logo span:nth-child(2) {
+    color: #ffcd61;
+}
+.opening-logo span:last-child {
+    transform: rotate(6deg);
+    color: #c0efe0;
+}
+@keyframes opening-logo-in {
+    from {
+        transform: scale(1.15);
+        opacity: 0.5;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .opening-lockup {
+        animation: none;
+    }
+}

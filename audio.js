@@ -104,6 +104,9 @@ globalThis.NumoriAudio = (() => {
         destroy: [85, 0.6],
         win: [523, 0.45],
         lose: [311, 0.5],
+        openingMiss: [303, 0.13],
+        openingPop: [590, 0.13],
+        openingClash: [94, 0.28],
     };
     function play(key, count = 1) {
         const now = performance.now() / 1000;
@@ -111,7 +114,7 @@ globalThis.NumoriAudio = (() => {
         if (now - (last[key] ?? -5) < limit || !cues[key]) return;
         last[key] = now;
         const [f, d] = cues[key],
-            percussive = ['hit', 'attack', 'destroy'].includes(key);
+            percussive = ['hit', 'attack', 'destroy', 'openingClash'].includes(key);
         tone(
             f,
             d,
@@ -133,6 +136,9 @@ globalThis.NumoriAudio = (() => {
         if (key === 'attack') impact(0.09, 1050, 0.095 * weight, 1.5);
         if (key === 'spawn' || key === 'bonus') impact(0.23, 310, 0.22);
         if (key === 'destroy') impact(0.27, 240, 0.36);
+        if (key === 'openingMiss') tone(244, 0.12, 'square', 0.043, 0.1, 0.88);
+        if (key === 'openingPop') tone(690, 0.14, 'sine', 0.055, 0.04, 1.6);
+        if (key === 'openingClash') impact(0.26, 410, 0.25);
         if (key === 'alarm') tone(f * 1.26, d, 'triangle', 0.12, 0.17);
     }
     function combatFeedback() {
@@ -204,5 +210,10 @@ globalThis.NumoriAudio = (() => {
         if (i % 4 !== 3) tone(220 * 2 ** (melody[i] / 12), 0.43, 'sine', 0.036);
         if (!(i % 4)) tone(110 * 2 ** ([0, -3, -5, -7][i / 4] / 12), 1.2, 'triangle', 0.04);
     }
-    return { settings, update, unlock, play, music, combatFeedback };
+    function openingDrum(accent) {
+        if (!settings.music) return;
+        tone(accent ? 140 : 112, accent ? 0.17 : 0.11, 'triangle', accent ? 0.16 : 0.1, 0, 0.44);
+        impact(0.058, 920, accent ? 0.11 : 0.06, 1.4);
+    }
+    return { settings, update, unlock, play, music, combatFeedback, openingDrum };
 })();
