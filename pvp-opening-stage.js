@@ -52,6 +52,7 @@ globalThis.NumoriOpeningStage = (() => {
                 time: time(),
                 units: [...field.units, ...field.fallen].map(unitPose),
                 effects: field.effects.map((e) => ({ ...e })),
+                damageFx: new Map(field.damageFx),
                 projectiles: field.projectiles.map(shotPose),
                 tactic: {
                     progress: tactical.progress,
@@ -156,20 +157,18 @@ globalThis.NumoriOpeningStage = (() => {
         place(centre, 0, 'bridge', 1370, 900, 14, ['shield', 'spear', 'charger']);
         place(centre, 1, 'bridge', 1630, 900, 14, ['shield', 'spear', 'charger']);
         const collision = record(centre, 7);
-        const first = collision(7).bridgeHit?.born ?? bridgeSeconds;
+        // See the engine's first contact before the logo can cover it.
+        const impactBeat = bridgeSeconds - 0.55;
+        const first = collision(7).bridgeHit?.born ?? impactBeat;
         return {
             layout: field.layout,
             overview: record(overview, 1.5),
             red: formulaStage(1),
             blue: formulaStage(0),
             altars: record(field, 4),
-            // Anchor the title handoff to the recorded first hit, while keeping shot length fixed.
             bridge: (time) =>
                 collision(
-                    Math.max(
-                        0,
-                        first + (time - bridgeSeconds) * Math.min(1, first / bridgeSeconds),
-                    ),
+                    Math.max(0, first + (time - impactBeat) * Math.min(1, first / impactBeat)),
                 ),
         };
     }

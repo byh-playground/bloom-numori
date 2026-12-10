@@ -248,6 +248,54 @@ globalThis.NumoriCombatFx = (() => {
             list.push({ x, y, family });
             return true;
         }
+        // The normal battlefield already has its camera transform. A cinematic
+        // camera can supply a local transform per anchor without changing the art.
+        function atAnchor(c, v, x, y, paint) {
+            const project = v.project;
+            if (!project || gpu) return paint();
+            const p = project(x, y);
+            c.save();
+            c.translate(p.x, p.y);
+            c.scale(p.z, p.z);
+            c.translate(-x, -y * v.heightScale);
+            paint();
+            c.restore();
+        }
+        function groundMark(c, f, v, x, y) {
+            const a = f.age / f.life;
+            if (largeImpacts.has(f.kind)) {
+                const radius = f.radius * (v.reducedMotion ? 1 : 0.75 + 0.25 * Math.sqrt(a));
+                const shade =
+                    f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
+                ring(c, x, y, radius, v.heightScale, shade?.edge ?? '#a75a3b', 4, 0.82 * (1 - a));
+                ring(
+                    c,
+                    x,
+                    y,
+                    radius - 4,
+                    v.heightScale,
+                    shade?.accent ?? '#ffd582',
+                    3,
+                    0.93 * (1 - a),
+                );
+                stamp(c, 'crack', f.side, x, y, f.radius, 0, 0.52 * (1 - a));
+            } else if (f.kind === 'blast') {
+                const r = v.reducedMotion ? 22 : 13 + Math.sqrt(a) * 18;
+                ring(c, x, y, r, 0.43, '#9f7450', 2.6, 0.64 * (1 - a));
+                stamp(c, 'crack', f.side, x, y, 31, 0, 0.53 * (1 - a));
+            } else {
+                ring(
+                    c,
+                    x,
+                    y,
+                    10,
+                    0.32,
+                    palette[f.side === localSide ? 0 : 1].shadow,
+                    1.5,
+                    0.55 * (1 - a),
+                );
+            }
+        }
         function drawGround(c, b, v) {
             gpu = v.gpu ?? null;
             if (!b || v.zoom < 0.29) return;
@@ -255,15 +303,17 @@ globalThis.NumoriCombatFx = (() => {
                 if (p.kind !== 'mortar' || !v.visible(p.endX, p.endY)) continue;
                 const radius = p.splashRadius;
                 if (radius > 0)
-                    ring(
-                        c,
-                        p.endX,
-                        p.endY * v.heightScale,
-                        radius,
-                        v.heightScale,
-                        '#a75a3b',
-                        1.6,
-                        0.45,
+                    atAnchor(c, v, p.endX, p.endY, () =>
+                        ring(
+                            c,
+                            p.endX,
+                            p.endY * v.heightScale,
+                            radius,
+                            v.heightScale,
+                            '#a75a3b',
+                            1.6,
+                            0.45,
+                        ),
                     );
             }
             accepted.length = 0;
@@ -274,48 +324,8 @@ globalThis.NumoriCombatFx = (() => {
                 const x = f.x,
                     y = f.y * v.heightScale;
                 if (!placed(accepted, x, y, 28 / v.zoom, f.kind)) continue;
-                const a = f.age / f.life;
-                if (largeImpacts.has(f.kind)) {
-                    const radius = f.radius * (v.reducedMotion ? 1 : 0.75 + 0.25 * Math.sqrt(a));
-                    const shade =
-                        f.kind === 'giantBlast' ? palette[f.side === localSide ? 0 : 1] : null;
-                    ring(
-                        c,
-                        x,
-                        y,
-                        radius,
-                        v.heightScale,
-                        shade?.edge ?? '#a75a3b',
-                        4,
-                        0.82 * (1 - a),
-                    );
-                    ring(
-                        c,
-                        x,
-                        y,
-                        radius - 4,
-                        v.heightScale,
-                        shade?.accent ?? '#ffd582',
-                        3,
-                        0.93 * (1 - a),
-                    );
-                    stamp(c, 'crack', f.side, x, y, f.radius, 0, 0.52 * (1 - a));
-                } else if (f.kind === 'blast') {
-                    const r = v.reducedMotion ? 22 : 13 + Math.sqrt(a) * 18;
-                    ring(c, x, y, r, 0.43, '#9f7450', 2.6, 0.64 * (1 - a));
-                    stamp(c, 'crack', f.side, x, y, 31, 0, 0.53 * (1 - a));
-                } else {
-                    ring(
-                        c,
-                        x,
-                        y,
-                        10,
-                        0.32,
-                        palette[f.side === localSide ? 0 : 1].shadow,
-                        1.5,
-                        0.55 * (1 - a),
-                    );
-                }
+                if (v.project) atAnchor(c, v, f.x, f.y, () => groundMark(c, f, v, x, y));
+                else groundMark(c, f, v, x, y);
             }
         }
         function drawBurst(c, f, v) {
@@ -494,6 +504,53 @@ globalThis.NumoriCombatFx = (() => {
             }
         }
 
+        function drawContact(c, ev, v, age) {
+            const k = v.heightScale;
+            const dir = Math.atan2(ev.dy * k, ev.dx);
+            const dx = Math.cos(dir),
+                dy = Math.sin(dir);
+            const x = ev.x - (ev.base ? 30 : 6) * dx;
+            const y = ev.y * k - (ev.base ? 26 : 15) - (ev.height ?? 0) - 5 * dy;
+            const t = age / 0.17;
+            const motion = v.reducedMotion ? 0 : t;
+            const weight =
+                (ev.base ? 1.5 : 1) *
+                (ev.critical ? 1.38 : 1) *
+                (0.85 + Math.min(0.32, ev.amount / 60));
+            const alpha = Math.max(0, 1 - t);
+            if (ev.style === 'thrust') {
+                stamp(c, 'thrust', ev.side, x - 9 * dx, y, 38 * weight, dir, alpha);
+            } else if (ev.style === 'blocked' || ev.style === 'brace') {
+                stamp(c, 'guard', ev.targetSide, x, y, 25 * weight, dir + Math.PI, alpha);
+            } else {
+                const size = ev.style === 'melee' || ev.style === 'charge' ? 19 : 13;
+                stamp(c, 'spark', ev.side, x, y, size * weight, dir, alpha);
+            }
+            if (age < 0.055) stamp(c, 'spark', ev.side, x, y, 12 * weight, dir, 1 - age / 0.055);
+            const reach = 7 + 15 * motion;
+            stamp(
+                c,
+                'shard',
+                ev.side,
+                x + dx * reach,
+                y + dy * reach - 6 * motion,
+                6 * weight,
+                dir + motion,
+                alpha * 0.85,
+            );
+            if (ev.critical || ev.kills) {
+                stamp(
+                    c,
+                    'shard',
+                    ev.side,
+                    x - dy * reach,
+                    y + dx * reach - 6,
+                    8 * weight,
+                    dir - 0.6,
+                    alpha,
+                );
+            }
+        }
         function draw(c, b, v) {
             gpu = v.gpu ?? null;
             if (!b?.damageFx) return;
@@ -524,7 +581,10 @@ globalThis.NumoriCombatFx = (() => {
                 if (!placed(accepted, f.x, f.y * k, (crowd ? 51 : 35) / z, f.kind)) continue;
                 marks.push(f);
             }
-            for (const f of marks) drawBurst(c, f, v);
+            for (const f of marks) {
+                if (v.project) atAnchor(c, v, f.x, f.y, () => drawBurst(c, f, v));
+                else drawBurst(c, f, v);
+            }
             let contacts = 0;
             for (const ev of b.damageFx.values()) {
                 if (!v.visible(ev.x, ev.y)) continue;
@@ -532,55 +592,13 @@ globalThis.NumoriCombatFx = (() => {
                 if (age < 0) continue;
                 if (age < 0.17 && contacts < (crowd ? 56 : 72) && z >= 0.29) {
                     contacts++;
-                    const dir = Math.atan2(ev.dy * k, ev.dx);
-                    const dx = Math.cos(dir),
-                        dy = Math.sin(dir);
-                    const x = ev.x - (ev.base ? 30 : 6) * dx;
-                    const y = ev.y * k - (ev.base ? 26 : 15) - (ev.height ?? 0) - 5 * dy;
-                    const t = age / 0.17;
-                    const motion = v.reducedMotion ? 0 : t;
-                    const weight =
-                        (ev.base ? 1.5 : 1) *
-                        (ev.critical ? 1.38 : 1) *
-                        (0.85 + Math.min(0.32, ev.amount / 60));
-                    const alpha = Math.max(0, 1 - t);
-                    if (ev.style === 'thrust') {
-                        stamp(c, 'thrust', ev.side, x - 9 * dx, y, 38 * weight, dir, alpha);
-                    } else if (ev.style === 'blocked' || ev.style === 'brace') {
-                        stamp(c, 'guard', ev.targetSide, x, y, 25 * weight, dir + Math.PI, alpha);
-                    } else {
-                        const size = ev.style === 'melee' || ev.style === 'charge' ? 19 : 13;
-                        stamp(c, 'spark', ev.side, x, y, size * weight, dir, alpha);
-                    }
-                    if (age < 0.055)
-                        stamp(c, 'spark', ev.side, x, y, 12 * weight, dir, 1 - age / 0.055);
-                    const reach = 7 + 15 * motion;
-                    stamp(
-                        c,
-                        'shard',
-                        ev.side,
-                        x + dx * reach,
-                        y + dy * reach - 6 * motion,
-                        6 * weight,
-                        dir + motion,
-                        alpha * 0.85,
-                    );
-                    if (ev.critical || ev.kills) {
-                        stamp(
-                            c,
-                            'shard',
-                            ev.side,
-                            x - dy * reach,
-                            y + dx * reach - 6,
-                            8 * weight,
-                            dir - 0.6,
-                            alpha,
-                        );
-                    }
+                    if (v.project) atAnchor(c, v, ev.x, ev.y, () => drawContact(c, ev, v, age));
+                    else drawContact(c, ev, v, age);
                 }
                 const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
-                if (age < life) labels.push(ev);
+                if (v.showDamageNumbers !== false && age < life) labels.push(ev);
             }
+            if (labels.length === 0) return;
             // Draw every visible HP loss. Scatter by the per-hit seed instead of
             // merging, sorting or dropping overlapping labels in a large army.
             const density = crowd ? 0.88 : 1;
