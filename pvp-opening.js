@@ -1,94 +1,26 @@
 globalThis.NumoriOpening = (() => {
     const W = 960;
     const H = 540;
-    const END = 15200;
-    const CUTS = [0, 2000, 4000, 6100, 8300, 10600, 12100, 13600, END];
-    const CONTACT = CUTS[7];
+    const END = 15840;
+    const CUTS = [0, 1320, 2200, 3770, 4620, 6430, 9280, 12030, 14290, END];
+    const CONTACT = CUTS[8];
+    const BRIDGE_LENGTH = (CUTS[8] - CUTS[7]) / 1000;
     const BLUE = '#45c8eb';
     const RED = '#fc8c78';
     const GOLD = '#ffd569';
     const STORAGE = 'numori-pvp-opening-seen';
-    const FOOT = NumoriRigData.foot;
-    const SYMBOLS = [
-        { left: 3, op: 'add', right: 4, theme: RED },
-        { left: 2, op: 'mul', right: 5, theme: BLUE },
-        { left: 9, op: 'add', right: 1, theme: RED },
-    ].map(({ left, op, right, theme }) => {
-        const ast = MathCore.op(op, MathCore.num(String(left)), MathCore.num(String(right)));
-        const { value } = MathCore.evaluate(ast);
-        return { left, op: MathCore.ops[op].symbol, right, value, theme, exact: value === 10 };
-    });
     const limits = (p) => Math.max(0, Math.min(1, p));
     const ease = (p) => {
         const t = limits(p);
         return t * t * (3 - 2 * t);
     };
-    // Short one-shot sounds use the same bus, settings and unlock as the game.
-    const cues = [
-        [2140, 'pick'],
-        [2550, 'pick'],
-        [2910, 'pick'],
-        [3190, 'openingMiss'],
-        [4440, 'openingPop'],
-        [6450, 'pick'],
-        [6880, 'pick'],
-        [7290, 'pick'],
-        [7620, 'bonus'],
-        [8520, 'spawn'],
-        [9780, 'ready'],
-        [10700, 'pick'],
-        [10950, 'pick'],
-        [11180, 'pick'],
-        [11380, 'bonus'],
-        [CONTACT, 'openingClash'],
-    ];
-    function paintFactory(canvas) {
+    const easeIn = (p) => limits(p) ** 3;
+    const easeOut = (p) => 1 - (1 - limits(p)) ** 3;
+    const easeOutQuint = (p) => 1 - (1 - limits(p)) ** 5;
+    function paintFactory(canvas, stage) {
         const c = canvas.getContext('2d', { alpha: false });
         if (!c) throw new Error('오프닝 화면을 그릴 수 없습니다.');
-        const rig = NumoriActorRig.create(NumoriRigData, globalThis.NumoriRigImage);
-        // Reposition only the opening's mini spear actor's off-hand. The match rig stays untouched.
-        const scratchOffset = [8, -69];
-        const moved = ([x, y]) => [x + scratchOffset[0], y + scratchOffset[1]];
-        const scratchRig = NumoriActorRig.create(
-            {
-                ...NumoriRigData,
-                roles: {
-                    ...NumoriRigData.roles,
-                    spear: NumoriRigData.roles.spear.map((part) =>
-                        part.id === 'armL'
-                            ? { ...part, at: moved(part.at), pivot: moved(part.pivot) }
-                            : part,
-                    ),
-                },
-            },
-            globalThis.NumoriRigImage,
-        );
-        const specialMotion = globalThis.NumoriSpecialMotion;
-        const people = {
-            shield: { base: true },
-            spear: { base: true },
-            archer: { base: true },
-            charger: { base: true },
-            blast: {
-                parts: globalThis.NumoriSpecialRigData.roles.blast,
-                image: globalThis.NumoriSpecialRigImage,
-            },
-            wizard: {
-                parts: globalThis.NumoriWizardRigData.roles.wizard,
-                image: globalThis.NumoriWizardRigImage,
-            },
-        };
-        function box(fill, x, y, w, h, radius = 0, outline = null, width = 3) {
-            c.beginPath();
-            c.roundRect(x, y, w, h, radius);
-            c.fillStyle = fill;
-            c.fill();
-            if (outline) {
-                c.lineWidth = width;
-                c.strokeStyle = outline;
-                c.stroke();
-            }
-        }
+        let camera;
         function path(fill, points, stroke = null, width = 3) {
             c.beginPath();
             c.moveTo(...points[0]);
@@ -115,112 +47,71 @@ globalThis.NumoriOpening = (() => {
                 c.stroke();
             }
         }
-        function art(id, x, y, size) {
-            c.drawImage(
-                globalThis.NumoriEnvironmentImage,
-                (id % 4) * 256,
-                (id >> 2) * 256,
-                256,
-                256,
-                x - size / 2,
-                y - size,
-                size,
-                size,
-            );
-        }
-        function actor(id, x, y, scale, facing, team, clip = 'idle', p = 0) {
-            c.save();
-            oval('#14271a53', x, y + 5, 38 * scale, 10 * scale);
-            oval(team, x, y + 1, 30 * scale, 3.8 * scale);
-            c.translate(x, y);
-            c.scale(facing * scale, scale);
-            c.translate(-FOOT[0], -FOOT[1]);
-            const data = people[id];
-            if (clip === 'scratch') scratchRig.draw(c, id, 'idle', limits(p));
-            else if (data.base) rig.draw(c, id, clip, limits(p));
-            else {
-                const pose = specialMotion.sample(
-                    id,
-                    data.parts,
-                    clip === 'walk' ? 'walk' : 'idle',
-                    p * 850,
-                );
-                for (const key of pose.order) {
-                    if (pose.hidden.has(key)) continue;
-                    const part = data.parts.find((item) => item.id === key);
-                    if (!part) continue;
-                    const r = part.variants?.[pose.expression] ?? part.rect;
-                    c.save();
-                    c.transform(...specialMotion.multiply(pose.root, pose.maps[key]));
-                    c.drawImage(data.image, ...r, ...part.at, r[2], r[3]);
-                    c.restore();
-                }
+        const visual = NumoriWorld.openingAssets(stage.layout);
+        const ratios = visual.ratio;
+        const stagePlate = document.createElement('canvas');
+        stagePlate.width = W;
+        stagePlate.height = H;
+        const mapContext = stagePlate.getContext('2d', { alpha: false });
+        let plateKey = '';
+        function battlefield({ x, scale, foot, height, depth, bases = false }) {
+            const row = (worldY) => foot + (worldY - 900) * height;
+            const widthAt = (v) => scale * (1 + (depth * (v - foot)) / 540);
+            const col = (worldX, v) => W / 2 + (worldX - x) * widthAt(v);
+            camera = { row, widthAt, col };
+            const key = [x, scale, foot, height, depth, bases].join('/');
+            if (plateKey === key) {
+                c.drawImage(stagePlate, 0, 0);
+                return;
             }
-            c.restore();
-        }
-        function arena(ground, diagonal = 0) {
-            const sky = c.createLinearGradient(0, 0, 0, H);
-            sky.addColorStop(0, '#8ebfc8');
-            sky.addColorStop(0.52, '#e9e5ae');
-            sky.addColorStop(1, '#7a9257');
-            c.fillStyle = sky;
-            c.fillRect(0, 0, W, H);
-            oval('#fff2ba', 775, 99, 43, 43);
-            path('#9fb891', [
-                [0, ground + 30],
-                [0, ground - 137],
-                [120, ground - 90],
-                [270, ground - 163],
-                [443, ground - 70],
-                [651, ground - 151],
-                [813, ground - 79],
-                [W, ground - 142],
-                [W, ground + 30],
-            ]);
-            path('#71986d', [
-                [0, ground - 5],
-                [167, ground - 58],
-                [352, ground - 26],
-                [594, ground - 56],
-                [768, ground - 30],
-                [W, ground - 61],
-                [W, H],
-                [0, H],
-            ]);
-            path('#6eaebe', [
-                [0, ground + 65],
-                [W, ground + 33],
-                [W, H],
-                [0, H],
-            ]);
-            path('#896f4a', [
-                [0, ground + 26],
-                [W, ground + 26 + diagonal],
-                [W, ground + 104 + diagonal],
-                [0, ground + 141],
-            ]);
-            path('#e5cf99', [
-                [0, ground + 11],
-                [W, ground + 11 + diagonal],
-                [W, ground + 85 + diagonal],
-                [0, ground + 119],
-            ]);
-            path(
-                null,
-                [
-                    [0, ground + 112],
-                    [W, ground + 79 + diagonal],
-                ],
-                '#af8e5c',
-                5,
-            );
-            for (const [id, x, y, s] of [
-                [5, 51, ground + 14, 142],
-                [4, 181, ground - 13, 85],
-                [4, 897, ground + 8, 145],
-                [6, 941, ground + 119, 120],
-            ])
-                art(id, x, y, s);
+            plateKey = key;
+            mapContext.imageSmoothingEnabled = true;
+            mapContext.fillStyle = '#a4cba0';
+            mapContext.fillRect(0, 0, W, H);
+            // Resample the actual map from a lower camera angle; rescale sprites at their ground anchors.
+            for (let y = 0; y < H; y += 3) {
+                const sc = widthAt(y + 1.5);
+                const sourceY = (900 + (y - foot) / height) * ratios;
+                const sampleH = (3 / height) * ratios;
+                const left = col(0, y + 1.5);
+                const sourceX = Math.max(0, -left / sc);
+                const sampleW = Math.min(
+                    visual.terrain.width - sourceX,
+                    (W - Math.max(0, left)) / sc,
+                );
+                if (sampleW <= 0 || sourceY >= visual.terrain.height || sourceY + sampleH <= 0)
+                    continue;
+                mapContext.drawImage(
+                    visual.terrain,
+                    sourceX,
+                    sourceY,
+                    sampleW,
+                    sampleH,
+                    Math.max(0, left),
+                    y,
+                    sampleW * sc,
+                    3,
+                );
+            }
+            const objects = bases
+                ? [
+                      ...visual.props.filter((o) => o.y < 900),
+                      { x: 360, y: 900, s: 1, sprite: visual.baseArt(0), alpha: 1 },
+                      { x: 2640, y: 900, s: 1, sprite: visual.baseArt(1), alpha: 1 },
+                      ...visual.props.filter((o) => o.y >= 900),
+                  ]
+                : visual.props;
+            for (const o of objects) {
+                const y = row(o.y);
+                if (y < -24 || y > H + 140) continue;
+                const px = col(o.x, y),
+                    z = widthAt(y) * o.s;
+                if (px < -140 || px > W + 140) continue;
+                mapContext.globalAlpha = o.alpha;
+                visual.blit(mapContext, o.sprite, px, y, z);
+            }
+            mapContext.globalAlpha = 1;
+            c.drawImage(stagePlate, 0, 0);
         }
         function glow(x, y, color, amount, t) {
             const strength = limits(amount);
@@ -257,329 +148,340 @@ globalThis.NumoriOpening = (() => {
             c.fillStyle = fill;
             c.fillText(String(value), x, y);
         }
-        function chief(x, y, side, theme, time, nervous = false) {
+        function summonCircle(x, y, theme, strength) {
+            oval('#ffe9bc2b', x, y, 109, 26, theme);
+            oval('#ffe9bc22', x, y, 78, 16, theme);
+            if (strength > 0) glow(x, y - 6, theme, strength, 1 - strength);
+        }
+        const { blit, giantSprites, tacticPedestal, tacticCrystal, tacticExplosion, meteorArt } =
+            visual;
+        const giantArt = giantSprites().bulwark;
+        function project(x, y) {
+            const sy = camera.row(y);
+            return { x: camera.col(x, sy), y: sy, z: camera.widthAt(sy) };
+        }
+        function filmSprite(sprite, p, lift = 0, m = 1, alpha = 1, angle = 0, facing = 1) {
+            if (alpha <= 0) return;
             c.save();
-            c.translate(x, y);
-            c.scale(side, 1);
-            const twitch = nervous ? Math.sin(time * 18) * 4 : 0;
-            path('#16243a', [
-                [-98, 193],
-                [-78, 65],
-                [-42, 43],
-                [38, 42],
-                [85, 68],
-                [108, 193],
-            ]);
-            path(theme, [
-                [-83, 74],
-                [-40, 41],
-                [-14, 57],
-                [-61, 105],
-            ]);
-            path(theme, [
-                [41, 44],
-                [80, 69],
-                [59, 90],
-                [22, 58],
-            ]);
-            oval('#161f33', 0, twitch, 46, 55);
-            path('#18223b', [
-                [-45, -16],
-                [-45, -73],
-                [-19, -49],
-                [0, -79],
-                [22, -50],
-                [46, -75],
-                [45, -12],
-            ]);
-            path(theme, [
-                [-36, -29],
-                [-18, -15],
-                [19, -15],
-                [35, -29],
-                [35, -16],
-                [20, -5],
-                [-20, -5],
-                [-36, -17],
-            ]);
-            oval('#fff2bf', -11, -4 + twitch, 5, 5);
-            oval('#fff2bf', 17, -5 + twitch, 5, 5);
-            path(
-                null,
-                [
-                    [34, 82],
-                    [70, 55 + twitch],
-                    [103, 38 + twitch],
-                ],
-                '#172741',
-                17,
+            c.globalAlpha = alpha;
+            c.translate(p.x, p.y - lift * p.z);
+            c.rotate(angle);
+            c.scale(facing, 1);
+            blit(c, sprite, 0, 0, p.z * m);
+            c.restore();
+        }
+        function captureBeat(p, ratio, team, t, claim) {
+            const age = t - claim;
+            const fade = t < claim ? 1 : 1 - easeOut(age / 0.48);
+            const radius = 116 * p.z;
+            c.save();
+            c.globalAlpha = fade;
+            oval('#322a4928', p.x, p.y, radius, radius * 0.49, '#f2e3bb8c');
+            c.beginPath();
+            c.ellipse(
+                p.x,
+                p.y,
+                radius,
+                radius * 0.49,
+                0,
+                -Math.PI / 2,
+                -Math.PI / 2 + Math.PI * 2 * ratio,
             );
-            oval(theme, 106, 35 + twitch, 13, 10);
+            c.strokeStyle = team;
+            c.lineWidth = Math.max(3, 3.15 * p.z);
+            c.stroke();
             c.restore();
+            if (age >= 0 && age < 0.5) glow(p.x, p.y, team, fade * 0.82, easeOut(age / 0.5));
         }
-        function formula(index, t) {
-            const { theme, exact, left, op, right, value } = SYMBOLS[index];
-            const rapid = index === 2;
-            const reveal = rapid ? [0, 0.16, 0.36, 0.66] : [0, 0.42, 0.81, 1.12];
-            const settled = t >= reveal[3];
-            const rightTeam = index !== 1;
-            arena(343, rightTeam ? -45 : 24);
-            art(rightTeam ? 1 : 0, rightTeam ? 807 : 214, 404, 245);
-            chief(rightTeam ? 146 : 828, 387, rightTeam ? 1 : -1, theme, t, rightTeam && !settled);
-            c.save();
-            if (!rightTeam) c.translate(-258, 0);
-            box('#142b38', 346, 96, 548, 304, 22, theme, 4);
-            box('#283c4c', 667, 116, 199, 66, 12, '#f9e7a593', 2);
-            text('목표', 711, 149, 21, '#f5dfad');
-            text(10, 807, 149, 43, settled && exact ? GOLD : '#fff5ce');
-            const items = [left, op, right, '=', settled ? value : '?'];
-            for (let i = 0; i < items.length; i++) {
-                const x = 384 + i * 100;
-                box(
-                    i === 4 ? '#293c48' : '#203747',
-                    x,
-                    211,
-                    90,
-                    95,
-                    11,
-                    i === 4 && settled ? (exact ? GOLD : RED) : '#b2cccd6e',
-                    i === 4 ? 3 : 1,
-                );
-                text(
-                    i < 3 && t < reveal[i] ? '·' : items[i],
-                    x + 45,
-                    259,
-                    i === 1 ? 44 : 50,
-                    i === 4 && settled ? (exact ? GOLD : RED) : '#fff7d6',
-                );
+        function drawUnits(frame, route) {
+            for (const u of frame.units
+                .filter((u) => u.route === route)
+                .sort((a, b) => a.y - b.y || a.id - b.id)) {
+                const p = project(u.x, u.y);
+                if (p.x < -160 || p.x > W + 160 || p.y < -30 || p.y > H + 160) continue;
+                c.save();
+                c.translate(p.x, p.y);
+                c.scale(p.z, p.z);
+                visual.unitPaint(c, u, frame.time);
+                c.restore();
             }
-            if (settled) {
-                const result = exact ? '10 = 10' : '7 ≠ 10';
-                text(result, 621, 351, 40, exact ? GOLD : RED);
-                glow(839, 263, exact ? GOLD : RED, 1 - limits((t - reveal[3]) * 3), 0.7);
-            }
-            c.restore();
         }
-        function establishing(t, still) {
-            // The establishing shot looks down on the map, unlike the eye-level reverses that follow.
-            box('#aac583', 0, 0, W, H);
-            path('#8db27c', [
-                [0, 0],
-                [209, 0],
-                [384, 134],
-                [366, 224],
-                [0, 180],
-            ]);
-            path('#8db27c', [
-                [762, 304],
-                [960, 297],
-                [960, 540],
-                [601, 540],
-                [581, 470],
-            ]);
-            path('#83aba0', [
-                [469, 0],
-                [619, 0],
-                [544, 126],
-                [554, 271],
-                [501, 414],
-                [555, 540],
-                [397, 540],
-                [358, 424],
-                [425, 270],
-                [401, 125],
-            ]);
-            path('#73aec2', [
-                [479, 0],
-                [605, 0],
-                [535, 124],
-                [542, 270],
-                [491, 416],
-                [538, 540],
-                [407, 540],
-                [370, 424],
-                [435, 267],
-                [414, 125],
-            ]);
-            for (const [x, y] of [
-                [487, 72],
-                [506, 101],
-                [483, 152],
-                [507, 354],
-                [406, 410],
-                [430, 492],
-            ]) {
+        function projectiles(frame, routeY) {
+            for (const shot of frame.projectiles) {
+                if (Math.abs(shot.y - routeY) > 120) continue;
+                const a = project(shot.x, shot.y);
+                const end = project(shot.x - Math.sign(shot.dx) * 15, shot.y);
                 path(
                     null,
                     [
-                        [x - 14, y],
-                        [x, y - 3],
-                        [x + 13, y],
+                        [end.x, end.y - (shot.z ?? 0) * a.z],
+                        [a.x, a.y - (shot.z ?? 0) * a.z],
                     ],
-                    '#b0e1d9',
+                    '#fce9ae',
                     3,
                 );
             }
-            path('#d7be88', [
-                [0, 214],
-                [960, 214],
-                [960, 309],
-                [0, 309],
-            ]);
-            box('#a58c5c', 402, 214, 162, 99, 5, '#665947', 4);
-            box('#ead4a0', 408, 219, 150, 85, 3, '#cbaf75', 3);
-            for (let i = 0; i < 6; i++)
-                path(
-                    null,
-                    [
-                        [413 + i * 26, 224],
-                        [413 + i * 26, 300],
-                    ],
-                    '#aa8c59',
-                    2,
-                );
-            box('#8f754d', 398, 210, 170, 8, 4);
-            box('#8f754d', 398, 306, 170, 8, 4);
-            for (const [id, x, y, size] of [
-                [4, 76, 156, 116],
-                [5, 277, 143, 105],
-                [5, 680, 179, 126],
-                [6, 890, 133, 92],
-                [5, 145, 494, 128],
-                [7, 322, 451, 79],
-                [5, 701, 485, 125],
-                [4, 870, 464, 146],
-            ])
-                art(id, x, y, size);
-            art(0, 153, 315, 219);
-            art(1, 807, 315, 219);
-            for (let i = 0; i < 3; i++) {
-                actor(
-                    i === 1 ? 'shield' : 'spear',
-                    293 + i * 36,
-                    282 - i * 15,
-                    0.59,
-                    1,
-                    BLUE,
-                    'brace',
-                    still ? 0 : t % 1,
-                );
-                actor(
-                    i === 1 ? 'shield' : 'charger',
-                    674 - i * 36,
-                    271 + i * 15,
-                    0.59,
-                    -1,
-                    RED,
-                    'brace',
-                    still ? 0 : t % 1,
-                );
-            }
         }
-        function gag(t, still) {
-            arena(333, -38);
-            art(1, 209, 373, 258);
-            const p = ease((t - 0.12) / 0.56);
-            const hop = still ? 0 : Math.sin(p * Math.PI) * 75;
-            chief(224, 390, -1, RED, t, t > 0.87);
-            oval('#f9ce8f28', 690, 417, 143, 33, RED);
-            oval('#f9ce8f20', 690, 417, 105, 22, '#ffb37d');
-            glow(690, 411, RED, 1 - limits((t - 0.23) * 2), p);
-            if (t > 0.21) {
-                const scratch = t > 0.95;
-                actor('spear', 697, 415 - hop, 0.6, 1, RED, scratch ? 'scratch' : 'idle', t % 1);
-                if (scratch) {
-                    const blink = still ? 0 : Math.sin(t * 14) * 5;
-                    path(
-                        null,
-                        [
-                            [681, 339],
-                            [675, 330 + blink],
-                            [670, 336],
-                        ],
-                        '#fff1aa',
-                        3,
+        function summon(side, t, still, close) {
+            const frame = (side === 0 ? stage.blue : stage.red)(t);
+            const theme = side === 0 ? BLUE : RED;
+            const pan = still ? 0 : ease((t - 0.1) / 2.4);
+            const toward = side === 0 ? 1 : -1;
+            const x = side === 0 ? 575 : 2425;
+            battlefield({
+                x: x + toward * 82 * pan,
+                scale: close ? 1.72 : 1.03,
+                foot: close ? 427 : 400,
+                height: close ? 1.14 : 0.66,
+                depth: 0.5,
+                bases: true,
+            });
+            const launch = frame.effects.find((e) => e.kind === 'summon');
+            if (launch) {
+                const p = project(launch.x, launch.y);
+                const age = frame.time - launch.born;
+                summonCircle(p.x, p.y, theme, 0.9 * (1 - easeOut(age / 1.05)));
+            }
+            if (!close) {
+                const p = project(side === 0 ? 475 : 2525, 900);
+                c.save();
+                const appear = still ? 1 : easeOut((t - 0.08) / 0.2);
+                c.globalAlpha = appear * (1 - 0.3 * easeIn((t - 0.48) / 0.4));
+                c.shadowColor = '#172a33';
+                c.shadowBlur = 9;
+                c.shadowOffsetY = 3;
+                text(
+                    side === 0 ? '2 × 5 = 10' : '9 + 1 = 10',
+                    p.x,
+                    p.y - 123 - 21 * easeOut(t / 0.84),
+                    46,
+                    '#fff3c9',
+                );
+                c.restore();
+            }
+            drawUnits(frame, 'bridge');
+            return { spawn: !!launch };
+        }
+        function impactDust(p, age, theme, still) {
+            if (age < 0 || age > 0.77) return;
+            const life = limits(age / 0.77),
+                travel = easeOut(life);
+            c.save();
+            c.globalAlpha = (1 - life) * 0.78;
+            c.beginPath();
+            c.ellipse(
+                p.x,
+                p.y,
+                p.z * (12 + travel * 77),
+                p.z * (6 + travel * 30),
+                0,
+                0,
+                Math.PI * 2,
+            );
+            c.strokeStyle = theme;
+            c.lineWidth = 4 * (1 - life) + 1;
+            c.stroke();
+            if (!still)
+                for (let i = 0; i < 15; i++) {
+                    const a = i * 2.39996;
+                    oval(
+                        i % 3 === 0 ? '#fff0b5' : theme,
+                        p.x + Math.cos(a) * (16 + travel * (42 + (i % 4) * 7)) * p.z,
+                        p.y +
+                            Math.sin(a) * travel * 36 * p.z -
+                            Math.sin(life * Math.PI) * (12 + (i % 3) * 11),
+                        (2 + travel * 2.4) * p.z,
+                        (1.8 + travel) * p.z,
                     );
                 }
-            }
-            if (t > 1.1) text('?', 743, 316, 43, '#fff4b3');
+            c.restore();
         }
-        function march(t, still) {
-            arena(319, -46);
-            oval('#fce39938', 121, 392, 110, 22, GOLD);
-            glow(123, 388, GOLD, 1 - limits(t * 0.9), limits(t));
-            // These two stage actors are already on the field before the regular wave reaches them.
-            actor(
-                'blast',
-                646 + ease(t / 2.3) * 75,
-                370,
-                0.82,
-                1,
+        function wizardCapture(t, still) {
+            // Hold a fraction longer on the first cast, not on a made-up impact pose.
+            const frame = stage.altars(t <= 0.6 ? t : 0.6 + (t - 0.6) * 0.69);
+            const { tactic } = frame;
+            const pan = still ? 0.52 : ease((t - 0.25) / 2.35);
+            const altar = stage.layout.routes.upper[3];
+            battlefield({
+                x: 1520 + 106 * pan,
+                scale: 1.74 + pan * 0.18,
+                foot: 715,
+                height: 1.34,
+                depth: 0.37,
+            });
+            const site = project(altar.x, altar.y);
+            captureBeat(
+                site,
+                tactic.recruit ? 1 : tactic.progress,
                 BLUE,
-                'walk',
-                still ? 0 : (t % 0.73) / 0.73,
+                frame.time,
+                tactic.recruit?.time ?? Infinity,
             );
-            actor('wizard', 797 + ease(t / 2.3) * 30, 349, 0.7, 1, BLUE, 'idle', t % 1);
-            for (let i = 7; i >= 0; i--) {
-                const x = -104 + i * 38 + ease(t / 2.15) * 515;
-                const y = 438 - i * 7;
-                actor(
-                    ['spear', 'shield', 'archer'][i % 3],
-                    x,
-                    y,
-                    1.24 - i * 0.042,
-                    1,
-                    BLUE,
-                    'walk',
-                    still ? 0 : (t * 1.6 + i * 0.22) % 1,
-                );
+            filmSprite(tacticPedestal, site);
+            const core = still ? 0 : Math.sin(t * 9) * 6;
+            filmSprite(
+                tacticCrystal,
+                site,
+                43 + core,
+                0.9,
+                tactic.recruit?.time == null
+                    ? 1
+                    : 0.22 + 0.78 * (1 - easeOut((frame.time - tactic.recruit.time) / 0.48)),
+            );
+            drawUnits(frame, 'upper');
+            projectiles(frame, altar.y);
+            if (tactic.wizard?.kind === 'meteor') {
+                const cast = tactic.wizard;
+                const target = project(cast.x, cast.y);
+                if (!tactic.impact) {
+                    const fall = easeIn(
+                        (frame.time - cast.time) / (Battle.tactics.meteor.windupMs / 1000),
+                    );
+                    oval(
+                        '#ff8e4344',
+                        target.x,
+                        target.y,
+                        target.z * (35 + fall * 24),
+                        target.z * (14 + fall * 9),
+                        '#ffca72',
+                    );
+                    filmSprite(
+                        meteorArt,
+                        { ...target, x: target.x + (1 - fall) * 78 },
+                        162 * (1 - fall) + 17,
+                        0.87,
+                        1,
+                        -0.2,
+                    );
+                } else {
+                    const age = frame.time - tactic.impact.time;
+                    filmSprite(
+                        tacticExplosion,
+                        target,
+                        20,
+                        0.64 + easeOut(age / 0.56) * 0.78,
+                        1 - easeOut(age / 0.68),
+                    );
+                    impactDust(target, age, '#ffd589', still);
+                }
             }
+            return { capture: !!tactic.recruit, cast: !!tactic.wizard, hit: !!tactic.impact };
         }
-        function collision(progress, time, still) {
-            arena(304, 0);
-            const p = ease(progress);
-            for (let i = 6; i >= 0; i--) {
-                const d = 77 + i * 45 + (1 - p) * 109;
-                const y = 457 - i * 15;
-                const id = ['shield', 'spear', 'archer', 'blast', 'wizard', 'spear', 'archer'][i];
-                const clip = p > 0.86 ? 'attack' : 'walk';
-                const phase = p > 0.86 ? 0.48 : still ? 0 : (time * 2 + i * 0.15) % 1;
-                actor(id, 480 - d, y, 1.33 - i * 0.106, 1, BLUE, clip, phase);
-                actor(id, 480 + d, y, 1.33 - i * 0.106, -1, RED, clip, phase);
+        function giantCapture(t, still) {
+            const frame = stage.altars(t);
+            const pan = still ? 0.45 : ease((t - 0.25) / 2.35);
+            const altar = stage.layout.routes.supply[3];
+            const { giant, giantHit } = frame;
+            battlefield({
+                x: 1485 - 88 * pan,
+                scale: 1.67 + pan * 0.14,
+                foot: 63,
+                height: 1.23,
+                depth: 0.39,
+            });
+            const site = project(altar.x, altar.y);
+            captureBeat(
+                site,
+                giant.recruit ? 1 : giant.progress,
+                RED,
+                frame.time,
+                giant.recruit?.time ?? Infinity,
+            );
+            if (giant.kind)
+                filmSprite(giantArt[0], site, still ? 0 : Math.sin(t * 8) * 2, 1, 1, 0, -1);
+            drawUnits(frame, 'supply');
+            projectiles(frame, altar.y);
+            if (giantHit) {
+                const pos = project(giantHit.x, giantHit.y);
+                const age = frame.time - giantHit.born;
+                if (age < 0.32) {
+                    c.save();
+                    c.globalAlpha = 1 - easeOut(age / 0.32);
+                    c.beginPath();
+                    c.ellipse(
+                        pos.x,
+                        pos.y - pos.z * 11,
+                        pos.z * (24 + 35 * easeOut(age / 0.32)),
+                        pos.z * 16,
+                        -0.12,
+                        1.65,
+                        4.72,
+                    );
+                    c.strokeStyle = '#fff0bf';
+                    c.lineWidth = 5;
+                    c.stroke();
+                    c.restore();
+                }
+                impactDust(pos, age, '#ffe0a0', still);
             }
-            if (p > 0.45) {
-                path(
-                    null,
-                    [
-                        [312, 258],
-                        [376, 282],
-                        [451, 358],
-                    ],
-                    BLUE,
-                    4,
-                );
-                path(
-                    null,
-                    [
-                        [653, 258],
-                        [590, 284],
-                        [511, 357],
-                    ],
-                    RED,
-                    4,
-                );
+            return { capture: !!giant.recruit, hit: !!giantHit };
+        }
+        function collision(time, still) {
+            const frame = stage.bridge(time);
+            const after = frame.bridgeHit ? Math.max(0, frame.time - frame.bridgeHit.born) : 0;
+            const impact = easeOutQuint(after / 0.14) * (1 - easeOut(after / 0.58));
+            const drive = still ? 1 : 1 + 0.13 * ease(time / BRIDGE_LENGTH) + 0.04 * impact;
+            c.save();
+            c.translate(480, 367);
+            c.scale(drive, drive);
+            c.translate(-480, -367);
+            battlefield({ x: 1500, scale: 1.65, foot: 414, height: 1.13, depth: 0.47 });
+            drawUnits(frame, 'bridge');
+            projectiles(frame, 900);
+            if (frame.bridgeHit) {
+                const p = project(frame.bridgeHit.x, frame.bridgeHit.y);
+                glow(p.x, p.y - p.z * 16, GOLD, 1 - easeOut(after / 0.61), easeOut(after / 0.6));
+                impactDust(p, after, '#ffe0a0', still);
             }
-            glow(480, 365, GOLD, limits((p - 0.75) * 4), p);
+            c.restore();
+            return { hit: !!frame.bridgeHit };
         }
         function draw(shot, t, still) {
             c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-            if (shot === 0) establishing(t, still);
-            else if (shot === 1) formula(0, t);
-            else if (shot === 2) gag(t, still);
-            else if (shot === 3) formula(1, t);
-            else if (shot === 4) march(t, still);
-            else if (shot === 5) formula(2, t);
-            else collision(shot === 7 ? 1 : limits(t / 1.5), shot === 7 ? 1.5 : t, still);
+            // Lens and blocking follow distinct acceleration curves rather than a constant zoom.
+            c.save();
+            if (!still && shot === 0) {
+                const ramp = ease(t / 1.32);
+                const push = 1 + 0.067 * ramp;
+                c.translate(480 + 13 * ramp, 288);
+                c.scale(push, push);
+                c.translate(-480, -288);
+            } else if (!still && (shot === 1 || shot === 3)) {
+                const ramp = easeOut(t / 0.96);
+                const push = 1 + 0.077 * ramp;
+                c.translate(480 + (shot === 1 ? -13 : 14) * ramp, 300);
+                c.scale(push, push);
+                c.translate(-480, -300);
+            }
+            let beats = {};
+            if (shot === 0) {
+                battlefield({
+                    x: 1500,
+                    scale: 0.322,
+                    foot: 281,
+                    height: 0.328,
+                    depth: 0,
+                    bases: true,
+                });
+                drawUnits(stage.overview(t), 'bridge');
+            } else if (shot === 1 || shot === 2)
+                beats = summon(
+                    1,
+                    t + (shot === 2 ? (CUTS[2] - CUTS[1]) / 1000 : 0),
+                    still,
+                    shot === 2,
+                );
+            else if (shot === 3 || shot === 4)
+                beats = summon(
+                    0,
+                    t + (shot === 4 ? (CUTS[4] - CUTS[3]) / 1000 : 0),
+                    still,
+                    shot === 4,
+                );
+            else if (shot === 5) beats = wizardCapture(t, still);
+            else if (shot === 6) beats = giantCapture(t, still);
+            else beats = collision(shot === 8 ? BRIDGE_LENGTH + t : t, still);
+            c.restore();
             const grade = c.createLinearGradient(0, 0, 0, H);
             grade.addColorStop(0, '#15233448');
             grade.addColorStop(0.4, '#15233400');
@@ -587,6 +489,7 @@ globalThis.NumoriOpening = (() => {
             grade.addColorStop(1, '#19263862');
             c.fillStyle = grade;
             c.fillRect(0, 0, W, H);
+            return beats;
         }
         return draw;
     }
@@ -629,26 +532,51 @@ globalThis.NumoriOpening = (() => {
             const shot = CUTS.findLastIndex((v) => ms >= v);
             const t = (ms - CUTS[shot]) / 1000;
             dialog.dataset.shot = String(shot + 1);
-            logo.hidden = shot !== 7;
+            logo.hidden = shot !== 8;
+            if (shot === 8) {
+                const slam = motion.matches ? 1 : easeOutQuint(t / 0.4);
+                const settle = motion.matches ? 0 : Math.sin(t * 15) * Math.exp(-t * 7) * 0.09;
+                logo.style.scale = String(0.84 + 0.16 * slam + settle);
+            }
             progress.style.width = `${(ms / END) * 100}%`;
-            paint(shot, t, motion.matches);
+            const beats = paint(shot, t, motion.matches);
+            dialog.dataset.beat = Object.keys(beats)
+                .filter((key) => beats[key])
+                .join(' ');
+            const playEvent = (key, sound) => {
+                if (!run.events.has(key)) {
+                    run.events.add(key);
+                    NumoriAudio.play(sound);
+                }
+            };
             if (!run.silent) {
                 const beat = Math.floor(ms / 425);
                 if (beat !== run.beat) {
                     run.beat = beat;
-                    if (ms < CONTACT && (ms < 3950 || ms >= 6020))
-                        NumoriAudio.openingDrum(beat % 4 === 0);
+                    if (ms < CONTACT) NumoriAudio.openingDrum(beat % 4 === 0);
                 }
-                while (run.cue < cues.length && cues[run.cue][0] <= ms) {
-                    NumoriAudio.play(cues[run.cue++][1]);
-                }
+                if (beats.spawn) playEvent(shot <= 2 ? 'redSpawn' : 'blueSpawn', 'spawn');
+                if (shot === 5 && beats.capture) playEvent('wizardCapture', 'capture');
+                if (shot === 5 && beats.cast) playEvent('wizardCast', 'tactic');
+                if (shot === 5 && beats.hit) playEvent('wizardHit', 'hit');
+                if (shot === 6 && beats.capture) playEvent('giantCapture', 'capture');
+                if (shot === 6 && beats.hit) playEvent('giantHit', 'destroy');
+                if (shot >= 7 && beats.hit) playEvent('bridgeHit', 'openingClash');
             }
             raf = requestAnimationFrame(clock);
         }
         async function play(mode) {
             if (run || !dialog.showModal) return false;
             const token = ++serial;
-            run = { token, mode, ms: 0, last: null, beat: -1, cue: 0, silent: motion.matches };
+            run = {
+                token,
+                mode,
+                ms: 0,
+                last: null,
+                beat: -1,
+                events: new Set(),
+                silent: motion.matches,
+            };
             if (mode === 'modes') {
                 seen = true;
                 try {
@@ -663,6 +591,7 @@ globalThis.NumoriOpening = (() => {
             cutLabel.hidden = false;
             progress.style.width = '0%';
             dialog.dataset.shot = '0';
+            delete dialog.dataset.beat;
             dialog.showModal();
             skip.focus({ preventScroll: true });
             const watchdog = setTimeout(() => {
@@ -671,7 +600,7 @@ globalThis.NumoriOpening = (() => {
             try {
                 await prepareAssets();
                 if (run?.token !== token) return true;
-                paint ??= paintFactory(canvas);
+                paint ??= paintFactory(canvas, globalThis.NumoriOpeningStage.create(BRIDGE_LENGTH));
                 canvas.hidden = false;
                 cutLabel.hidden = true;
                 if (!document.hidden) raf = requestAnimationFrame(clock);

@@ -3,6 +3,21 @@ globalThis.NumoriPresentation = (() => {
     'use strict';
     const { PresentationRuntime, RenderObject } = NumoriGameKit;
 
+    function unitTiming(b, unit, target) {
+        target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
+        target.recoil = b.tickTime.remainingMs(unit.timing.recoil) / 1000;
+        if (unit.type === 'wizard') {
+            const cast = b.tacticalStation?.last;
+            target.spellCharge = Math.min(
+                1,
+                b.tickTime.remainingMs(unit.timing.attackCharge) / unit.spec.periodMs,
+            );
+            target.spellAt = cast?.casterId === unit.id ? cast.time : null;
+            target.spellKind = cast?.casterId === unit.id ? cast.kind : null;
+        }
+        return target;
+    }
+
     class UnitView extends RenderObject {
         static renderSchema = {
             viewKind: this.STEP,
@@ -343,17 +358,7 @@ globalThis.NumoriPresentation = (() => {
                     if (list === b.units && unit.hp <= 0) continue;
                     const target = record(unit, UnitView, 'unit');
                     copy(unit, target, unitFields);
-                    target.windup = b.tickTime.remainingMs(unit.timing.windup) / 1000;
-                    target.recoil = b.tickTime.remainingMs(unit.timing.recoil) / 1000;
-                    if (unit.type === 'wizard') {
-                        const cast = b.tacticalStation?.last;
-                        target.spellCharge = Math.min(
-                            1,
-                            b.tickTime.remainingMs(unit.timing.attackCharge) / unit.spec.periodMs,
-                        );
-                        target.spellAt = cast?.casterId === unit.id ? cast.time : null;
-                        target.spellKind = cast?.casterId === unit.id ? cast.kind : null;
-                    }
+                    unitTiming(b, unit, target);
                 }
             }
             for (const side of e.sides) {
@@ -529,5 +534,5 @@ globalThis.NumoriPresentation = (() => {
             },
         };
     }
-    return Object.freeze({ create });
+    return Object.freeze({ create, unitTiming });
 })();
