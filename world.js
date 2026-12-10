@@ -352,7 +352,7 @@
         );
         return giantArt;
     }
-    function meadow(layout) {
+    function meadow(layout, onProps) {
         const { minY, height } = layout.bounds;
         const terrain = surface(W, height * K);
         const ctx = terrain.getContext('2d');
@@ -653,7 +653,13 @@
             grove(x, y, type, 0.58);
         ctx.save();
         ctx.translate(0, -minY * K);
-        for (const o of objects.sort((a, b) => a.y - b.y)) {
+        objects.sort((a, b) => a.y - b.y);
+        if (onProps) {
+            ctx.restore();
+            onProps(objects.map((o) => ({ ...o, alpha: trees.includes(o.sprite) ? 0.81 : 0.87 })));
+            return terrain;
+        }
+        for (const o of objects) {
             ctx.globalAlpha = trees.includes(o.sprite) ? 0.81 : 0.87;
             blit(ctx, o.sprite, o.x, o.y * K, o.s);
         }
@@ -1695,46 +1701,7 @@
                 },
             ]),
         );
-        const tacticPedestal = bake(104, 68, 52, 48, (g) => {
-            oval(g, 0, 7, 48, 19, '#3a334740');
-            path(g, 'M-42 -6 -33 14 H33 L42 -6 V-20 H-42Z', '#5c5074', '#403751', 2);
-            oval(g, 0, -20, 42, 20, '#9685b5', '#574665', 3);
-            oval(g, 0, -20, 32, 14, '#483b66', '#d5baf7', 2);
-            path(g, 'M0 -32 17 -20 0 -8 -17 -20Z', '#d6bbff', '#fff5d7', 1.5);
-        });
-        const tacticCrystal = bake(60, 80, 30, 58, (g) => {
-            path(g, 'M0 -54 23 -29 15 -5 0 8 -15 -5 -23 -29Z', '#9373cf', '#54416f', 2);
-            path(g, 'M0 -54 0 -15 -23 -29Z', '#efe0ff');
-            path(g, 'M0 -54 23 -29 0 -15Z', '#c6a6ff');
-            path(g, 'M0 -15 15 -5 0 8Z', '#6f53b5');
-            path(g, 'M0 -15 -15 -5 0 8Z', '#ba9eef');
-        });
-        const tacticExplosion = bake(164, 164, 82, 82, (g) => {
-            const glow = g.createRadialGradient(0, 0, 6, 0, 0, 78);
-            glow.addColorStop(0, '#fff5bd');
-            glow.addColorStop(0.25, '#ffd37b');
-            glow.addColorStop(0.6, '#ff884c86');
-            glow.addColorStop(1, '#ff884c00');
-            oval(g, 0, 0, 78, 78, glow);
-            for (let i = 0; i < 8; i++) {
-                g.save();
-                g.rotate((i * Math.PI) / 4);
-                path(g, 'M-9 -8 -4 -74 6 -45 11 -8Z', '#ffc36f', '#ff8b4d', 1.5);
-                g.restore();
-            }
-            path(g, 'M0 -28 7 -9 29 0 7 7 0 28 -7 7 -29 0 -7 -9Z', '#fffbe0');
-        });
-        const meteorArt = bake(100, 180, 50, 135, (g) => {
-            const flame = g.createLinearGradient(0, -130, 0, 22);
-            flame.addColorStop(0, '#ff704500');
-            flame.addColorStop(0.6, '#ff784c');
-            flame.addColorStop(1, '#ffdf8b');
-            path(g, 'M0 -130 Q-11 -70 -34 -30 Q-55 15 0 32 Q55 15 34 -30 Q11 -70 0 -130Z', flame);
-            path(g, 'M0 -41 25 -28 36 -3 22 25 -8 35 -32 14 -30 -17Z', '#b6533e', '#ffe5a5', 3);
-            path(g, 'M0 -41 25 -28 7 -12 -30 -17Z', '#e6955f');
-            path(g, 'M7 -12 36 -3 22 25 -8 35Z', '#843e3d');
-            path(g, 'M7 -12 -30 -17 -32 14 -8 35Z', '#c96548');
-        });
+        const { tacticPedestal, tacticCrystal, tacticExplosion, meteorArt } = tacticSprites();
         const vortexArt = bake(184, 184, 92, 92, (g) => {
             const glow = g.createRadialGradient(0, 0, 15, 0, 0, 88);
             glow.addColorStop(0, '#231c38');
@@ -4012,10 +3979,6 @@
             c.fillText(text, 0, 0);
             c.restore();
         }
-        const roleScale = { archer: 0.65, shield: 0.85, charger: 0.74, spear: 0.78, thrower: 0.82 };
-        function groupScale(type) {
-            return roleScale[type] ?? 0.72;
-        }
         function render(next = scene, dt = 0, frameTimeMs = 0) {
             if (
                 next?.routeCue?.route !== scene.routeCue?.route ||
@@ -4676,7 +4639,149 @@
             },
         };
     }
+    let sharedTacticSprites;
+    function tacticSprites() {
+        if (sharedTacticSprites) return sharedTacticSprites;
+        const tacticPedestal = bake(104, 68, 52, 48, (g) => {
+            oval(g, 0, 7, 48, 19, '#3a334740');
+            path(g, 'M-42 -6 -33 14 H33 L42 -6 V-20 H-42Z', '#5c5074', '#403751', 2);
+            oval(g, 0, -20, 42, 20, '#9685b5', '#574665', 3);
+            oval(g, 0, -20, 32, 14, '#483b66', '#d5baf7', 2);
+            path(g, 'M0 -32 17 -20 0 -8 -17 -20Z', '#d6bbff', '#fff5d7', 1.5);
+        });
+        const tacticCrystal = bake(60, 80, 30, 58, (g) => {
+            path(g, 'M0 -54 23 -29 15 -5 0 8 -15 -5 -23 -29Z', '#9373cf', '#54416f', 2);
+            path(g, 'M0 -54 0 -15 -23 -29Z', '#efe0ff');
+            path(g, 'M0 -54 23 -29 0 -15Z', '#c6a6ff');
+            path(g, 'M0 -15 15 -5 0 8Z', '#6f53b5');
+            path(g, 'M0 -15 -15 -5 0 8Z', '#ba9eef');
+        });
+        const tacticExplosion = bake(164, 164, 82, 82, (g) => {
+            const glow = g.createRadialGradient(0, 0, 6, 0, 0, 78);
+            glow.addColorStop(0, '#fff5bd');
+            glow.addColorStop(0.25, '#ffd37b');
+            glow.addColorStop(0.6, '#ff884c86');
+            glow.addColorStop(1, '#ff884c00');
+            oval(g, 0, 0, 78, 78, glow);
+            for (let i = 0; i < 8; i++) {
+                g.save();
+                g.rotate((i * Math.PI) / 4);
+                path(g, 'M-9 -8 -4 -74 6 -45 11 -8Z', '#ffc36f', '#ff8b4d', 1.5);
+                g.restore();
+            }
+            path(g, 'M0 -28 7 -9 29 0 7 7 0 28 -7 7 -29 0 -7 -9Z', '#fffbe0');
+        });
+        const meteorArt = bake(100, 180, 50, 135, (g) => {
+            const flame = g.createLinearGradient(0, -130, 0, 22);
+            flame.addColorStop(0, '#ff704500');
+            flame.addColorStop(0.6, '#ff784c');
+            flame.addColorStop(1, '#ffdf8b');
+            path(g, 'M0 -130 Q-11 -70 -34 -30 Q-55 15 0 32 Q55 15 34 -30 Q11 -70 0 -130Z', flame);
+            path(g, 'M0 -41 25 -28 36 -3 22 25 -8 35 -32 14 -30 -17Z', '#b6533e', '#ffe5a5', 3);
+            path(g, 'M0 -41 25 -28 7 -12 -30 -17Z', '#e6955f');
+            path(g, 'M7 -12 36 -3 22 25 -8 35Z', '#843e3d');
+            path(g, 'M7 -12 -30 -17 -32 14 -8 35Z', '#c96548');
+        });
+        return (sharedTacticSprites = {
+            tacticPedestal,
+            tacticCrystal,
+            tacticExplosion,
+            meteorArt,
+        });
+    }
+    const roleScale = { archer: 0.65, shield: 0.85, charger: 0.74, spear: 0.78, thrower: 0.82 };
+    function groupScale(type) {
+        return roleScale[type] ?? 0.72;
+    }
+
+    function openingAssets(layout) {
+        let props;
+        const terrain = meadow(layout, (staged) => {
+            props = staged;
+        });
+        const art = actorSheets();
+        const unitPaint = (c, u, frameTime) => {
+            const { side, type } = u;
+            const facing = u.facing < 0 ? -1 : 1;
+            const age = frameTime - (u.landedAt ?? u.deathAt ?? frameTime);
+            const alpha = u.deathAt == null || u.z > 0 ? 1 : 1 - clamp01((age - 0.25) / 0.4);
+            if (alpha <= 0) return;
+            const air = u.z > 0.25 || u.deathAt != null;
+            c.save();
+            c.globalAlpha = alpha;
+            const lift = u.z ?? 0;
+            if (u.giantKind) {
+                const sprite = giantSprites()[u.giantKind][1 + side];
+                const walk = u.moving ? Math.sin(u.walkDistance / 9) : 0;
+                oval(c, 0, 2, 40, 10, '#18382e40');
+                c.translate((u.attack || 0) * 9 * facing, -lift - Math.abs(walk) * 6);
+                c.rotate(walk * 0.045);
+                c.scale(facing, 1);
+                blit(c, sprite, 0, 0);
+            } else if (type === 'wizard' || Battle.specialTypes[type]) {
+                const spec = Battle.allTypes[type];
+                const image =
+                    type === 'wizard'
+                        ? globalThis.NumoriWizardRigImage
+                        : globalThis.NumoriSpecialRigImage;
+                oval(c, 0, 1, 16, 4, '#18382e40');
+                c.translate(0, -lift);
+                c.scale(facing * spec.visualScale, spec.visualScale);
+                c.translate(-96, -168);
+                specialParts(u, frameTime, false, (part, rect, matrix) => {
+                    c.save();
+                    c.transform(...matrix);
+                    c.drawImage(image, ...rect, ...part.at, rect[2], rect[3]);
+                    c.restore();
+                });
+            } else {
+                const attack = u.windup > 0 || u.attack > 0.02;
+                const clip = air
+                    ? 'air'
+                    : attack
+                      ? 'attack'
+                      : u.braced
+                        ? 'brace'
+                        : u.hit > 0.1
+                          ? 'hurt'
+                          : u.moving
+                            ? 'walk'
+                            : 'idle';
+                const phase =
+                    clip === 'attack'
+                        ? u.windup
+                            ? 0.41 *
+                              (1 -
+                                  clamp01(
+                                      (u.windup * 1000) /
+                                          (u.spec.windupMs ?? Battle.settings.windupMs),
+                                  ))
+                            : 0.55 + 0.44 * (1 - clamp01(u.attack))
+                        : clip === 'walk'
+                          ? (u.walkDistance / 30) % 1
+                          : clip === 'hurt'
+                            ? 1 - u.hit
+                            : air
+                              ? 0.15
+                              : (frameTime + u.id * 0.17) % 1;
+                if (air) oval(c, 0, 1, 16, 4, '#18382e40');
+                drawArt(c, art, type, side, clip, phase, facing, 0, -lift, groupScale(type), !air);
+            }
+            c.restore();
+        };
+        return {
+            terrain,
+            props,
+            ratio: K,
+            blit,
+            baseArt,
+            unitPaint,
+            giantSprites,
+            ...tacticSprites(),
+        };
+    }
     globalThis.NumoriWorld = {
+        openingAssets,
         mount,
         portrait,
         giantPortrait,
