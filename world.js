@@ -3507,9 +3507,6 @@
                 c.restore();
             }
         }
-        const stride = { charger: 42, worker: 35, shield: 26, spear: 33, archer: 35, thrower: 29 };
-        // Roughly a quarter of the presentation attack meter remains when windup ends.
-        const recoveryMeter = 0.25;
         const rigStats = { direct: 0, lod: 0 };
         // Only optional effects switch off at large populations, with hysteresis
         // to prevent visible effect flicker as casualties fluctuate near a cutoff.
@@ -3859,48 +3856,14 @@
                 rigStats.lod++;
                 return;
             }
-            const worker = type === 'worker',
-                moving = worker ? u.phase === 'out' || u.phase === 'back' : u.moving;
-            let clip = 'idle',
-                phase = (time / 1.2 + u.id * 0.123) % 1;
-            if (worker && u.phase === 'dig') {
-                const elapsed = Math.max(0, scene.economy.config.digSeconds - u.wait);
-                clip = 'dig';
-                phase = (elapsed / 0.58) % 1;
-            } else if (
-                type === 'shield' &&
-                Number.isFinite(u.lastBlockTime) &&
-                time - u.lastBlockTime < 0.24
-            ) {
-                clip = 'block';
-                phase = (time - u.lastBlockTime) / 0.24;
-            } else if (u.recoil > 0.06 || (u.hit > 0.05 && !(u.windup > 0 || u.attack > 0))) {
-                clip = 'hurt';
-                phase = Math.max(0.15, 1 - Math.max(u.hit || 0, (u.recoil || 0) / 0.54));
-            } else if (u.windup > 0 || u.attack > 0) {
-                clip = 'attack';
-                const impact = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
-                phase =
-                    u.windup > 0
-                        ? impact * (1 - Math.min(1, u.windup / (Battle.settings.windupMs / 1000)))
-                        : impact + (1 - impact) * (1 - Math.min(1, u.attack / recoveryMeter));
-            } else if (u.braced) {
-                clip = 'brace';
-                phase = 0.5;
-            } else if (moving) {
-                clip = u.chargeReady ? 'charge' : 'walk';
-                phase = ((u.walkDistance || 0) / stride[type] + u.id * 0.127) % 1;
-            }
-            if (reducedMotion.matches) {
-                if (clip === 'walk' || clip === 'charge' || clip === 'idle' || clip === 'hurt') {
-                    clip = 'still';
-                    phase = 0;
-                } else if (clip === 'attack' && u.windup > 0) {
-                    phase = globalThis.NumoriActorRig?.attackPhases[0] ?? 0;
-                } else if (clip === 'attack' || clip === 'dig') {
-                    phase = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
-                }
-            }
+            const worker = type === 'worker';
+            const { clip, phase } = actorPose(
+                u,
+                type,
+                time,
+                reducedMotion.matches,
+                scene.economy?.config.digSeconds,
+            );
             const side = relativeSide(worker ? u.team : u.side);
             if (a.art && near) {
                 if (gpu) {
@@ -4694,13 +4657,61 @@
         return roleScale[type] ?? 0.72;
     }
 
+    const stride = { charger: 42, worker: 35, shield: 26, spear: 33, archer: 35, thrower: 29 };
+    // Roughly a quarter of the presentation attack meter remains when windup ends.
+    const recoveryMeter = 0.25;
+    function actorPose(u, type, time, reduced, digSeconds) {
+        const worker = type === 'worker',
+            moving = worker ? u.phase === 'out' || u.phase === 'back' : u.moving;
+        let clip = 'idle',
+            phase = (time / 1.2 + u.id * 0.123) % 1;
+        if (worker && u.phase === 'dig') {
+            const elapsed = Math.max(0, digSeconds - u.wait);
+            clip = 'dig';
+            phase = (elapsed / 0.58) % 1;
+        } else if (
+            type === 'shield' &&
+            Number.isFinite(u.lastBlockTime) &&
+            time - u.lastBlockTime < 0.24
+        ) {
+            clip = 'block';
+            phase = (time - u.lastBlockTime) / 0.24;
+        } else if (u.recoil > 0.06 || (u.hit > 0.05 && !(u.windup > 0 || u.attack > 0))) {
+            clip = 'hurt';
+            phase = Math.max(0.15, 1 - Math.max(u.hit || 0, (u.recoil || 0) / 0.54));
+        } else if (u.windup > 0 || u.attack > 0) {
+            clip = 'attack';
+            const impact = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
+            phase =
+                u.windup > 0
+                    ? impact * (1 - Math.min(1, u.windup / (Battle.settings.windupMs / 1000)))
+                    : impact + (1 - impact) * (1 - Math.min(1, u.attack / recoveryMeter));
+        } else if (u.braced) {
+            clip = 'brace';
+            phase = 0.5;
+        } else if (moving) {
+            clip = u.chargeReady ? 'charge' : 'walk';
+            phase = ((u.walkDistance || 0) / stride[type] + u.id * 0.127) % 1;
+        }
+        if (reduced) {
+            if (clip === 'walk' || clip === 'charge' || clip === 'idle' || clip === 'hurt') {
+                clip = 'still';
+                phase = 0;
+            } else if (clip === 'attack' && u.windup > 0) {
+                phase = globalThis.NumoriActorRig?.attackPhases[0] ?? 0;
+            } else if (clip === 'attack' || clip === 'dig') {
+                phase = globalThis.NumoriActorRig?.attackImpact ?? 0.55;
+            }
+        }
+        return { clip, phase };
+    }
     function openingAssets(layout) {
         let props;
         const terrain = meadow(layout, (staged) => {
             props = staged;
         });
         const art = actorSheets();
-        const unitPaint = (c, u, frameTime) => {
+        const unitPaint = (c, u, frameTime, reduced) => {
             const { side, type } = u;
             const facing = u.facing < 0 ? -1 : 1;
             const age = frameTime - (u.landedAt ?? u.deathAt ?? frameTime);
@@ -4712,7 +4723,7 @@
             const lift = u.z ?? 0;
             if (u.giantKind) {
                 const sprite = giantSprites()[u.giantKind][1 + side];
-                const walk = u.moving ? Math.sin(u.walkDistance / 9) : 0;
+                const walk = !reduced && u.moving ? Math.sin(u.walkDistance / 9) : 0;
                 oval(c, 0, 2, 40, 10, '#18382e40');
                 c.translate((u.attack || 0) * 9 * facing, -lift - Math.abs(walk) * 6);
                 c.rotate(walk * 0.045);
@@ -4728,42 +4739,16 @@
                 c.translate(0, -lift);
                 c.scale(facing * spec.visualScale, spec.visualScale);
                 c.translate(-96, -168);
-                specialParts(u, frameTime, false, (part, rect, matrix) => {
+                specialParts(u, frameTime, reduced, (part, rect, matrix) => {
                     c.save();
                     c.transform(...matrix);
                     c.drawImage(image, ...rect, ...part.at, rect[2], rect[3]);
                     c.restore();
                 });
             } else {
-                const attack = u.windup > 0 || u.attack > 0.02;
-                const clip = air
-                    ? 'air'
-                    : attack
-                      ? 'attack'
-                      : u.braced
-                        ? 'brace'
-                        : u.hit > 0.1
-                          ? 'hurt'
-                          : u.moving
-                            ? 'walk'
-                            : 'idle';
-                const phase =
-                    clip === 'attack'
-                        ? u.windup
-                            ? 0.41 *
-                              (1 -
-                                  clamp01(
-                                      (u.windup * 1000) /
-                                          (u.spec.windupMs ?? Battle.settings.windupMs),
-                                  ))
-                            : 0.55 + 0.44 * (1 - clamp01(u.attack))
-                        : clip === 'walk'
-                          ? (u.walkDistance / 30) % 1
-                          : clip === 'hurt'
-                            ? 1 - u.hit
-                            : air
-                              ? 0.15
-                              : (frameTime + u.id * 0.17) % 1;
+                const { clip, phase } = air
+                    ? { clip: 'air', phase: 0.15 }
+                    : actorPose(u, type, frameTime, reduced);
                 if (air) oval(c, 0, 1, 16, 4, '#18382e40');
                 drawArt(c, art, type, side, clip, phase, facing, 0, -lift, groupScale(type), !air);
             }

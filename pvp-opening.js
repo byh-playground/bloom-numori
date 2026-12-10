@@ -48,6 +48,7 @@ globalThis.NumoriOpening = (() => {
             }
         }
         const visual = NumoriWorld.openingAssets(stage.layout);
+        const combatFx = NumoriCombatFx.create(0);
         const ratios = visual.ratio;
         const stagePlate = document.createElement('canvas');
         stagePlate.width = W;
@@ -193,7 +194,26 @@ globalThis.NumoriOpening = (() => {
             c.restore();
             if (age >= 0 && age < 0.5) glow(p.x, p.y, team, fade * 0.82, easeOut(age / 0.5));
         }
-        function drawUnits(frame, route) {
+        function drawCombat(frame, route, still) {
+            const laneY = stage.layout.routes[route][route === 'bridge' ? 1 : 3].y;
+            const view = {
+                zoom: camera.widthAt(camera.row(laneY)),
+                heightScale: visual.ratio,
+                visible(x, y) {
+                    if (Math.abs(y - laneY) > 145) return false;
+                    const p = project(x, y);
+                    return p.x > -95 && p.x < W + 95 && p.y > -50 && p.y < H + 120;
+                },
+                project,
+                reducedMotion: still,
+                showDamageNumbers: false,
+            };
+            combatFx.drawGround(c, frame, view);
+            drawUnits(frame, route, still);
+            projectiles(frame, laneY);
+            combatFx.draw(c, frame, view);
+        }
+        function drawUnits(frame, route, still) {
             for (const u of frame.units
                 .filter((u) => u.route === route)
                 .sort((a, b) => a.y - b.y || a.id - b.id)) {
@@ -202,7 +222,7 @@ globalThis.NumoriOpening = (() => {
                 c.save();
                 c.translate(p.x, p.y);
                 c.scale(p.z, p.z);
-                visual.unitPaint(c, u, frame.time);
+                visual.unitPaint(c, u, frame.time, still);
                 c.restore();
             }
         }
@@ -259,7 +279,7 @@ globalThis.NumoriOpening = (() => {
                 );
                 c.restore();
             }
-            drawUnits(frame, 'bridge');
+            drawCombat(frame, 'bridge', still);
             return { spawn: !!launch };
         }
         function impactDust(p, age, theme, still) {
@@ -328,8 +348,7 @@ globalThis.NumoriOpening = (() => {
                     ? 1
                     : 0.22 + 0.78 * (1 - easeOut((frame.time - tactic.recruit.time) / 0.48)),
             );
-            drawUnits(frame, 'upper');
-            projectiles(frame, altar.y);
+            drawCombat(frame, 'upper', still);
             if (tactic.wizard?.kind === 'meteor') {
                 const cast = tactic.wizard;
                 const target = project(cast.x, cast.y);
@@ -389,31 +408,7 @@ globalThis.NumoriOpening = (() => {
             );
             if (giant.kind)
                 filmSprite(giantArt[0], site, still ? 0 : Math.sin(t * 8) * 2, 1, 1, 0, -1);
-            drawUnits(frame, 'supply');
-            projectiles(frame, altar.y);
-            if (giantHit) {
-                const pos = project(giantHit.x, giantHit.y);
-                const age = frame.time - giantHit.born;
-                if (age < 0.32) {
-                    c.save();
-                    c.globalAlpha = 1 - easeOut(age / 0.32);
-                    c.beginPath();
-                    c.ellipse(
-                        pos.x,
-                        pos.y - pos.z * 11,
-                        pos.z * (24 + 35 * easeOut(age / 0.32)),
-                        pos.z * 16,
-                        -0.12,
-                        1.65,
-                        4.72,
-                    );
-                    c.strokeStyle = '#fff0bf';
-                    c.lineWidth = 5;
-                    c.stroke();
-                    c.restore();
-                }
-                impactDust(pos, age, '#ffe0a0', still);
-            }
+            drawCombat(frame, 'supply', still);
             return { capture: !!giant.recruit, hit: !!giantHit };
         }
         function collision(time, still) {
@@ -426,12 +421,10 @@ globalThis.NumoriOpening = (() => {
             c.scale(drive, drive);
             c.translate(-480, -367);
             battlefield({ x: 1500, scale: 1.65, foot: 414, height: 1.13, depth: 0.47 });
-            drawUnits(frame, 'bridge');
-            projectiles(frame, 900);
+            drawCombat(frame, 'bridge', still);
             if (frame.bridgeHit) {
                 const p = project(frame.bridgeHit.x, frame.bridgeHit.y);
                 glow(p.x, p.y - p.z * 16, GOLD, 1 - easeOut(after / 0.61), easeOut(after / 0.6));
-                impactDust(p, after, '#ffe0a0', still);
             }
             c.restore();
             return { hit: !!frame.bridgeHit };
@@ -463,7 +456,7 @@ globalThis.NumoriOpening = (() => {
                     depth: 0,
                     bases: true,
                 });
-                drawUnits(stage.overview(t), 'bridge');
+                drawUnits(stage.overview(t), 'bridge', still);
             } else if (shot === 1 || shot === 2)
                 beats = summon(
                     1,
