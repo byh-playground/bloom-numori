@@ -1,7 +1,11 @@
 /* Contact art is baked once per canvas renderer. Battle supplies the already-mitigated
-   HP delta. Contact marks are density-limited; damage numbers are not. */
+   HP delta. Crowded views prioritize distinct contacts and finishing blows. */
 globalThis.NumoriCombatFx = (() => {
     const cell = 64;
+    const contact = { lifeMs: 175, finishMs: 300, spacingPx: 30 };
+    const numbers = { sparse: 12, crowded: 48, spacingPx: 42 };
+    const labelLifeMs = (ev) => (ev.kills || ev.critical ? 840 : ev.base ? 780 : 620);
+    const labelPriority = (a, b) => b.kills - a.kills || b.critical - a.critical || a.born - b.born;
     const palette = [
         { edge: '#214f54', accent: '#6ee5cd', shadow: '#428f8a' },
         { edge: '#753d39', accent: '#ffad7c', shadow: '#cf705b' },
@@ -24,6 +28,8 @@ globalThis.NumoriCombatFx = (() => {
         'stop',
         'rush',
         'spark',
+        'flare',
+        'ember',
         'shard',
         'leaf',
         'puff',
@@ -96,6 +102,20 @@ globalThis.NumoriCombatFx = (() => {
                         2.3,
                     );
                     shape('M-8 2 L0 -1 6 -10 6 -2 15 -2 7 4 1 4 -4 9Z', '#fffcec');
+                } else if (name === 'flare') {
+                    shape(
+                        'M-30 4 -12 -3 -20 -18 -5 -11 1 -29 7 -10 21 -18 12 -5 30 0 10 6 19 19 4 11 -3 29 -8 10 -24 18 -14 6Z',
+                        '#ff962e',
+                        '#722f23',
+                        2.2,
+                    );
+                    shape(
+                        'M-24 3 -9 -2 -14 -12 -3 -7 1 -22 5 -7 15 -12 8 -3 25 0 6 4 12 12 2 7 -3 22 -6 6 -16 12 -9 4Z',
+                        '#ffec68',
+                    );
+                    shape('M-18 2 -5 -4 1 -14 5 -4 19 0 4 4 -2 14 -6 4Z', '#fff');
+                } else if (name === 'ember') {
+                    shape('M-30 0 15 -6 30 0 15 6Z', '#fff7a8', '#e77724', 3);
                 } else if (name === 'shard') {
                     shape('M-15 4 L-7 -14 12 -9 16 2 4 13Z', '#c49465', '#6c4b36', 2.6);
                     shape('M-7 -12 L11 -8 3 0 -12 3Z', '#fae0a5');
@@ -504,49 +524,45 @@ globalThis.NumoriCombatFx = (() => {
             }
         }
 
-        function drawContact(c, ev, v, age) {
+        function drawContact(c, ev, v, t, finish) {
             const k = v.heightScale;
             const dir = Math.atan2(ev.dy * k, ev.dx);
             const dx = Math.cos(dir),
                 dy = Math.sin(dir);
             const x = ev.x - (ev.base ? 30 : 6) * dx;
             const y = ev.y * k - (ev.base ? 26 : 15) - (ev.height ?? 0) - 5 * dy;
-            const t = age / 0.17;
-            const motion = v.reducedMotion ? 0 : t;
+            const motion = v.reducedMotion ? 0 : 1 - (1 - t) ** 2;
+            const alpha = 1 - t * t * t;
             const weight =
                 (ev.base ? 1.5 : 1) *
-                (ev.critical ? 1.38 : 1) *
+                (finish ? 1.5 : ev.critical ? 1.25 : 1) *
                 (0.85 + Math.min(0.32, ev.amount / 60));
-            const alpha = Math.max(0, 1 - t);
+            if (!finish && (ev.style === 'blocked' || ev.style === 'brace')) {
+                stamp(c, 'guard', ev.targetSide, x, y, 30 * weight, dir + Math.PI, alpha);
+                return;
+            }
             if (ev.style === 'thrust') {
                 stamp(c, 'thrust', ev.side, x - 9 * dx, y, 38 * weight, dir, alpha);
-            } else if (ev.style === 'blocked' || ev.style === 'brace') {
-                stamp(c, 'guard', ev.targetSide, x, y, 25 * weight, dir + Math.PI, alpha);
-            } else {
-                const size = ev.style === 'melee' || ev.style === 'charge' ? 19 : 13;
-                stamp(c, 'spark', ev.side, x, y, size * weight, dir, alpha);
             }
-            if (age < 0.055) stamp(c, 'spark', ev.side, x, y, 12 * weight, dir, 1 - age / 0.055);
-            const reach = 7 + 15 * motion;
-            stamp(
-                c,
-                'shard',
-                ev.side,
-                x + dx * reach,
-                y + dy * reach - 6 * motion,
-                6 * weight,
-                dir + motion,
-                alpha * 0.85,
-            );
-            if (ev.critical || ev.kills) {
+            const size = (ev.style === 'arrow' && !finish ? 26 : 36) * weight;
+            const angle = dir + ev.spread * Math.PI;
+            if (finish) ring(c, x, y, size * (0.4 + 0.65 * motion), 0.9, '#ffef99', 3, alpha);
+            stamp(c, 'flare', ev.side, x, y, size * (1 - 0.25 * motion), angle, alpha);
+            if (v.reducedMotion) return;
+            const count = finish ? 6 : 3;
+            for (let i = 0; i < count; i++) {
+                const ray = finish
+                    ? angle + (2 * Math.PI * i) / count
+                    : dir + (i - 1) * 0.85 + (ev.spread - 0.5);
+                const distance = size * (0.25 + motion * (i % 2 ? 0.9 : 0.65));
                 stamp(
                     c,
-                    'shard',
+                    'ember',
                     ev.side,
-                    x - dy * reach,
-                    y + dx * reach - 6,
-                    8 * weight,
-                    dir - 0.6,
+                    x + distance * Math.cos(ray),
+                    y + distance * Math.sin(ray),
+                    size * 0.5,
+                    ray,
                     alpha,
                 );
             }
@@ -586,31 +602,58 @@ globalThis.NumoriCombatFx = (() => {
                 else drawBurst(c, f, v);
             }
             let contacts = 0;
+            accepted.length = 0;
             for (const ev of b.damageFx.values()) {
                 if (!v.visible(ev.x, ev.y)) continue;
                 const age = b.time - ev.born;
                 if (age < 0) continue;
-                if (age < 0.17 && contacts < (crowd ? 56 : 72) && z >= 0.29) {
+                const finish = !!ev.kills && !ev.base;
+                const t = (age * 1000) / (finish ? contact.finishMs : contact.lifeMs);
+                if (
+                    t < 1 &&
+                    contacts < (crowd ? 56 : 72) &&
+                    z >= 0.29 &&
+                    placed(accepted, ev.x, ev.y * k, contact.spacingPx / z, finish)
+                ) {
                     contacts++;
-                    if (v.project) atAnchor(c, v, ev.x, ev.y, () => drawContact(c, ev, v, age));
-                    else drawContact(c, ev, v, age);
+                    if (v.project)
+                        atAnchor(c, v, ev.x, ev.y, () => drawContact(c, ev, v, t, finish));
+                    else drawContact(c, ev, v, t, finish);
                 }
-                const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
-                if (v.showDamageNumbers !== false && age < life) labels.push(ev);
+                if (v.showDamageNumbers !== false && age * 1000 < labelLifeMs(ev)) labels.push(ev);
             }
-            if (labels.length === 0) return;
-            // Draw every visible HP loss. Scatter by the per-hit seed instead of
-            // merging, sorting or dropping overlapping labels in a large army.
+            if (labels.length === 0) return false;
+            // Reserve a lane for each team. Prioritize finishing blows and critical
+            // hits in a crowd without changing recorded damage or inventing totals.
+            const pressure = Math.min(
+                1,
+                Math.max(0, (labels.length - numbers.sparse) / (numbers.crowded - numbers.sparse)),
+            );
             const density = crowd ? 0.88 : 1;
             const zoomSize = Math.min(1, Math.sqrt(z / 0.9));
+            accepted.length = 0;
+            if (pressure > 0) labels.sort(labelPriority);
             for (const ev of labels) {
                 const age = b.time - ev.born;
-                const life = ev.kills || ev.critical ? 0.84 : ev.base ? 0.78 : 0.62;
-                const t = age / life;
+                const t = (age * 1000) / labelLifeMs(ev);
                 const sign = ev.dx === 0 ? (ev.spread < 0.5 ? -1 : 1) : Math.sign(ev.dx);
+                const lane = ev.targetSide === 0 ? -1 : 1;
+                if (
+                    pressure &&
+                    !ev.base &&
+                    (accepted.length >= numbers.crowded ||
+                        !placed(accepted, ev.x, ev.y * k, (pressure * numbers.spacingPx) / z, lane))
+                )
+                    continue;
                 const s = v.reducedMotion ? 0 : age;
                 const spread = ev.spread - 0.5;
-                const x = ev.x + (sign * (2 + 44 * s) + spread * (20 + 48 * s)) / z;
+                const offset = ev.base ? 0 : pressure;
+                const x =
+                    ev.x +
+                    (sign * (2 + 44 * s) * (1 - offset) +
+                        lane * offset * (38 + 36 * s) +
+                        spread * (20 + 48 * s)) /
+                        z;
                 const lift = 8 + 150 * s - 180 * s * s + spread * 12;
                 const y = ev.y * k - (ev.base ? 54 : 20) - (ev.height ?? 0) - lift / z;
                 const magnitude = 10 + Math.min(12, 3.2 * Math.log2(1 + ev.amount / 8));
@@ -632,7 +675,8 @@ globalThis.NumoriCombatFx = (() => {
                         : ev.targetSide === localSide
                           ? 1
                           : 0;
-                const alpha = Math.min(1, (1 - t) / 0.3);
+                const alpha =
+                    Math.min(1, (1 - t) / 0.3) * (ev.kills || ev.base ? 1 : 1 - pressure * 0.1);
                 if (gpu) {
                     const scale = size / digitFontSize / z;
                     let pen = x - (advance * scale) / 2;
@@ -669,6 +713,7 @@ globalThis.NumoriCombatFx = (() => {
                 c.fillText(text, 0, 0);
                 c.restore();
             }
+            return pressure > 0;
         }
         return {
             draw,

@@ -75,7 +75,7 @@
         return used;
     }
     function fresh() {
-        return { root: null, stored: [], selected: null };
+        return { root: null, stored: [], selected: null, answer: '' };
     }
 
     const iconPaths = Object.freeze({
@@ -159,6 +159,7 @@
         };
         const cache = new Map();
         const M = globalThis.MathCore;
+        const answering = () => !!options.answerQuestion && !research;
         const fixedOperator = options.formulaMode?.operator ?? null;
         const digits = options.formulaMode?.digits ?? M.numbers;
         const emptyPair = fixedOperator ? M.op(fixedOperator, null, null) : null;
@@ -269,6 +270,15 @@
             );
         }
         function putNumber(key) {
+            if (answering()) {
+                if (!options.answerQuestion()) return;
+                snapshot();
+                // The largest pair is 9 × 9. Start over after two places or a leading zero.
+                state.answer =
+                    (state.answer.length === 2 || state.answer === '0' ? '' : state.answer) + key;
+                render();
+                return;
+            }
             if (!digits.includes(key) || research?.question.blockedDigits?.includes(key)) return;
             const draft = state.root ?? emptyPair;
             const path = state.selected ?? nextHole(draft) ?? lastNumberPath(draft) ?? '';
@@ -323,6 +333,8 @@
         }
         function summonReceipt(outcome) {
             if (outcome.combination) return '특수 병력 조합 중 · ' + routeName(outcome.route);
+            if (answering())
+                return `✓ 정답 ${outcome.target} · ${unitName(outcome)} ${outcome.actual}마리 출격`;
             const multiplier =
                 options.troopMultiplier?.() ?? globalThis.Economy?.config?.troopMultiplier ?? 3;
             const bonus = outcome.matched
@@ -356,14 +368,26 @@
                 const route = directRoute ?? dispatchRoute();
                 const allReleasing = name === 'release-all';
                 const releasing = name.startsWith('release-');
-                if (!releasing && !allReleasing && !state.root) return;
+                const draft = answering() ? options.answerQuestion() : state.root;
+                if (!releasing && !allReleasing) {
+                    if (!draft) return;
+                    // Only submission grades the answer. Gestures and previews reveal no digits.
+                    if (answering() && state.answer !== String(options.targetGoal())) {
+                        const wrong = state.answer;
+                        state = fresh();
+                        history = [];
+                        hint(wrong + ' ✗ 다시 풀어봐요');
+                        inputEffect(false);
+                        return;
+                    }
+                }
                 const fn = allReleasing
                     ? () => options.releaseAll(route)
                     : releasing
                       ? () => options.release(Number(name.slice(8)), route)
                       : name === 'hold'
-                        ? () => options.hold(state.root, otherCosts(), chosenType)
-                        : () => options.produce(state.root, otherCosts(), route, chosenType);
+                        ? () => options.hold(draft, otherCosts(), chosenType)
+                        : () => options.produce(draft, otherCosts(), route, chosenType);
                 let outcome = fn();
                 if (outcome && typeof outcome.then === 'function') {
                     awaitingHost = true;
@@ -538,9 +562,9 @@
             render();
             notice = message;
             render();
-            researchEffect(success);
+            inputEffect(success);
         }
-        function researchEffect(success) {
+        function inputEffect(success) {
             haptic(success ? 16 : 30);
             if (reducedMotion.matches) return;
             find('.ne-expression').animate(
@@ -572,12 +596,15 @@
             find('.ne-actual').hidden = !complete || matched;
             find('.ne-not-equal').hidden = !hasTarget;
             find('.ne-correct-mark').hidden = !matched;
-            write('.ne-goal', hasTarget ? escapeHtml(decimalText(target)) : '—');
+            const goal = answering() ? state.answer || '?' : hasTarget ? decimalText(target) : '—';
+            const label = answering() ? '답' : '목표';
+            write('.ne-goal-cell small', label);
+            write('.ne-goal', escapeHtml(goal));
             write('.ne-result', complete ? escapeHtml(resultText(result)) : '—');
             const actual = complete ? resultText(result) : '—';
             find('.ne-result').title = actual;
             find('.ne-result').setAttribute('aria-label', '계산 결과 ' + actual);
-            find('.ne-goal').setAttribute('aria-label', '목표 ' + (hasTarget ? target : '없음'));
+            find('.ne-goal').setAttribute('aria-label', label + ' ' + goal);
         }
         function renderReference(result, solution) {
             const reference = find('.ne-reference');
@@ -605,14 +632,18 @@
                 !M.evaluate(bankCandidate).ok;
             find('[data-action="undo"]').disabled = blocked || !history.length;
             find('[data-action="clear"]').disabled =
-                blocked || (!state.root && !state.stored.length);
+                blocked || (!state.answer && !state.root && !state.stored.length);
             write(
                 '.ne-expression',
-                fixedOperator
-                    ? fixedExpression()
-                    : state.root
-                      ? tile(state.root)
-                      : '<span class="ne-placeholder" aria-label="숫자 선택">□</span>',
+                answering()
+                    ? escapeHtml(
+                          options.answerQuestion() ? M.format(options.answerQuestion()) : '—',
+                      )
+                    : fixedOperator
+                      ? fixedExpression()
+                      : state.root
+                        ? tile(state.root)
+                        : '<span class="ne-placeholder" aria-label="숫자 선택">□</span>',
             );
             const selected = state.selected !== null && subtree(state.root, state.selected);
             const incompleteAt = nextHole(state.root);
@@ -697,6 +728,18 @@
             }
         }
         function renderKeypad(inventory, used, free = false, blocked = false) {
+            if (answering()) {
+                write(
+                    '.ne-numbers',
+                    [...M.numbers, '0']
+                        .map(
+                            (key) =>
+                                `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b></button>`,
+                        )
+                        .join(''),
+                );
+                return;
+            }
             updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked);
             if (!fixedOperator)
                 updateKeys(
@@ -790,7 +833,7 @@
             launch.disabled = blocked || !complete;
             if (advanced) {
                 options.onResearchCorrect?.();
-                researchEffect(true);
+                inputEffect(true);
             }
             renderKeypad({}, {}, true, blocked);
         }
@@ -828,6 +871,20 @@
             toggle.disabled = awaitingHost || !!view?.busy || options.active?.() === false;
             research = view?.mode === 'challenge' ? view : null;
             const advanced = syncResearchDraft(research);
+            if (options.answerQuestion) {
+                element.classList.toggle('ne-answer', answering());
+                find('.ne-sheet').setAttribute(
+                    'aria-label',
+                    answering() ? '문제와 내 답' : '수식과 목표',
+                );
+                find('.ne-numbers').setAttribute(
+                    'aria-label',
+                    answering() ? '답 입력' : '숫자 블록',
+                );
+                const clear = find('[data-action="clear"]');
+                clear.title = answering() ? '답 지우기' : clearTitle;
+                clear.setAttribute('aria-label', answering() ? '답 지우기' : clearLabel);
+            }
             toggle.setAttribute(
                 'aria-expanded',
                 String(Boolean(research) || (picker.visible && picker.mode === 'research')),
@@ -845,7 +902,7 @@
                 return;
             }
             element.classList.remove('research-urgent');
-            hintTrigger.hidden = false;
+            hintTrigger.hidden = answering();
             find('.ne-combo').hidden = false;
             find('.ne-research-title').hidden = true;
             find('.ne-status').hidden = false;
@@ -859,22 +916,25 @@
             const result = state.root && M.evaluate(state.root);
             const complete = !!result?.ok;
             const route = dispatchRoute();
-            const preview = complete
-                ? options.preview(state.root, otherCosts(), route, selectedType)
+            const draft = answering()
+                ? state.answer && options.answerQuestion()
+                : complete && state.root;
+            const preview = draft
+                ? options.preview(draft, otherCosts(), route, selectedType)
                 : null;
             const target = preview ? preview.target : options.targetGoal?.();
             const delta = complete && Number.isFinite(target) ? target - result.value : 0;
             const valid = !!preview?.ok;
             // A mathematically accepted formula stays in route mode even while waiting for = or capacity.
-            const selection = !!options.freeUnits && !(preview?.raw > 0);
+            const selection = !answering() && !!options.freeUnits && !(preview?.raw > 0);
             const held = options.held?.() ?? [];
             const comboWaiting = options.freeUnits && held.length > 0;
             const batchReady = !options.freeUnits && held.length === Economy.holdSlots;
             const holdValid =
-                complete &&
+                !!draft &&
                 !comboWaiting &&
                 !batchReady &&
-                !!options.preview(state.root, otherCosts(), 'bridge', selectedType, true)?.ok;
+                !!options.preview(draft, otherCosts(), 'bridge', selectedType, true)?.ok;
             const equals = inventory['='] || 0;
             const accuracy = options.accuracy?.() ?? 0;
             const eliteReady = options.eliteReady?.() ?? false;
@@ -944,15 +1004,20 @@
                 options.payable?.(valid);
             }
             const destination = routeName(route);
-            const rule = hasTarget
-                ? '<span class="ne-range" title="' +
-                  escapeHtml(band) +
-                  '">정답 <b>' +
-                  decimalText(multiplier) +
-                  '배</b> · ±1 ' +
-                  decimalText(near) +
-                  '배 · ±2 기본</span>'
-                : '다음 목표를 기다리는 중';
+            const rule =
+                answering() && hasTarget
+                    ? state.answer && holdValid
+                        ? '탭 출격 · ↑ 조합 준비'
+                        : '답을 입력하고 출격하세요'
+                    : hasTarget
+                      ? '<span class="ne-range" title="' +
+                        escapeHtml(band) +
+                        '">정답 <b>' +
+                        decimalText(multiplier) +
+                        '배</b> · ±1 ' +
+                        decimalText(near) +
+                        '배 · ±2 기본</span>'
+                      : '다음 목표를 기다리는 중';
             let difference = '';
             if (state.root && !complete)
                 difference = nextHole(state.root) === null ? result.error : '□ 빈칸에 숫자 입력';
@@ -973,6 +1038,7 @@
                     difference = `${lower ? '↑' : '↓'} ${decimalText(gap)} ${lower ? '더하면' : '줄이면'} 출격 가능`;
                 } else difference = preview?.reason || '지금은 출격할 수 없어요';
             }
+            if (answering() && preview && !valid && !holdValid) difference = preview.reason;
             write('.ne-delta', escapeHtml(difference));
             const enteringExact = qualified && !lastExact;
             lastExact = !!qualified;
@@ -1070,7 +1136,9 @@
                     : charge?.count === 0
                       ? '충전 중'
                       : valid
-                        ? `${preview.combination ? '조합 출격' : '출격'} · ${escapeHtml(destination)}`
+                        ? answering() && preview.combination
+                            ? '조합 출격'
+                            : `${preview.combination ? '조합 출격' : '출격'} · ${escapeHtml(destination)}`
                         : complete && hasTarget
                           ? '조건 미달'
                           : '출격',
@@ -1086,18 +1154,24 @@
                             ? '↑ 조합 준비 가능'
                             : '등호 충전 대기'
                         : valid
-                          ? preview.combination
-                              ? '특수 병력 ' +
-                                combinationCount +
-                                '마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
-                              : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
-                          : !state.root
-                            ? '숫자로 시작'
-                            : !complete
-                              ? '식 완성하기'
-                              : !valid && hasTarget
-                                ? '목표 숫자 맞히기'
-                                : `등호: ${decimalText(inventory['='] || 0)}`,
+                          ? answering()
+                              ? '정답 시 ' +
+                                (preview.combination ? combinationCount : decimalText(actual)) +
+                                '마리'
+                              : preview.combination
+                                ? '특수 병력 ' +
+                                  combinationCount +
+                                  '마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
+                                : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
+                          : answering()
+                            ? '답 입력'
+                            : !state.root
+                              ? '숫자로 시작'
+                              : !complete
+                                ? '식 완성하기'
+                                : !valid && hasTarget
+                                  ? '목표 숫자 맞히기'
+                                  : `등호: ${decimalText(inventory['='] || 0)}`,
             );
             if (selection) {
                 launch.setAttribute(
@@ -1613,6 +1687,7 @@
                 return;
             notice = '';
             const oldRoot = state.root,
+                oldAnswer = state.answer,
                 oldStored = state.stored;
             if ('number' in data) putNumber(data.number);
             else if ('op' in data) putOperator(data.op);
@@ -1621,7 +1696,11 @@
                 state.selected = data.path;
                 render();
             } else if ('action' in data) action(data.action);
-            if (oldRoot !== state.root || oldStored !== state.stored) {
+            if (
+                oldRoot !== state.root ||
+                oldStored !== state.stored ||
+                oldAnswer !== state.answer
+            ) {
                 closeHint();
                 if (
                     oldRoot !== state.root &&
@@ -1646,6 +1725,7 @@
         render();
         return {
             refresh: render,
+            answerMode: !!options.answerQuestion,
             researchKey,
             researchFeedback,
             showHint,
@@ -1692,6 +1772,7 @@
                     'research-urgent',
                     'ne-compact',
                     'ne-fixed-formula',
+                    'ne-answer',
                 );
             },
         };
