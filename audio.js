@@ -143,14 +143,19 @@ globalThis.NumoriAudio = (() => {
     }
     function combatFeedback() {
         const seen = new Set();
+        const mix = { gapMs: 75, groups: 2, volley: 4 };
         let lastImpact = -Infinity;
         return (battle, visible) => {
             if (!battle?.damageFx) return;
             const groups = new Map();
+            let hits = 0;
+            let finish = false;
             for (const [id, event] of battle.damageFx) {
                 if (seen.has(id) || battle.time < event.born) continue;
                 seen.add(id);
                 if (!visible(event.x, event.y) || battle.time - event.born > 0.25) continue;
+                hits++;
+                if (event.kills && !event.base) finish = true;
                 const key = event.critical ? 'critical' : event.style;
                 const group = groups.get(key);
                 if (!group) groups.set(key, { event, count: 1 });
@@ -161,12 +166,24 @@ globalThis.NumoriAudio = (() => {
             }
             for (const id of seen) if (!battle.damageFx.has(id)) seen.delete(id);
             const now = performance.now();
-            if (!groups.size || now - lastImpact < 75) return;
+            if (!groups.size || now - lastImpact < mix.gapMs) return;
             lastImpact = now;
             const priority = ({ event }) =>
                 event.amount + (event.critical ? 100 : 0) + (/blast/i.test(event.style) ? 20 : 0);
             const sounds = [...groups.values()].sort((a, b) => priority(b) - priority(a));
-            for (const { event, count } of sounds.slice(0, 2)) {
+            // A single low transient per audible volley, independent of victim count.
+            if (finish || hits >= mix.volley) {
+                const durationMs = finish ? 200 : 125;
+                tone(
+                    finish ? 150 : 185,
+                    durationMs / 1000,
+                    'triangle',
+                    finish ? 0.22 : 0.14,
+                    0,
+                    0.35,
+                );
+            }
+            for (const { event, count } of sounds.slice(0, mix.groups)) {
                 const block = event.style === 'blocked' || event.style === 'brace';
                 const blast = /blast/i.test(event.style);
                 const arrow = event.style === 'arrow';

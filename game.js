@@ -11,6 +11,14 @@
         for (const { id, label } of NumoriFormulaModes.all) picker.add(new Option(label, id));
         picker.value = NumoriFormulaModes.versusDefaultId;
     }
+    // Answer entry changes the local desk only. The match still uses the original preset.
+    const answerPresets = new Map();
+    for (const { id, label, operator } of NumoriFormulaModes.all) {
+        if (!operator) continue;
+        const choice = 'answer-' + id;
+        answerPresets.set(choice, id);
+        aiFormulaMode.add(new Option(label + ' · 답 풀기', choice));
+    }
     const Learning = globalThis.NumoriLearningProgress;
     let campaignProfile = null;
     const learningStore = (() => {
@@ -346,17 +354,22 @@
         }
         const strategy = !economy || economy.strategyEnabled;
         const fixed = NumoriFormulaModes.get(match?.formulaMode)?.operator;
+        const answering = editor?.answerMode;
         const example = fixed === 'mul' ? '목표 24 → 3 × 8 = 24' : '목표 10 → 5 + 5 = 10';
         openPanel(
             '플레이 방법',
             '<div class="help-simple">' +
                 '<p class="help-win"><b>목표</b> 적 본진을 먼저 부수세요!</p>' +
-                '<p><b>① 목표 숫자 맞히기</b><span>' +
-                (fixed ? '숫자 두 개를 골라요. ' : '') +
-                example +
-                '</span></p>' +
+                (answering
+                    ? '<p><b>① 답 풀기</b><span>식의 답을 입력하고 출격하세요. 틀려도 같은 문제를 다시 풀 수 있어요.</span></p>'
+                    : '<p><b>① 목표 숫자 맞히기</b><span>' +
+                      (fixed ? '숫자 두 개를 골라요. ' : '') +
+                      example +
+                      '</span></p>') +
                 (strategy
-                    ? '<p><b>② 병종 선택</b><span>식이 없거나 틀리면 병종을 골라요. 정답이면 3배.</span></p>' +
+                    ? (answering
+                          ? '<p><b>② 병종 선택</b><span>병종을 눌러 바꿔요. 정답이면 3배.</span></p>'
+                          : '<p><b>② 병종 선택</b><span>식이 없거나 틀리면 병종을 골라요. 정답이면 3배.</span></p>') +
                       '<p><b>③ 출격</b><span>탭: 중앙 · 좌우: 상단/하단 · 위: 조합 준비.</span></p>' +
                       '<p><b>④ 연구</b><span>연구를 누르고 병종에서 놓기.</span></p>'
                     : '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
@@ -757,13 +770,23 @@
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
             : crypto.getRandomValues(new Uint32Array(1))[0];
+        const answerMode =
+            role === 'solo' &&
+            !tutorial &&
+            !kids &&
+            answerPresets.has(aiFormulaMode.value) &&
+            answerPresets.get(aiFormulaMode.value) === formulaMode;
         const instance = NumoriMatch.create({
             role,
             seed,
             difficulty: kids || tutorial ? 'easy' : level,
             formulaMode,
             gentleStart:
-                role === 'solo' && !tutorial && !kids && globalThis.NumoriFTUE.firstTime(params),
+                role === 'solo' &&
+                !tutorial &&
+                !kids &&
+                !answerMode &&
+                globalThis.NumoriFTUE.firstTime(params),
             researchPractice: role === 'solo' && tutorial && !kids,
             kidsMode: role === 'solo' && kids,
             learningStage: stage,
@@ -777,7 +800,7 @@
                         if (match !== instance) return;
                         cleanView();
                         if (role !== 'solo') NumoriLobby.enterGame();
-                        enterMatch(instance, tutorial, kids, goalRoute);
+                        enterMatch(instance, tutorial, kids, goalRoute, answerMode);
                     })
                     .catch(() => failedMatch('전장 그림을 불러오지 못했습니다.'));
             },
@@ -793,7 +816,7 @@
         cleanup();
         makeMatch('solo', undefined, tutorial, kids, stage, formulaMode, goalRoute).open();
     }
-    function enterMatch(instance, tutorial, kids = false, goalRoute = null) {
+    function enterMatch(instance, tutorial, kids, goalRoute, answerMode) {
         titleShowcase.stop();
         setTitleModeSelection(false, false);
         kidsMode = !!kids;
@@ -916,6 +939,7 @@
             : NumoriEditor.mount($('#editor'), {
                   freeUnits: economy.strategyEnabled,
                   formulaMode,
+                  answerQuestion: answerMode ? () => economy.sides[localSide].summonWitness : null,
                   researchView,
                   unitLevel: (type) => battle.researchLevels[localSide][type],
                   onResearchAction: researchAction,
@@ -1034,6 +1058,7 @@
         const showFTUE =
             economy.freeCampaign ||
             (!kidsMode &&
+                !answerMode &&
                 (tutorial ||
                     (instance.role === 'solo' && globalThis.NumoriFTUE.firstTime(params))));
         ftue = showFTUE
@@ -1459,6 +1484,48 @@
         write('.front-status-enemy', '적 ' + enemies.toLocaleString('ko-KR'));
     }
 
+    // A snapshot of the field, not a win probability. A lone soldier barely moves the bar.
+    const balance = { base: 0.5, towers: 0.25, army: 0.25, armyOffset: 10, even: 0.05 };
+
+    function fieldAdvantage(side) {
+        if (battle.winner >= 0) return battle.winner === side ? 1 : -1;
+        const opponent = 1 - side;
+        const health = (building) => building.hp / building.maxHp;
+        const base = health(battle.bases[side]) - health(battle.bases[opponent]);
+        const routes = battle.layout.activeRoutes;
+        let towers = 0;
+        for (const route of routes) {
+            towers += health(battle.towers[side][route]) - health(battle.towers[opponent][route]);
+        }
+        const allies = battle.count(side);
+        const enemies = battle.count(opponent);
+        const army = (allies - enemies) / (allies + enemies + balance.armyOffset);
+        return (
+            base * balance.base + (towers / routes.length) * balance.towers + army * balance.army
+        );
+    }
+
+    function showBattleBalance(danger) {
+        $('#targetBase').hidden = !ftue;
+        for (const side of [localSide, 1 - localSide]) {
+            const base = battle.bases[side];
+            const node = $(side === localSide ? '#baseHud .hp' : '#baseHud .enemy');
+            node.classList.toggle('danger', side === localSide && danger);
+            node.title = '본진 체력 ' + Math.ceil(base.hp) + '/' + base.maxHp;
+            node.querySelector('b').textContent =
+                (battle.threat[side] ? '⚠ ' : '') + Math.ceil((base.hp / base.maxHp) * 100) + '%';
+        }
+        const advantage = fieldAdvantage(localSide);
+        const label =
+            Math.abs(advantage) <= balance.even ? '팽팽' : advantage > 0 ? '우세' : '열세';
+        const percent = 50 + Math.sign(advantage) * Math.round(Math.abs(advantage) * 50);
+        $('#balanceLabel b').textContent = label;
+        const meter = $('#balanceMeter');
+        meter.style.setProperty('--ally', percent + '%');
+        meter.setAttribute('aria-valuenow', percent);
+        meter.setAttribute('aria-valuetext', label);
+    }
+
     function hud() {
         const s = economy.sides[localSide];
         if (kidsMode) {
@@ -1492,31 +1559,12 @@
             battle.winner < 0 && (battle.threat[localSide] || ownBase.hp / ownBase.maxHp <= 0.35);
         if (danger && !baseDanger) audio.play('alarm');
         baseDanger = danger;
-        $('#baseHud').innerHTML = [localSide, 1 - localSide]
-            .map(
-                (index, i) =>
-                    '<span class="hp ' +
-                    (i ? 'enemy' : '') +
-                    (!i && danger ? ' danger' : '') +
-                    '" title="본진 체력 ' +
-                    Math.ceil(battle.bases[index].hp) +
-                    '/' +
-                    battle.bases[index].maxHp +
-                    '"><span>' +
-                    (battle.threat[index] ? '⚠ ' : '') +
-                    (i ? (ftue ? '목표 · 적군' : '적군') : '아군') +
-                    '</span><b>' +
-                    Math.ceil((battle.bases[index].hp / battle.bases[index].maxHp) * 100) +
-                    '%</b><i><em style="width:' +
-                    (battle.bases[index].hp / battle.bases[index].maxHp) * 100 +
-                    '%"></em></i></span>',
-            )
-            .join('');
+        showBattleBalance(danger);
         const fieldCount = battle.count(localSide);
         const heldCount = battle.reservedPopulation(localSide);
         const cap = Economy.config.armyLimit;
         $('#armyHud').innerHTML =
-            '<span>병력 ' +
+            '<span><span class="army-label">병력 </span>' +
             (fieldCount + heldCount).toLocaleString('ko-KR') +
             '/' +
             cap.toLocaleString('ko-KR') +
@@ -1568,7 +1616,7 @@
         audio.unlock();
         if (b.dataset.level && $('#aiDifficultyDialog').open) {
             level = b.dataset.level;
-            const formulaMode = NumoriFormulaModes.get(aiFormulaMode.value)?.id;
+            const formulaMode = answerPresets.get(aiFormulaMode.value) ?? aiFormulaMode.value;
             $('#aiDifficultyDialog').close();
             start(false, false, 1, formulaMode);
             return;
@@ -1601,11 +1649,7 @@
                 setTitleModeSelection(false);
                 break;
             case 'chooseAi':
-                if (globalThis.NumoriFTUE.firstTime(params)) {
-                    // First run: skip mode and difficulty so the first match starts at once.
-                    level = 'easy';
-                    start(false, false, 1, NumoriFormulaModes.get(aiFormulaMode.value)?.id);
-                } else $('#aiDifficultyDialog').showModal();
+                $('#aiDifficultyDialog').showModal();
                 break;
             case 'closeAi':
                 $('#aiDifficultyDialog').close();
@@ -1764,7 +1808,7 @@
         }
         if (!active() || e.target.matches('input,textarea,select')) return;
         let node;
-        if (/^[1-9]$/.test(e.key)) {
+        if (/^[0-9]$/.test(e.key)) {
             node = document.querySelector('[data-number="' + e.key + '"]');
         } else if ({ '+': 1, '-': 1, '*': 1, '/': 1 }[e.key]) {
             node = document.querySelector(

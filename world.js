@@ -4374,7 +4374,7 @@
                     drawEffect(f);
                 }
             if (b?.damageFx) options.onDamage?.(b, visible);
-            combatFx?.draw(c, b, {
+            const crowdedHits = combatFx?.draw(c, b, {
                 gpu,
                 zoom,
                 heightScale: K,
@@ -4487,6 +4487,7 @@
                 if (
                     !tightCapture &&
                     showTags &&
+                    !(mode === 'battle' && crowdedHits) &&
                     visible(1500, 900) &&
                     bridgeY > screenTop + 10 / zoom &&
                     bridgeY < screenBottom - 50 / zoom
