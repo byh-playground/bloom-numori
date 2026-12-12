@@ -679,7 +679,8 @@ globalThis.NumoriCombatFx = (() => {
                     Math.min(1, (1 - t) / 0.3) * (ev.kills || ev.base ? 1 : 1 - pressure * 0.1);
                 if (gpu) {
                     const scale = size / digitFontSize / z;
-                    let pen = x - (advance * scale) / 2;
+                    const scaleX = scale * (v.directionX ?? 1);
+                    let pen = x - (advance * scaleX) / 2;
                     for (let i = 0; i < text.length; i++) {
                         const glyph = metrics[text[i]];
                         gpu.image(
@@ -688,19 +689,19 @@ globalThis.NumoriCombatFx = (() => {
                             2 * cell + row * digitCell,
                             digitCell,
                             digitCell,
-                            pen - 5 * scale,
+                            pen - 5 * scaleX,
                             y - (digitCell * scale) / 2,
-                            digitCell * scale,
+                            digitCell * scaleX,
                             digitCell * scale,
                             alpha,
                         );
-                        pen += glyph.advance * scale;
+                        pen += glyph.advance * scaleX;
                     }
                     continue;
                 }
                 c.save();
                 c.translate(x, y);
-                c.scale(1 / z, 1 / z);
+                c.scale((v.directionX ?? 1) / z, 1 / z);
                 c.globalAlpha = alpha;
                 c.font = '900 ' + size.toFixed(1) + 'px system-ui,sans-serif';
                 c.lineJoin = 'round';

@@ -64,7 +64,12 @@ void main(){
             antialias: false,
             depth: false,
             stencil: false,
-            textureAtlas: { width: atlasWidth, height: atlasHeight, layers: vector ? 8 : 1, gutter: 1 },
+            textureAtlas: {
+                width: atlasWidth,
+                height: atlasHeight,
+                layers: vector ? 8 : 1,
+                gutter: 1,
+            },
         });
         let context;
         try {
@@ -109,11 +114,16 @@ void main(){
                         { name: 'i_uv', size: 4, offset: 28, source: 'instance' },
                         { name: 'i_tint', size: 4, offset: 44, source: 'instance' },
                     ],
-                    uniforms: { u_camera: '4fv', ...Object.fromEntries(samplerNames.map((key) => [key, '1i'])) },
+                    uniforms: {
+                        u_camera: '4fv',
+                        ...Object.fromEntries(samplerNames.map((key) => [key, '1i'])),
+                    },
                 });
                 vertexBuffer = device.createVertexBuffer();
                 indexBuffer = device.createIndexBuffer();
-                instanceBuffer = device.createVertexBuffer({ capacityBytes: stream.data.byteLength });
+                instanceBuffer = device.createVertexBuffer({
+                    capacityBytes: stream.data.byteLength,
+                });
                 uploadStatic();
                 parameters = {
                     pipeline,
@@ -122,7 +132,10 @@ void main(){
                     instanceBuffer,
                     count: 6,
                     instances: 0,
-                    uniforms: { u_camera: projection, ...Object.fromEntries(samplerNames.map((key) => [key, 0])) },
+                    uniforms: {
+                        u_camera: projection,
+                        ...Object.fromEntries(samplerNames.map((key) => [key, 0])),
+                    },
                     textures: [atlas.texture],
                     blend: 'source-over',
                     depth: false,
@@ -143,13 +156,19 @@ void main(){
                 pixels = document.createElement('canvas');
                 pixels.width = width;
                 pixels.height = height;
-                pixels.getContext('2d').drawImage(source, sx, sy, width, height, 0, 0, width, height);
+                pixels
+                    .getContext('2d')
+                    .drawImage(source, sx, sy, width, height, 0, 0, width, height);
             }
             // Keep a single hardware draw across banks; a spare layer is allocated
             // only if every earlier bank is full. The device retains their pixels for recovery.
             for (let bank = 0; bank < maxBanks; bank++) {
                 if (bank === banks.length) {
-                    const spare = new TextureAtlasArray(device, { width: atlasWidth, height: atlasHeight, layers: 1 });
+                    const spare = new TextureAtlasArray(device, {
+                        width: atlasWidth,
+                        height: atlasHeight,
+                        layers: 1,
+                    });
                     banks.push(spare);
                     parameters.textures.push(spare.texture);
                     parameters.uniforms[samplerNames[bank]] = bank;
@@ -163,7 +182,13 @@ void main(){
                     continue;
                 }
                 storage.upload(region, pixels);
-                return { x: region.x - sx, y: region.y - sy, sw: width, sh: height, layer: vector ? region.layer : bank };
+                return {
+                    x: region.x - sx,
+                    y: region.y - sy,
+                    sw: width,
+                    sh: height,
+                    layer: vector ? region.layer : bank,
+                };
             }
             throw new RangeError('Battlefield sprite budget exceeded.');
         }
@@ -210,7 +235,7 @@ void main(){
             stream.used = 0;
         }
         const unsubscribe = device.registerBatcher(flush);
-        function begin({ width, height, cx, cy, zoom, dpr = 1, clearColor = clear }) {
+        function begin({ width, height, cx, cy, zoom, zoomX = zoom, dpr = 1, clearColor = clear }) {
             if (disposed) throw new Error('Disposed battlefield renderer');
             stream.used = 0;
             frameQuads = 0;
@@ -221,17 +246,17 @@ void main(){
                 clearColor,
             });
             if (!frameOpen) return false;
-            projection[0] = (zoom * 2) / width;
+            projection[0] = (zoomX * 2) / width;
             projection[1] = (-zoom * 2) / height;
             projection[2] = cx;
             projection[3] = cy;
             if (vector)
                 context.setTransform(
-                    zoom * dpr,
+                    zoomX * dpr,
                     0,
                     0,
                     zoom * dpr,
-                    (width / 2 - cx * zoom) * dpr,
+                    (width / 2 - cx * zoomX) * dpr,
                     (height / 2 - cy * zoom) * dpr,
                 );
             return true;
@@ -298,7 +323,11 @@ void main(){
             const stat = device.stats;
             if (vector && stat.drawCalls) frameReasons.vector = stat.drawCalls;
             latest = {
-                backend: vector ? 'gamekit-vector' : single ? 'gamekit-unbatched' : 'gamekit-instanced',
+                backend: vector
+                    ? 'gamekit-vector'
+                    : single
+                      ? 'gamekit-unbatched'
+                      : 'gamekit-instanced',
                 drawCalls: stat.drawCalls,
                 instancedDrawCalls: stat.instancedDrawCalls,
                 quads: frameQuads,
