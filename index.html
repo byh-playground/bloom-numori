@@ -349,13 +349,38 @@
                 <button type="button" class="lobby-close" aria-label="대기실 닫기">×</button>
             </header>
             <div id="lobbyEntry">
-                <label class="formula-mode-picker" for="roomFormulaMode">
-                    <span>방의 수식 모드</span>
-                    <select id="roomFormulaMode"></select>
-                </label>
-                <button id="createRoom" type="button" class="lobby-primary">새 방 만들기</button>
+                <div class="lobby-setup">
+                    <label class="lobby-profile" for="guestName">
+                        <span>내 닉네임</span>
+                        <input
+                            id="guestName"
+                            type="text"
+                            autocomplete="off"
+                            maxlength="16"
+                            spellcheck="false"
+                            aria-describedby="guestTag"
+                        />
+                        <span id="guestTag"></span>
+                    </label>
+                    <label class="formula-mode-picker" for="roomFormulaMode">
+                        <span>수식 모드</span>
+                        <select id="roomFormulaMode"></select>
+                    </label>
+                    <button
+                        id="findMatch"
+                        type="button"
+                        class="lobby-primary"
+                        aria-describedby="queueStatus"
+                    >
+                        자동 매칭
+                    </button>
+                    <p id="queueStatus" role="status">대기 상태 확인 중…</p>
+                </div>
                 <form id="joinForm" novalidate>
-                    <label for="joinCode">상대의 채널 코드</label>
+                    <h3>친구와 대전</h3>
+                    <button id="createRoom" type="button" class="lobby-secondary">
+                        새 방 만들기
+                    </button>
                     <div class="lobby-join-row">
                         <input
                             id="joinCode"
@@ -366,14 +391,18 @@
                             autocomplete="off"
                             autocapitalize="off"
                             spellcheck="false"
-                            placeholder="숫자 4자리"
+                            placeholder="친구 코드 4자리"
+                            aria-label="친구의 채널 코드"
                             aria-describedby="lobbyMessage"
                         />
                         <button id="joinRoom" class="lobby-secondary" type="submit">참가</button>
                     </div>
                 </form>
             </div>
+            <p id="lobbyMessage" role="status" aria-live="polite" aria-atomic="true"></p>
+            <button id="retryMatch" class="lobby-primary" type="button" hidden>다시 찾기</button>
             <section id="lobbyWaiting" aria-label="연결 상태" hidden>
+                <p id="matchPlayers" hidden></p>
                 <div id="hostCode" hidden>
                     <p id="hostFormulaMode"></p>
                     <label for="lobbyCode">상대에게 알려줄 채널 코드</label>
@@ -382,17 +411,13 @@
                         <button id="copyCode" class="lobby-secondary" type="button">복사</button>
                     </div>
                 </div>
+                <button id="keepWaiting" class="lobby-primary" type="button" hidden>
+                    계속 기다리기
+                </button>
                 <button id="cancelRoom" class="lobby-secondary" type="button">연결 취소</button>
             </section>
-            <p id="lobbyMessage" role="status" aria-live="polite" aria-atomic="true"></p>
-            <button
-                id="lobbyPractice"
-                class="lobby-secondary"
-                type="button"
-                data-act="chooseAi"
-                hidden
-            >
-                혼자 AI 대전으로 연습하기
+            <button id="lobbyPractice" class="lobby-secondary" type="button" hidden>
+                AI 대전으로 전환
             </button>
         </dialog>
         <dialog id="modal">

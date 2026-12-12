@@ -15,12 +15,26 @@ globalThis.NumoriLobby = (() => {
     const practiceButton = dialog.querySelector('#lobbyPractice');
     const copyButton = dialog.querySelector('#copyCode');
     const opener = document.querySelector('[data-act="multiplayer"]');
+    const findButton = dialog.querySelector('#findMatch');
+    const queueStatus = dialog.querySelector('#queueStatus');
+    const players = dialog.querySelector('#matchPlayers');
+    const keepButton = dialog.querySelector('#keepWaiting');
+    const retryButton = dialog.querySelector('#retryMatch');
+    const guestName = dialog.querySelector('#guestName');
+    const guestTag = dialog.querySelector('#guestTag');
+    const sdk = NumoriGameKitTransport;
+    const profile = sdk.createGuestProfile({ gameCode: NumoriNetwork.gameCode, locale: 'ko' });
+    const timing = { pollMs: 10000, offerMs: 15000, connectionMs: 30000, secondMs: 1000 };
+    const scope = 'numori-search/1';
+    let presence;
+    let mine;
+    let participants;
     let hooks = {};
     let current = null;
 
     function status(text, error = false) {
         message.classList.toggle('is-error', error);
-        practiceButton.hidden = true;
+        practiceButton.hidden = keepButton.hidden = retryButton.hidden = true;
         message.textContent = text;
     }
 
@@ -47,115 +61,282 @@ globalThis.NumoriLobby = (() => {
         }
     }
 
+    function updateProfile(value) {
+        // Keep the displayed profile for this lobby, even if another tab edits storage.
+        mine = value;
+        guestName.value = value.nickname;
+        guestTag.textContent = sdk.formatGuestDisplayTag(value.displayId);
+    }
+    function displayName(value) {
+        return value.nickname + sdk.formatGuestDisplayTag(value.displayId);
+    }
+    guestName.addEventListener('change', () => {
+        try {
+            updateProfile(profile.setNickname(guestName.value));
+            status('');
+        } catch {
+            updateProfile(profile.get());
+            status('이름은 한글·영문·숫자·공백·밑줄·붙임표로 16자까지 쓸 수 있어요.', true);
+        }
+    });
+
+    function stopPresence() {
+        presence?.abort();
+        presence = null;
+    }
+    function checkPresence() {
+        stopPresence();
+        if (!dialog.open || entry.hidden) return;
+        presence = new AbortController();
+        const { signal } = presence;
+        let timer;
+        signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+        queueStatus.textContent = '대기 상태 확인 중…';
+        async function refresh() {
+            const result = await NumoriNetwork.checkQueue(modePicker.value, signal).catch(
+                () => 'unknown',
+            );
+            if (signal.aborted) return;
+            queueStatus.textContent = {
+                waiting: '상대 대기 중',
+                empty: '아직 대기 중인 상대가 없어요',
+                unknown: '대기 상태 조회 불가',
+            }[result];
+            timer = setTimeout(refresh, timing.pollMs);
+        }
+        void refresh();
+    }
     function showEntry() {
         entry.hidden = false;
-        waiting.hidden = true;
-        hostCode.hidden = true;
+        waiting.hidden = hostCode.hidden = players.hidden = true;
         lobbyCode.value = '';
         copyButton.textContent = '복사';
         joinCode.removeAttribute('aria-invalid');
+        status('');
+        checkPresence();
     }
 
-    function abandon() {
+    function abandon(notify = false) {
         const attempt = current;
         current = null;
         if (!attempt) return;
+        clearTimeout(attempt.timer);
+        attempt.unsubscribe?.();
+        if (notify && attempt.auto) attempt.link?.send({ scope, kind: 'cancel' });
+        hooks.onCancel?.();
         attempt.controller.abort();
         attempt.link?.close();
-        hooks.onCancel?.();
     }
-
     function reset() {
-        abandon();
-        showEntry();
-        status('');
+        stopPresence();
+        abandon(true);
         if (dialog.open) dialog.close();
     }
-
     function open() {
         if (dialog.open) return;
-        showEntry();
-        status('');
+        updateProfile(profile.get());
         dialog.showModal();
-    }
-
-    function showError(error) {
-        abandon();
         showEntry();
+    }
+    function showError(error) {
+        const auto = current?.auto;
+        abandon();
         if (!dialog.open) dialog.showModal();
+        if (auto) {
+            players.hidden = true;
+            status(error, true);
+            retryButton.hidden = practiceButton.hidden = false;
+            cancelButton.textContent = '대기실로 돌아가기';
+            retryButton.focus();
+            return;
+        }
+        showEntry();
         status(
             typeof error === 'string' && /[가-힣]/u.test(error) ? error : errorText(error),
             true,
         );
-        // A failed connection must not be a dead end for someone who just wants to play.
         practiceButton.hidden = false;
         createButton.focus();
     }
 
+    function fail(attempt, reason) {
+        if (current !== attempt) return;
+        if (!attempt.auto) return showError(reason);
+        if (reason === 'peer-left' && !attempt.retried) {
+            abandon();
+            void connect('auto', true);
+            return;
+        }
+        const failure = {
+            'peer-left': '상대가 다시 나갔어요. 새 상대를 찾아보세요.',
+            'queue-timeout': '지금은 상대가 없어요. 다시 찾거나 AI와 대전하세요.',
+            'client-timeout': '검색 시간이 지났어요. 다시 찾아보세요.',
+            'version-mismatch': errorText('version-mismatch'),
+        }[reason];
+        showError(
+            failure ??
+                (attempt.assignment
+                    ? '상대와 연결하지 못했어요. 다시 찾아보세요.'
+                    : '매칭 서버에 연결할 수 없어요. 잠시 후 다시 시도하세요.'),
+        );
+    }
+
+    function offerPractice(attempt) {
+        attempt.timer = setTimeout(() => {
+            if (current !== attempt || attempt.assignment) return;
+            status('아직 상대를 찾고 있어요.');
+            keepButton.hidden = practiceButton.hidden = false;
+        }, timing.offerMs);
+    }
+
+    function listenForStart(attempt) {
+        const { link } = attempt;
+        attempt.peerReady = new Promise((resolve) => {
+            attempt.unsubscribe = link.subscribe((packet) => {
+                if (packet.scope !== scope || current !== attempt) return;
+                if (packet.kind === 'cancel') fail(attempt, 'peer-left');
+                if (packet.kind === 'ready') resolve();
+            });
+        });
+    }
+
+    // The simulation has exchanged seed/loaded/go and decoded its assets. Wait
+    // for the other desk as well, without accumulating simulation time.
+    async function beforeStart(mode) {
+        const attempt = current;
+        if (!attempt) return; // Rematches reuse the established room.
+        if (attempt.auto && mode !== attempt.mode) return fail(attempt, 'version-mismatch');
+        await attempt.exchange;
+        if (current !== attempt) return;
+        // A friend may be playing a compatible build without the search handshake.
+        if (attempt.auto) {
+            if (!attempt.link.send({ scope, kind: 'ready' })) return fail(attempt, 'closed');
+            await attempt.peerReady;
+            if (current !== attempt) return;
+            clearTimeout(attempt.timer);
+        }
+        hostCode.hidden = true;
+        players.textContent =
+            '나  ' +
+            displayName(attempt.players.mine) +
+            '\n상대  ' +
+            (attempt.players.opponent || '플레이어');
+        players.hidden = false;
+        for (let count = 3; count > 0; count--) {
+            status('전투 시작까지 ' + count + '초');
+            await new Promise((resolve) => {
+                attempt.timer = setTimeout(resolve, timing.secondMs);
+            });
+            if (current !== attempt) return;
+        }
+    }
     function enterGame() {
-        // The match now owns shutdown, interruption and any reconnect handling.
+        current?.unsubscribe?.();
+        clearTimeout(current?.timer);
         current = null;
         if (dialog.open) dialog.close();
     }
 
-    async function connect(role) {
+    async function connect(role, retried = false) {
         if (current || !dialog.open) return;
         const code = joinCode.value;
-        if (role === 'guest' && !/^[0-9]{4}$/.test(code)) {
+        if (role === 'guest' && !/^\d{4}$/.test(code)) {
             status(errorText('invalid-code'), true);
             joinCode.setAttribute('aria-invalid', 'true');
             joinCode.focus();
             return;
         }
-        const formulaMode =
-            role === 'host'
-                ? (NumoriFormulaModes.get(modePicker.value)?.id ??
-                  NumoriFormulaModes.versusDefaultId)
-                : undefined;
-        const attempt = { controller: new AbortController(), link: null };
-        current = attempt;
-        const fail = (reason) => {
-            if (current === attempt) showError(reason);
+        const auto = role === 'auto';
+        const mode = role === 'guest' ? undefined : modePicker.value;
+        const attempt = {
+            controller: new AbortController(),
+            auto,
+            retried,
+            mode,
+            players: { mine, opponent: '' },
         };
-        entry.hidden = true;
+        const { signal } = attempt.controller;
+        current = attempt;
+        participants = attempt.players;
+        stopPresence();
+        entry.hidden = players.hidden = hostCode.hidden = true;
         waiting.hidden = false;
+        cancelButton.textContent = auto ? '매칭 취소' : '연결 취소';
         cancelButton.focus();
-        status(role === 'host' ? '채널 코드를 발급받는 중…' : code + ' 채널을 찾는 중…');
+        const failed = (reason) => fail(attempt, reason);
         try {
+            if (auto) {
+                status('매칭 서버에 연결 중…');
+                attempt.assignment = await NumoriNetwork.findRoom(mode, signal, () => {
+                    if (current !== attempt) return;
+                    status(
+                        retried
+                            ? '상대가 나갔어요. 새 상대를 찾는 중…'
+                            : NumoriFormulaModes.get(mode).label + ' 상대 찾는 중…',
+                    );
+                    offerPractice(attempt);
+                });
+                if (current !== attempt) return;
+                clearTimeout(attempt.timer);
+                attempt.timer = setTimeout(() => failed('timeout'), timing.connectionMs);
+                status('상대를 찾았어요. 연결 중…');
+                role = attempt.assignment.role === 'join' ? 'guest' : 'host';
+            } else status(role === 'host' ? '채널 코드를 발급받는 중…' : code + ' 채널을 찾는 중…');
             const link = await NumoriNetwork.open({
                 role,
-                ...(role === 'guest' ? { code } : {}),
-                signal: attempt.controller.signal,
-                onStatus(state, detail) {
+                code: !auto && role === 'guest' ? code : undefined,
+                assignment: attempt.assignment,
+                signal,
+                onStatus(state) {
                     if (current !== attempt) return;
-                    if (state === 'open') status('상대와 연결했습니다. 전장을 여는 중…');
-                    if (state === 'interrupted') status('연결이 끊겨 상대와 다시 연결하는 중…');
-                    if (state === 'failed') fail(detail?.reason ?? detail);
+                    if (state === 'open') status('상대와 연결했어요. 전장을 준비하는 중…');
+                    if (state === 'interrupted') failed('interrupted');
                 },
-                onClose: fail,
+                onClose: failed,
             });
             if (current !== attempt) {
                 link.close();
                 return;
             }
             attempt.link = link;
-            if (role === 'host') {
+            if (auto) listenForStart(attempt);
+            else if (role === 'host') {
                 lobbyCode.value = link.code;
-                hostMode.textContent = NumoriFormulaModes.get(formulaMode).label;
+                hostMode.textContent = NumoriFormulaModes.get(mode).label;
                 hostCode.hidden = false;
                 status('상대가 이 코드를 입력하면 경기가 시작됩니다.');
-            } else {
-                status(code + ' 채널에 연결하는 중…');
-            }
-            link.opened.catch(fail);
-            // Install the match packet listener before waiting for the first channel open.
-            await hooks.onRoom(link, formulaMode);
+            } else status(code + ' 채널에 연결하는 중…');
+            attempt.exchange = link.opened
+                .then(async () => {
+                    if (signal.aborted) return;
+                    const peer = await sdk.exchangeGuestProfiles({
+                        profile: attempt.players.mine,
+                        send: (packet) => link.send(packet),
+                        subscribe: (handler) => link.subscribe(handler),
+                        signal,
+                    });
+                    if (peer && !signal.aborted) attempt.players.opponent = displayName(peer);
+                }, failed)
+                .catch(() => {});
+            hooks.onRoom(link, mode);
         } catch (error) {
-            fail(error);
+            failed(error?.code ?? error);
         }
     }
 
     opener.addEventListener('click', open);
+    modePicker.addEventListener('change', () => {
+        status('');
+        checkPresence();
+    });
+    findButton.addEventListener('click', () => connect('auto'));
+    retryButton.addEventListener('click', () => connect('auto'));
+    keepButton.addEventListener('click', () => {
+        if (!current?.auto || current.assignment) return;
+        status('계속 상대를 찾는 중…');
+        offerPractice(current);
+        cancelButton.focus();
+    });
     createButton.addEventListener('click', () => connect('host'));
     dialog.querySelector('#joinForm').addEventListener('submit', (event) => {
         event.preventDefault();
@@ -167,13 +348,15 @@ globalThis.NumoriLobby = (() => {
         status('');
     });
     cancelButton.addEventListener('click', () => {
-        abandon();
+        const auto = current?.auto ?? !retryButton.hidden;
+        abandon(true);
         showEntry();
-        status('');
-        createButton.focus();
+        (auto ? findButton : createButton).focus();
     });
-    // The shared data-act handler opens the AI match once the lobby has closed.
-    practiceButton.addEventListener('click', reset);
+    practiceButton.addEventListener('click', () => {
+        reset();
+        hooks.onPractice(modePicker.value);
+    });
     dialog.querySelector('.lobby-close').addEventListener('click', reset);
     dialog.addEventListener('cancel', (event) => {
         event.preventDefault();
@@ -199,6 +382,10 @@ globalThis.NumoriLobby = (() => {
             hooks = callbacks;
         },
         open,
+        beforeStart,
+        get opponent() {
+            return participants?.opponent;
+        },
         enterGame,
         reset,
         showError,

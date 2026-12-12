@@ -12,9 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 KIT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT.parent.parent / "bloom-gamekit"
-DIST = "c864b689c0e9ee89470e842fff14b8660694ab21"
-SOURCE = "ee9b747d5a403536dcdb35f6470ec3c29da112a1"
-DIGEST = "883db0ae044214a9cee89adefb454d83afde004a29a3360557950856252c3868"
+DIST = "a30f57e414a08f8d65f2289ef0bea1fe57249cf4"
+SOURCE = "353b95217767e2f01e532c85253dbf2a8bee0613"
+DIGEST = "f9a50846ff8d4f2010ac6d5151632fd9a7676f8a2b6961e997815a6179e3f074"
 
 release = subprocess.check_output(["git", "-C", str(KIT), "show", f"{DIST}:transport.js"])
 if hashlib.sha256(release).hexdigest() != DIGEST:
@@ -23,7 +23,9 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     (work / "transport.mjs").write_bytes(release)
     (work / "entry.mjs").write_text(
-        "export {createNostrRoom, createNostrSignaler} from './transport.mjs';\n", encoding="utf-8"
+        "export {createNostrRoom, createNostrSignaler, checkOneToOneQueue, findOneToOneRoom, "
+        "createGuestProfile, exchangeGuestProfiles, formatGuestDisplayTag} from './transport.mjs';\n",
+        encoding="utf-8",
     )
     subprocess.run(
         ["node", str(KIT / "node_modules/esbuild/bin/esbuild"), "entry.mjs", "--bundle",

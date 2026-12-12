@@ -322,6 +322,11 @@
                 '</div>',
             'menu',
         );
+        if (series && NumoriLobby.opponent) {
+            const name = document.createElement('p');
+            name.textContent = '상대 · ' + NumoriLobby.opponent;
+            $('#modalBody .match-menu').prepend(name);
+        }
     }
     function soundPanel() {
         const s = audio.settings;
@@ -797,12 +802,18 @@
                 if (match !== instance) return;
                 loadArt()
                     .then(() => {
+                        if (match === instance && role !== 'solo')
+                            return NumoriLobby.beforeStart(instance.formulaMode);
+                    })
+                    .then(() => {
                         if (match !== instance) return;
                         cleanView();
                         if (role !== 'solo') NumoriLobby.enterGame();
                         enterMatch(instance, tutorial, kids, goalRoute, answerMode);
                     })
-                    .catch(() => failedMatch('전장 그림을 불러오지 못했습니다.'));
+                    .catch(() => {
+                        if (match === instance) failedMatch('전장을 준비하지 못했습니다.');
+                    });
             },
             onFailure: (reason) => {
                 if (match === instance) failedMatch(reason);
@@ -1827,6 +1838,12 @@
         }
     });
     NumoriLobby.configure({
+        onPractice(mode) {
+            audio.unlock();
+            level = 'normal';
+            aiFormulaMode.value = mode;
+            start(false, false, 1, mode);
+        },
         onRoom(link, formulaMode) {
             cleanup();
             series = NumoriPeerSeries.create(link, {
