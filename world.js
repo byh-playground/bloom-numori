@@ -1358,6 +1358,21 @@
         if (localSide !== 0 && localSide !== 1) throw new RangeError('localSide must be 0 or 1');
         const enemySide = 1 - localSide;
         const attackDirection = localSide === 0 ? 1 : -1;
+        // Keep simulation and camera targets in shared map coordinates. Only the
+        // horizontal projection and its inverse depend on the viewing player.
+        const mapX = (clientX, rect) =>
+            attackDirection === 1 ? clientX - rect.left : rect.right - clientX;
+        const screenX = (x) => viewW / 2 + (x - cx) * zoom * attackDirection;
+        function applyMapView(context) {
+            camera.applyToContext(context);
+            if (attackDirection < 0) {
+                context.translate(2 * cx, 0);
+                context.scale(-1, 1);
+            }
+        }
+        function faceLabel() {
+            c.scale(attackDirection / zoom, 1 / zoom);
+        }
         const relativeSide = (side) => (side === localSide ? 0 : 1);
         const teamColors = localSide === 0 ? teams : [teams[1], teams[0]];
         container.classList.add('nr-world');
@@ -2213,7 +2228,7 @@
         }
         function fieldPoint(e) {
             const r = field.getBoundingClientRect();
-            return { x: e.clientX - r.left, y: e.clientY - r.top };
+            return { x: mapX(e.clientX, r), y: e.clientY - r.top };
         }
         const pair = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
         let stationTap = null;
@@ -2320,7 +2335,7 @@
         window.addEventListener('blur', () => keys.clear(), on);
         function moveMini(e) {
             const r = mini.getBoundingClientRect();
-            cx = ((e.clientX - r.left) / r.width) * W;
+            cx = (mapX(e.clientX, r) / r.width) * W;
             cy = minY + ((e.clientY - r.top) / r.height) * mapHeight;
             if (mode === 'overview') zoom = fightZoom();
             setMode('manual');
@@ -2352,7 +2367,7 @@
                 const st = scene.battle?.station;
                 if (st && miniTap) {
                     const r = mini.getBoundingClientRect();
-                    const dx = e.clientX - r.left - (st.x / W) * r.width;
+                    const dx = mapX(e.clientX, r) - (st.x / W) * r.width;
                     const dy = e.clientY - r.top - ((st.y - minY) / mapHeight) * r.height;
                     if (Math.abs(dx) < 8 && Math.abs(dy) < Math.min(9, r.height * 0.085)) {
                         navigate('supply');
@@ -2396,6 +2411,7 @@
             const mx = mini.width / W,
                 my = mini.height / mapHeight;
             const mapY = (y) => (y - minY) * my;
+            m.setTransform(attackDirection, 0, 0, 1, attackDirection < 0 ? mini.width : 0, 0);
             m.drawImage(miniTerrain, 0, 0);
             m.fillStyle = '#193a2824';
             m.fillRect(0, 0, mini.width, mini.height);
@@ -2587,7 +2603,7 @@
                 station.lastRecruit &&
                 time - station.lastRecruit.time < 2.4;
             const active = station?.giantKind && allies + enemies > 0;
-            const x = station ? (station.x - cx) * zoom + viewW / 2 : -1;
+            const x = station ? screenX(station.x) : -1;
             const y = station ? (station.y - cy) * K * zoom + viewH / 2 : -1;
             const visible = x >= 0 && x <= viewW && y >= 0 && y <= viewH;
             const show = visible && Boolean(active || fresh);
@@ -2665,7 +2681,7 @@
             }
 
             const waiting = work.phase === 'waiting';
-            const x = (base.x - cx) * zoom + viewW / 2;
+            const x = screenX(base.x);
             const roof = ((base.y - cy) * K - 174) * zoom + viewH / 2;
             if (waiting && (x < 5 || x > viewW - 5 || roof < 20 || roof >= viewH)) {
                 aiEquation.hidden = true;
@@ -3225,7 +3241,7 @@
             const w = Math.ceil(c.measureText(text).width) + 20;
             const inset = (viewW / 2 - w / 2 - 4) / zoom;
             c.translate(clamp(x, cx - inset, cx + inset), y);
-            c.scale(1 / zoom, 1 / zoom);
+            faceLabel();
             c.beginPath();
             c.roundRect(-w / 2, -9, w, 18, 8);
             c.fillStyle = '#253e33dc';
@@ -3326,7 +3342,7 @@
             const y =
                 viewTop + clamp(screenY, safeTop + height / 2, viewH - 46 - height / 2) / zoom;
             c.translate(x, y);
-            c.scale(1 / zoom, 1 / zoom);
+            faceLabel();
             c.globalAlpha = Math.min(1, (1 - f.age / f.life) * 3);
             c.beginPath();
             c.roundRect(-width / 2, -height / 2, width, height, 7);
@@ -3576,34 +3592,14 @@
             const cy = y - height - 168 * scale - 6;
             if (u.deathAt == null && (wizard || zoom >= 0.48)) {
                 const width = wizard ? Math.max(44 * scale, 15 / zoom) : spec.radius * 1.45;
-                if (gpu) {
-                    gpu.image(linePixel, 1, 1, 1, 1, x - width / 2, cy, width, 2.5, 1, healthTrack);
-                    gpu.image(
-                        linePixel,
-                        1,
-                        1,
-                        1,
-                        1,
-                        x - width / 2,
-                        cy,
-                        width * clamp01(u.hp / u.maxHp),
-                        2.5,
-                        1,
-                        healthTint[team],
-                    );
-                } else {
-                    c.fillStyle = '#38493a';
-                    c.fillRect(x - width / 2, cy, width, 2.5);
-                    c.fillStyle = teamColors[u.side].flag;
-                    c.fillRect(x - width / 2, cy, width * clamp01(u.hp / u.maxHp), 2.5);
-                }
+                unitHealth(u, x, cy, width, 2.5);
                 if (wizard) {
-                    const left = x - width / 2;
-                    tacticStroke(left, cy + 5, width, 0, 2, '#514261', 1);
+                    const left = x - (attackDirection * width) / 2;
+                    tacticStroke(left, cy + 5, attackDirection * width, 0, 2, '#514261', 1);
                     tacticStroke(
                         left,
                         cy + 5,
-                        width * clamp01(u.spellCharge ?? 0),
+                        attackDirection * width * clamp01(u.spellCharge ?? 0),
                         0,
                         2,
                         '#e4beff',
@@ -3614,7 +3610,7 @@
                     const count = spec.ability.every - 1;
                     for (let i = 0; i < count; i++) {
                         const lit = i < (u.special?.gauge ?? 0) || u.special?.phase === 'sweep',
-                            px = x + (i - (count - 1) / 2) * 6;
+                            px = x + attackDirection * (i - (count - 1) / 2) * 6;
                         if (gpu)
                             gpuDot(
                                 px,
@@ -3913,6 +3909,33 @@
                 rigStats.lod++;
             }
         }
+        function unitHealth(unit, x, y, width, height) {
+            const left = x - width / 2;
+            const filled = width * clamp01(unit.hp / unit.maxHp);
+            const start = attackDirection > 0 ? left : left + width - filled;
+            if (gpu) {
+                gpu.image(linePixel, 1, 1, 1, 1, left, y, width, height, 1, healthTrack);
+                if (filled > 0)
+                    gpu.image(
+                        linePixel,
+                        1,
+                        1,
+                        1,
+                        1,
+                        start,
+                        y,
+                        filled,
+                        height,
+                        1,
+                        healthTint[relativeSide(unit.side)],
+                    );
+            } else {
+                c.fillStyle = '#38493a';
+                c.fillRect(left, y, width, height);
+                c.fillStyle = teamColors[unit.side].flag;
+                c.fillRect(start, y, filled, height);
+            }
+        }
         function drawWorker(w, base, time) {
             const returning = w.phase === 'back';
             const mine = scene.economy.mines[w.team][w.trip ?? w.assigned];
@@ -3926,7 +3949,7 @@
             const text = bundle ? symbol + ' 외 ' + (w.cargoCount - 1) : symbol;
             c.save();
             c.translate(w.x, y - 36);
-            c.scale(1 / zoom, 1 / zoom);
+            faceLabel();
             c.font = 'bold 10px system-ui';
             const width = Math.ceil(c.measureText(text).width) + 8;
             c.beginPath();
@@ -3978,6 +4001,7 @@
                 cx +=
                     (Number(keys.has('d') || keys.has('arrowright')) -
                         Number(keys.has('a') || keys.has('arrowleft'))) *
+                    attackDirection *
                     speed;
                 cy +=
                     ((Number(keys.has('s') || keys.has('arrowdown')) -
@@ -3994,6 +4018,7 @@
                         cx,
                         cy: cy * K,
                         zoom,
+                        zoomX: zoom * attackDirection,
                         dpr,
                         clearColor: [129 / 255, 151 / 255, 122 / 255, 1],
                     })
@@ -4040,7 +4065,7 @@
                 ground.setTransform(1, 0, 0, 1, 0, 0);
                 ground.fillStyle = '#81977a';
                 ground.fillRect(0, 0, terrainLayer.width, terrainLayer.height);
-                camera.applyToContext(ground);
+                applyMapView(ground);
                 const x = Math.max(0, cx - viewW / (2 * zoom)),
                     y = Math.max(0, cy * K - terrainY - viewH / (2 * zoom));
                 const w = Math.min(terrain.width - x, viewW / zoom),
@@ -4048,7 +4073,7 @@
                 ground.drawImage(terrain, x, y, w, h, x, y + terrainY, w, h);
                 terrainDirty = false;
             }
-            camera.applyToContext(c);
+            applyMapView(c);
             const left = cx - viewW / (zoom * 2) - 125,
                 right = cx + viewW / (zoom * 2) + 125,
                 top = cy * K - viewH / (zoom * 2) - 45,
@@ -4266,31 +4291,7 @@
                     else oval(c, x + 3, y - 13, 5, 3, '#fff5bd87');
                 }
                 if (!dense && (u.hit > 0.38 || u.hp < u.maxHp * 0.25) && zoom > 0.65) {
-                    const lx = x - 6,
-                        ly = y - 39 * scale,
-                        health = 12 * clamp(u.hp / u.maxHp, 0, 1);
-                    if (gpu) {
-                        gpu.image(linePixel, 1, 1, 1, 1, lx, ly, 12, 1.8, 1, healthTrack);
-                        if (health > 0)
-                            gpu.image(
-                                linePixel,
-                                1,
-                                1,
-                                1,
-                                1,
-                                lx,
-                                ly,
-                                health,
-                                1.8,
-                                1,
-                                healthTint[relativeSide(side)],
-                            );
-                    } else {
-                        c.fillStyle = '#38493a';
-                        c.fillRect(lx, ly, 12, 1.8);
-                        c.fillStyle = teamColors[side].flag;
-                        c.fillRect(lx, ly, health, 1.8);
-                    }
+                    unitHealth(u, x, y - 39 * scale, 12, 1.8);
                 }
             }
             e?.sides?.forEach((team, side) => {
@@ -4307,7 +4308,7 @@
                     const gas = event.mine === 'gas' || event.mine === 'centerGas';
                     c.save();
                     c.translate(base.x + (gas ? 23 : -23) / zoom, base.y * K - 20 - age * 25);
-                    c.scale(1 / zoom, 1 / zoom);
+                    faceLabel();
                     c.globalAlpha = 1 - age / 0.62;
                     c.font = 'bold 11px system-ui';
                     c.textAlign = 'center';
@@ -4375,6 +4376,7 @@
                 }
             if (b?.damageFx) options.onDamage?.(b, visible);
             const crowdedHits = combatFx?.draw(c, b, {
+                directionX: attackDirection,
                 gpu,
                 zoom,
                 heightScale: K,
@@ -4401,7 +4403,13 @@
                     const safeTop = viewW < 670 ? 52 : 14;
                     const y = Math.max(screenTop + safeTop / zoom, obj.y * K - 174);
                     if (y < obj.y * K - 43 && y < screenBottom - 22 / zoom)
-                        tag(obj.x + (viewH < 176 && !damaged ? 90 : 0), y, label, n.side, hp);
+                        tag(
+                            obj.x + (viewH < 176 && !damaged ? attackDirection * 90 : 0),
+                            y,
+                            label,
+                            n.side,
+                            hp,
+                        );
                 }
                 if (n.kind === 'tower' && obj.hp > 0 && mode !== 'overview') {
                     const y = obj.y * K - 108;
