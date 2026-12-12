@@ -70,12 +70,20 @@ globalThis.NumoriUnitPicker = (() => {
             ...resourceKinds.map((kind) => resourceCell(kind, true)),
         );
         head.append(title, stock);
-        const fan = make('div', 'up-fan');
+        const list = make('div', 'up-list');
+        const track = make('div', 'up-track');
+        track.setAttribute('aria-hidden', 'true');
+        const stops = types.map((type) => {
+            const stop = make('span');
+            stop.dataset.stop = type;
+            return stop;
+        });
+        track.append(...stops);
         const buttons = types.map((type) => card(type));
-        fan.append(...buttons);
+        list.append(...buttons);
         const detail = make('div', 'up-detail');
         detail.setAttribute('role', 'status');
-        root.append(head, fan, detail);
+        root.append(head, list, detail, track);
         document.body.append(root);
         let anchor,
             mode = '',
@@ -84,24 +92,42 @@ globalThis.NumoriUnitPicker = (() => {
             current = null,
             resources = null;
         let signature = '';
-        function position() {
+        // The thumb moves on a short scale beside the full-size preview.
+        // Derive both the visible stops and hit boundaries from the initial press.
+        const slide = { neutralPx: 14, stepPx: 24, driftPx: 56 };
+        let origin;
+        function position(pointer) {
             const rect = anchor.getBoundingClientRect();
-            const width = Math.min(344, window.innerWidth - 12);
+            const x = pointer?.x ?? rect.left + rect.width / 2;
+            const y = pointer?.y ?? rect.top + rect.height / 2;
+            const gap = 6;
+            const down = y < 100;
+            const room = down ? window.innerHeight - y : y;
+            const step = Math.min(slide.stepPx, (room - gap - slide.neutralPx) / types.length);
+            const span = step * types.length;
+            origin = pointer ? { x, y, step, down, touch: pointer.touch } : null;
+            track.hidden = !pointer;
+            track.style.left = x + 'px';
+            track.style.top = (down ? y + slide.neutralPx : y - slide.neutralPx - span) + 'px';
+            track.style.height = span + 'px';
+            const margin = 34;
+            const leftSide = x >= window.innerWidth / 2;
+            const space = (leftSide ? x : window.innerWidth - x) - margin - gap;
+            const width = Math.min(264, window.innerWidth - 2 * gap, Math.max(154, space));
             root.style.width = width + 'px';
-            root.style.left =
-                Math.max(
-                    6,
-                    Math.min(window.innerWidth - width - 6, rect.left + rect.width / 2 - width / 2),
-                ) + 'px';
+            const left = leftSide ? x - width - margin : x + margin;
+            root.style.left = Math.max(gap, Math.min(window.innerWidth - width - gap, left)) + 'px';
             const height = root.offsetHeight;
-            root.style.top =
-                (rect.top >= height + 10
-                    ? rect.top - height - 5
-                    : Math.max(5, Math.min(window.innerHeight - height - 5, rect.bottom + 5))) +
-                'px';
+            // A press near the inner edge of a wide trigger can leave very little
+            // room beside the finger. Keep the list clear of the entire slide.
+            const above = y - slide.neutralPx - span - gap - height;
+            const top = down ? y : space < width && above >= gap ? above : y - height + 12;
+            root.style.top = Math.max(gap, Math.min(window.innerHeight - height - gap, top)) + 'px';
+            highlight();
         }
         function highlight(type = null) {
             selected = type;
+            for (const stop of stops) stop.dataset.selected = String(stop.dataset.stop === type);
             for (const button of buttons) {
                 button.dataset.selected = String(button.dataset.unitChoice === type);
                 button.dataset.current = String(button.dataset.unitChoice === current);
@@ -109,9 +135,9 @@ globalThis.NumoriUnitPicker = (() => {
             const item = items.find((entry) => entry.type === selected);
             const message =
                 item?.detail ??
-                (mode === 'research'
-                    ? '병종을 가리켜 강화 효과 확인'
-                    : '다음 출격에 사용할 병종을 선택하세요.');
+                (origin
+                    ? (origin.down ? '아래' : '위') + '로 밀고 놓기 · 제자리 취소'
+                    : '↑ ↓ 선택 · 키를 놓으면 확정');
             if (detail.textContent !== message) detail.textContent = message;
         }
         function update(nextItems, nextCurrent = current, nextResources = resources) {
@@ -186,7 +212,14 @@ globalThis.NumoriUnitPicker = (() => {
             }
             highlight(selected);
         }
-        function show(trigger, nextMode, nextItems, nextCurrent = null, nextResources = null) {
+        function show(
+            trigger,
+            nextMode,
+            nextItems,
+            nextCurrent = null,
+            nextResources = null,
+            pointer = null,
+        ) {
             if (!root.hidden) hide();
             anchor = trigger;
             mode = nextMode;
@@ -198,9 +231,9 @@ globalThis.NumoriUnitPicker = (() => {
                 'aria-label',
                 mode === 'research' ? '연구 병종 선택' : '소환 병종 선택',
             );
-            title.textContent = mode === 'research' ? '병종 연구' : '다음 출격 병종 · 놓으면 선택';
+            title.textContent = mode === 'research' ? '병종 연구' : '다음 출격 병종';
             update(nextItems, nextCurrent, nextResources);
-            position();
+            position(pointer);
             trigger.setAttribute('aria-expanded', 'true');
         }
         function hide() {
@@ -208,32 +241,41 @@ globalThis.NumoriUnitPicker = (() => {
             root.hidden = true;
             anchor?.setAttribute('aria-expanded', 'false');
             mode = '';
+            origin = null;
             selected = null;
         }
-        function contains(x, y, node) {
-            const r = node.getBoundingClientRect();
-            return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        function accepts(x, y) {
+            if (root.hidden || !origin) return false;
+            const dx = Math.abs(x - origin.x);
+            if (
+                dx <= slide.driftPx &&
+                Math.abs(y - origin.y) <=
+                    slide.neutralPx + types.length * origin.step + slide.driftPx
+            )
+                return true;
+            if (origin.touch) return false;
+            const r = root.getBoundingClientRect();
+            return (
+                x >= Math.min(origin.x, r.left) - 12 &&
+                x <= Math.max(origin.x, r.right) + 12 &&
+                y >= Math.min(origin.y, r.top) - 12 &&
+                y <= Math.max(origin.y, r.bottom) + 12
+            );
         }
         function hit(x, y) {
-            if (root.hidden) return null;
-            const direct = buttons.find((node) => contains(x, y, node));
-            if (direct) return direct.dataset.unitChoice;
-            // Small gaps between the five fan sectors are also selectable.
-            if (!contains(x, y, fan)) return null;
-            let nearest = null,
-                distance = 18;
-            for (const node of buttons) {
-                const r = node.getBoundingClientRect();
-                const d = Math.hypot(
-                    Math.max(r.left - x, x - r.right, 0),
-                    Math.max(r.top - y, y - r.bottom, 0),
-                );
-                if (d < distance) {
-                    nearest = node.dataset.unitChoice;
-                    distance = d;
+            if (!origin || root.hidden) return null;
+            if (!origin.touch) {
+                const rect = list.getBoundingClientRect();
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    const index = Math.floor(((y - rect.top) * types.length) / rect.height);
+                    return types[Math.min(types.length - 1, index)];
                 }
+                if (Math.abs(x - origin.x) > slide.driftPx) return null;
             }
-            return nearest;
+            const travel = (y - origin.y) * (origin.down ? 1 : -1) - slide.neutralPx;
+            if (travel < 0) return null;
+            const index = Math.min(types.length - 1, Math.floor(travel / origin.step));
+            return types[origin.down ? index : types.length - 1 - index];
         }
         return {
             show,
@@ -241,7 +283,7 @@ globalThis.NumoriUnitPicker = (() => {
             update,
             highlight,
             hit,
-            bounds: () => (root.hidden ? null : root.getBoundingClientRect()),
+            accepts,
             get visible() {
                 return !root.hidden;
             },

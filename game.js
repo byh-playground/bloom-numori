@@ -372,11 +372,9 @@
                       example +
                       '</span></p>') +
                 (strategy
-                    ? (answering
-                          ? '<p><b>② 병종 선택</b><span>병종을 눌러 바꿔요. 정답이면 3배.</span></p>'
-                          : '<p><b>② 병종 선택</b><span>식이 없거나 틀리면 병종을 골라요. 정답이면 3배.</span></p>') +
+                    ? '<p><b>② 병종 선택</b><span>병종을 누른 채 위아래로 골라요. 정답이면 3배.</span></p>' +
                       '<p><b>③ 출격</b><span>탭: 중앙 · 좌우: 상단/하단 · 위: 조합 준비.</span></p>' +
-                      '<p><b>④ 연구</b><span>연구를 누르고 병종에서 놓기.</span></p>'
+                      '<p><b>④ 연구</b><span>연구를 누른 채 위아래로 밀고 놓아요. 원위치로 돌아오면 취소돼요.</span></p>'
                     : '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
                       '<p><b>③ 전선 고르기</b><span>출격 버튼을 왼쪽으로 밀면 상단, 오른쪽은 하단. 누르면 중앙.</span></p>') +
                 '<details class="help-more"><summary>다른 버튼</summary>' +
@@ -436,7 +434,7 @@
         if (!economy || economy.strategyEnabled) {
             openPanel(
                 '병종표',
-                '<p>수식 입력 전·오답이면 병종 선택 버튼을 사용하세요. 현재 병종 표시를 눌러도 변경할 수 있어요.</p><ul class="unit-key">' +
+                '<p>병종 선택이나 현재 병종을 누른 채 위아래로 움직이세요. 원하는 병종이 강조되면 놓고, 취소하려면 처음 누른 자리로 돌아오세요.</p><ul class="unit-key">' +
                     globalThis.NumoriUnitPicker.types
                         .map(
                             (id) =>
