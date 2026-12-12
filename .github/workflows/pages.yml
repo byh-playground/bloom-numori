@@ -18,12 +18,12 @@ jobs:
     source:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v6
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - uses: actions/setup-node@v6
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: '22'
+                  node-version: '26'
             - name: Verify and stage source references
               run: python3 tools/pages-source.py "$RUNNER_TEMP/numori-pages"
             - name: Validate BLOOM PLAYGROUND manifests
@@ -34,7 +34,7 @@ jobs:
                   npx --yes ajv-cli@5.0.0 validate --spec=draft2020 \
                       -s "$RUNNER_TEMP/bloom-game.schema.json" \
                       -d bloom-game.json -d "$RUNNER_TEMP/numori-pages/bloom-game.json"
-            - uses: actions/upload-pages-artifact@v5.0.0
+            - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
               with:
                   path: ${{ runner.temp }}/numori-pages
@@ -51,7 +51,7 @@ jobs:
             name: github-pages
             url: ${{ steps.publish.outputs.page_url }}
         steps:
-            - uses: actions/configure-pages@v6.0.0
+            - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
             - name: Deploy original source
               id: publish
-              uses: actions/deploy-pages@v5.0.1
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
