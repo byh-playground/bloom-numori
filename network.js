@@ -4,6 +4,17 @@ globalThis.NumoriNetwork = (() => {
     // Compatible product patches use the same room protocol identifier.
     const VERSION = NumoriVersion.replace(/\.\d+$/, '.0') + '-3';
     const namespace = 'bloom-numori';
+    const queue = {
+        url: 'wss://bloom-matchmaking.byh-playground.workers.dev/matchmaking',
+        gameCode: 'numori',
+        version: VERSION,
+    };
+    function checkQueue(mode, signal) {
+        return NumoriGameKitTransport.checkOneToOneQueue({ ...queue, mode, signal });
+    }
+    function findRoom(mode, signal, onQueued) {
+        return NumoriGameKitTransport.findOneToOneRoom({ ...queue, mode, signal, onQueued });
+    }
     const relays = [
         'wss://nos.lol',
         'wss://relay.snort.social',
@@ -116,8 +127,24 @@ globalThis.NumoriNetwork = (() => {
         };
     }
 
-    async function open({ role, code, signal, onStatus, onMessage, onOpen, onClose } = {}) {
+    async function open({
+        role,
+        code,
+        assignment,
+        signal,
+        onStatus,
+        onMessage,
+        onOpen,
+        onClose,
+    } = {}) {
         if (!['host', 'guest'].includes(role)) throw new TypeError('room role');
+        const roomRole = role === 'guest' ? 'join' : 'host';
+        if (assignment) {
+            if (assignment.version !== VERSION) throw networkError('version-mismatch');
+            if (assignment.role !== roomRole || !assignment.room || !assignment.namespace)
+                throw networkError('invalid-code');
+            code = assignment.room;
+        }
         if (
             (code != null && (typeof code !== 'string' || !/^\d{4}$/.test(code))) ||
             (role === 'guest' && !code)
@@ -183,13 +210,13 @@ globalThis.NumoriNetwork = (() => {
             for (let attempt = 0; ; attempt++) {
                 try {
                     room = await NumoriGameKitTransport.createNostrRoom({
-                        role: role === 'guest' ? 'join' : 'host',
+                        role: roomRole,
                         room: code ?? undefined,
-                        namespace,
+                        namespace: assignment?.namespace ?? namespace,
                         version: VERSION,
                         relays,
                         signal: controller.signal,
-                        timeoutMs: role === 'host' ? 3600000 : 22000,
+                        timeoutMs: role === 'host' && !assignment ? 3600000 : 22000,
                         peerTimeoutMs: 10000,
                         retryMs: 850,
                         collisionCheckMs: 1600,
@@ -274,5 +301,11 @@ globalThis.NumoriNetwork = (() => {
             throw networkError(reason, err);
         }
     }
-    return Object.freeze({ open, version: VERSION });
+    return Object.freeze({
+        open,
+        version: VERSION,
+        gameCode: queue.gameCode,
+        checkQueue,
+        findRoom,
+    });
 })();

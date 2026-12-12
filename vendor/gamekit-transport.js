@@ -1,4 +1,4 @@
-// BLOOM GameKit 1:1 WebRTC transport, source ee9b747d5a403536dcdb35f6470ec3c29da112a1, dist c864b689c0e9ee89470e842fff14b8660694ab21.
+// BLOOM GameKit 1:1 WebRTC transport, source 353b95217767e2f01e532c85253dbf2a8bee0613, dist a30f57e414a08f8d65f2289ef0bea1fe57249cf4.
 // All original code by bloom-gamekit. Regenerate with tools/vendor_transport.py.
 var NumoriGameKitTransport = (() => {
   var __defProp = Object.defineProperty;
@@ -22,8 +22,13 @@ var NumoriGameKitTransport = (() => {
   // entry.mjs
   var entry_exports = {};
   __export(entry_exports, {
+    checkOneToOneQueue: () => checkOneToOneQueue,
+    createGuestProfile: () => createGuestProfile,
     createNostrRoom: () => createNostrRoom,
-    createNostrSignaler: () => createNostrSignaler
+    createNostrSignaler: () => createNostrSignaler,
+    exchangeGuestProfiles: () => exchangeGuestProfiles,
+    findOneToOneRoom: () => findOneToOneRoom,
+    formatGuestDisplayTag: () => formatGuestDisplayTag
   });
 
   // transport.mjs
@@ -2235,5 +2240,413 @@ var NumoriGameKitTransport = (() => {
   var PROBE_MAGIC = new Uint8Array([66, 77, 68, 89, 78, 80, 82, 49]);
   var MAX_SIGNAL_BYTES = 128 * 1024;
   var MAX_BACKLOG_BYTES = 2 * 1024 * 1024;
+  var MAX_SHARED_BYTES = 8 * 1024 * 1024;
+  var CHANNEL_JOIN_CLOSE_CODES = Object.freeze({
+    versionMismatch: 4409,
+    invalidSession: 4410,
+    retryLater: 1013
+  });
+  var DEFAULT_MODE = "default";
+  async function checkOneToOneQueue({
+    url,
+    gameCode,
+    version,
+    mode = DEFAULT_MODE,
+    fetchImpl = globalThis.fetch,
+    signal,
+    timeoutMs = 5e3
+  }) {
+    const ENDPOINT = new URL(url);
+    if (!["ws:", "wss:"].includes(ENDPOINT.protocol) || ENDPOINT.username || ENDPOINT.password || typeof fetchImpl !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647) {
+      throw new TypeError("Invalid matchmaking queue probe");
+    }
+    ENDPOINT.protocol = ENDPOINT.protocol === "wss:" ? "https:" : "http:";
+    ENDPOINT.pathname = ENDPOINT.pathname.replace(/\/$/u, "") + "/status";
+    ENDPOINT.search = new URLSearchParams({ gameCode, version, mode }).toString();
+    ENDPOINT.hash = "";
+    signal?.throwIfAborted();
+    const TIMEOUT = AbortSignal.timeout(timeoutMs);
+    try {
+      const RESPONSE = await fetchImpl(ENDPOINT.href, {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal: signal ? AbortSignal.any([signal, TIMEOUT]) : TIMEOUT
+      });
+      if (RESPONSE.ok) {
+        const { waiting: WAITING } = await RESPONSE.json();
+        signal?.throwIfAborted();
+        if (typeof WAITING === "boolean") {
+          return WAITING ? "waiting" : "empty";
+        }
+      }
+    } catch {
+    }
+    signal?.throwIfAborted();
+    return "unknown";
+  }
+  function findOneToOneRoom({
+    url,
+    gameCode,
+    version,
+    mode = DEFAULT_MODE,
+    WebSocketImpl: webSocketImpl = globalThis.WebSocket,
+    signal,
+    waitTimeoutMs = 1e5,
+    onQueued
+  }) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(Object.assign(new Error("Matchmaking cancelled"), { code: "cancelled" }));
+        return;
+      }
+      const SOCKET = new webSocketImpl(url);
+      let assignment;
+      let closed = false;
+      const TIMER = setTimeout(() => stop("client-timeout"), waitTimeoutMs);
+      function send(frame) {
+        try {
+          SOCKET.send(JSON.stringify(frame));
+        } catch {
+          stop("connection-closed");
+        }
+      }
+      function stop(reason, result) {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        clearTimeout(TIMER);
+        signal?.removeEventListener("abort", abort);
+        if (result) {
+          resolve(result);
+        } else {
+          reject(Object.assign(new Error(`Matchmaking ended: ${reason}`), { code: reason }));
+        }
+        if (SOCKET.readyState < 2) {
+          SOCKET.close();
+        }
+      }
+      function abort() {
+        if (SOCKET.readyState === 1) {
+          send({ type: "cancel" });
+        }
+        stop("cancelled");
+      }
+      signal?.addEventListener("abort", abort, { once: true });
+      SOCKET.addEventListener("open", () => send({ type: "join", gameCode, version, mode }));
+      SOCKET.addEventListener("error", () => stop("unavailable"));
+      SOCKET.addEventListener("close", () => stop("connection-closed"));
+      SOCKET.addEventListener("message", (event) => {
+        if (closed || typeof event.data !== "string" || event.data.length > 2048) {
+          return;
+        }
+        let frame;
+        try {
+          frame = JSON.parse(event.data);
+        } catch {
+          stop("invalid-response");
+          return;
+        }
+        if (frame?.type === "queued" && !assignment) {
+          try {
+            onQueued?.();
+          } catch {
+          }
+        } else if (frame?.type === "matched" && !assignment && typeof frame.matchId === "string" && frame.matchId.length > 0 && typeof frame.roomCode === "string" && /^[0-9]{4}$/.test(frame.roomCode) && typeof frame.namespace === "string" && frame.namespace === `${gameCode}:match:${frame.matchId}` && ["host", "join"].includes(frame.role)) {
+          assignment = {
+            matchId: frame.matchId,
+            namespace: frame.namespace,
+            room: frame.roomCode,
+            role: frame.role,
+            version
+          };
+          send({ type: "accept", matchId: frame.matchId });
+        } else if (frame?.type === "start" && assignment && frame.matchId === assignment.matchId) {
+          stop(null, assignment);
+        } else if (frame?.type === "ended") {
+          stop(frame.reason);
+        } else {
+          stop("invalid-response");
+        }
+      });
+    });
+  }
+  var ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  var DISPLAY_ID_LENGTH = 4;
+  var DISPLAY_ID = /^[0-9A-HJKMNP-TV-Z]{4}$/u;
+  var LEGACY_DISPLAY_ID = /^[0-9A-HJKMNP-TV-Z]{6}$/u;
+  var GAME_CODE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}(?![\s\S])/u;
+  var NICKNAME_CHARS = /^[\p{L}\p{M}\p{N} _-]*$/u;
+  var NICKNAME_MAX = 16;
+  var SCOPE = "bloom-guest-profile/2";
+  var DEFAULT_WORD_LISTS = Object.freeze({
+    ko: {
+      adjectives: [
+        "\uBC18\uC9DD\uC774\uB294",
+        "\uB9D0\uB791\uD55C",
+        "\uB290\uAE0B\uD55C",
+        "\uC529\uC529\uD55C",
+        "\uB0A0\uC318",
+        "\uD3EC\uADFC\uD55C",
+        "\uC218\uC90D\uC740",
+        "\uBA85\uB791\uD55C",
+        "\uBD80\uC9C0\uB7F0\uD55C",
+        "\uC720\uCF8C\uD55C",
+        "\uC870\uC6A9\uD55C",
+        "\uD1B5\uD1B5 \uD280\uB294"
+      ],
+      nouns: [
+        "\uC218\uB2EC",
+        "\uB3C4\uD1A0\uB9AC",
+        "\uB2E4\uB78C\uC950",
+        "\uD1A0\uB07C",
+        "\uD3AD\uADC4",
+        "\uACE0\uC2B4\uB3C4\uCE58",
+        "\uD310\uB2E4",
+        "\uC5EC\uC6B0",
+        "\uC624\uB9AC",
+        "\uCC38\uC0C8",
+        "\uAC1C\uAD6C\uB9AC",
+        "\uD574\uB2EC",
+        "\uAFC0\uBC8C",
+        "\uB2EC\uD33D\uC774",
+        "\uBC24\uC1A1\uC774",
+        "\uC644\uB450\uCF69"
+      ]
+    },
+    en: {
+      adjectives: [
+        "Bright",
+        "Cozy",
+        "Calm",
+        "Brave",
+        "Swift",
+        "Sunny",
+        "Shy",
+        "Merry",
+        "Eager",
+        "Jolly",
+        "Quiet",
+        "Bouncy"
+      ],
+      nouns: [
+        "Otter",
+        "Acorn",
+        "Squirrel",
+        "Rabbit",
+        "Penguin",
+        "Hedgehog",
+        "Panda",
+        "Fox",
+        "Duck",
+        "Sparrow",
+        "Frog",
+        "Seal",
+        "Bee",
+        "Snail",
+        "Chestnut",
+        "Pea"
+      ]
+    }
+  });
+  function cleanNickname(value) {
+    if (typeof value !== "string" || value.length > 64) {
+      return null;
+    }
+    const TEXT = value.normalize("NFC");
+    if (!NICKNAME_CHARS.test(TEXT) || /[\r\n\u2028\u2029]/u.test(TEXT)) {
+      return null;
+    }
+    const NICKNAME = TEXT.trim().replace(/ +/g, " ");
+    if ([...NICKNAME].length > NICKNAME_MAX || NICKNAME && !/[\p{L}\p{N}]/u.test(NICKNAME)) {
+      return null;
+    }
+    return NICKNAME;
+  }
+  function wordLengthLimit(words) {
+    if (!Array.isArray(words) || !words.length) {
+      throw new TypeError("Guest nickname word lists must not be empty");
+    }
+    let maxLength = 0;
+    for (const WORD of words) {
+      if (!WORD || cleanNickname(WORD) !== WORD) {
+        throw new TypeError("Invalid guest nickname word");
+      }
+      maxLength = Math.max(maxLength, [...WORD].length);
+    }
+    return maxLength;
+  }
+  function generateGuestNickname({
+    locale = globalThis.navigator?.language ?? "en",
+    wordList,
+    crypto = globalThis.crypto
+  } = {}) {
+    const LANGUAGE = String(locale).toLowerCase().split("-")[0] === "ko" ? "ko" : "en";
+    const { adjectives: ADJECTIVES, nouns: NOUNS } = wordList ?? DEFAULT_WORD_LISTS[LANGUAGE];
+    if (wordLengthLimit(ADJECTIVES) + 1 + wordLengthLimit(NOUNS) > NICKNAME_MAX) {
+      throw new TypeError("Guest nickname combinations must fit in 16 characters");
+    }
+    const RANDOM = crypto.getRandomValues(new Uint32Array(2));
+    return ADJECTIVES[Math.floor(RANDOM[0] * ADJECTIVES.length / 2 ** 32)] + " " + NOUNS[Math.floor(RANDOM[1] * NOUNS.length / 2 ** 32)];
+  }
+  function isDisplayId(value) {
+    return typeof value === "string" && value.length === DISPLAY_ID_LENGTH && DISPLAY_ID.test(value);
+  }
+  function formatGuestDisplayTag(displayId) {
+    return isDisplayId(displayId) ? "#" + displayId : null;
+  }
+  function parseGuestProfile(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return null;
+    }
+    const { displayId: ID } = value;
+    if (!isDisplayId(ID)) {
+      return null;
+    }
+    const NICKNAME = cleanNickname(value.nickname);
+    return NICKNAME === null ? null : Object.freeze({ displayId: ID, nickname: NICKNAME });
+  }
+  function browserStorage() {
+    try {
+      return globalThis.localStorage;
+    } catch {
+      return null;
+    }
+  }
+  function createGuestProfile({
+    gameCode,
+    locale,
+    wordList,
+    storage = browserStorage(),
+    crypto = globalThis.crypto
+  } = {}) {
+    if (typeof gameCode !== "string" || !GAME_CODE.test(gameCode)) {
+      throw new TypeError("Invalid game code");
+    }
+    const KEY = "bloom-guest-profile:v1:" + gameCode;
+    let current;
+    let saved;
+    function read() {
+      try {
+        const RECORD2 = JSON.parse(storage?.getItem(KEY) ?? "null");
+        const ID = RECORD2?.displayId;
+        const LEGACY = typeof ID === "string" && ID.length === 6 && LEGACY_DISPLAY_ID.test(ID);
+        const PROFILE = parseGuestProfile(LEGACY ? { ...RECORD2, displayId: ID.slice(-DISPLAY_ID_LENGTH) } : RECORD2);
+        return PROFILE ? { profile: { ...PROFILE, initialNickname: cleanNickname(RECORD2.initialNickname) }, legacy: LEGACY } : null;
+      } catch {
+        return null;
+      }
+    }
+    function persist(profile) {
+      current = profile;
+      try {
+        if (!storage) {
+          return;
+        }
+        storage.setItem(KEY, JSON.stringify(profile));
+        saved = profile;
+      } catch {
+      }
+    }
+    function initialNickname() {
+      return generateGuestNickname({ locale, wordList, crypto });
+    }
+    function display(profile) {
+      return Object.freeze({ displayId: profile.displayId, nickname: profile.nickname || profile.initialNickname });
+    }
+    function get() {
+      const FOUND = read();
+      let migrate = false;
+      if (FOUND && (!current || saved === current)) {
+        current = saved = FOUND.profile;
+        migrate = FOUND.legacy;
+      }
+      if (!current) {
+        const BYTES = new Uint8Array(DISPLAY_ID_LENGTH);
+        crypto.getRandomValues(BYTES);
+        const ID = Array.from(BYTES, (v) => ALPHABET[v & 31]).join("");
+        persist({ displayId: ID, nickname: "", initialNickname: initialNickname() });
+      } else if (migrate || !current.initialNickname) {
+        persist({ ...current, initialNickname: current.initialNickname || initialNickname() });
+      }
+      return display(current);
+    }
+    function setNickname(value) {
+      const NICKNAME = cleanNickname(value);
+      if (NICKNAME === null) {
+        throw new TypeError("Invalid guest nickname");
+      }
+      get();
+      persist({ ...current, nickname: NICKNAME });
+      return display(current);
+    }
+    return Object.freeze({ get, setNickname });
+  }
+  function exchangeGuestProfiles({ profile, send, subscribe, signal, timeoutMs = 5e3 }) {
+    const LOCAL = parseGuestProfile(profile);
+    if (!LOCAL || typeof send !== "function" || typeof subscribe !== "function") {
+      throw new TypeError("Guest profile exchange requires a profile and app link");
+    }
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647) {
+      throw new TypeError("Guest profile timeout must be positive milliseconds");
+    }
+    return new Promise((resolve, reject) => {
+      let done = false;
+      let unsubscribe;
+      const TIMER = setTimeout(() => finish(null), timeoutMs);
+      function finish(peer, aborted = false) {
+        if (done) {
+          return;
+        }
+        done = true;
+        clearTimeout(TIMER);
+        signal?.removeEventListener("abort", abort);
+        unsubscribe?.();
+        if (aborted) {
+          reject(signal.reason);
+        } else {
+          resolve(peer);
+        }
+      }
+      function abort() {
+        finish(null, true);
+      }
+      function sendProfile(kind) {
+        try {
+          return send({ scope: SCOPE, kind, profile: LOCAL }) === true;
+        } catch {
+          return false;
+        }
+      }
+      if (signal?.aborted) {
+        return abort();
+      }
+      signal?.addEventListener("abort", abort, { once: true });
+      try {
+        unsubscribe = subscribe((packet) => {
+          if (done || packet?.scope !== SCOPE || !["hello", "reply"].includes(packet.kind)) {
+            return;
+          }
+          const PEER = parseGuestProfile(packet.profile);
+          if (!PEER) {
+            return;
+          }
+          if (packet.kind === "hello" && !sendProfile("reply")) {
+            return finish(null);
+          }
+          finish(PEER);
+        });
+      } catch {
+        return finish(null);
+      }
+      if (done) {
+        return unsubscribe?.();
+      }
+      if (!sendProfile("hello")) {
+        finish(null);
+      }
+    });
+  }
   return __toCommonJS(entry_exports);
 })();

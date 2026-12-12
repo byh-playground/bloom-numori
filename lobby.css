@@ -1,8 +1,22 @@
 #lobby {
-    width: min(360px, calc(100vw - 28px));
+    width: min(380px, calc(100vw - 28px));
+    padding: 16px 18px 20px;
+    border: 3px solid #244a38;
+    background: #fff9e7;
+    box-shadow: 0 6px 0 #193d31;
+    overflow-y: auto;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 #lobby header {
-    align-items: center;
+    margin-bottom: 10px;
+}
+#lobby .lobby-close {
+    width: 44px;
+    height: 44px;
+}
+#lobby h2 {
+    font-size: 22px;
 }
 #lobby button:not(.lobby-close),
 #lobby input {
@@ -34,21 +48,66 @@
     font-size: 13px;
     font-weight: 750;
 }
-.lobby-primary {
+#lobby .lobby-primary {
     width: 100%;
     border: 2px solid #264c39;
-    background: #24583f;
-    color: #fffae8;
+    background: #ffbe4e;
+    color: #342d20;
+    box-shadow: 0 3px 0 #264c39;
+    min-height: 50px;
+    border-radius: 10px;
+    font-size: 17px;
+    font-weight: 850;
+}
+#lobby .lobby-primary:active {
+    box-shadow: none;
+    transform: translateY(3px);
 }
 .lobby-secondary {
     color: #274b37;
     border: 1px solid #91a696;
     background: #e5efde;
 }
+#lobby .lobby-profile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+}
+#lobby #guestName {
+    padding-inline: 8px;
+    font-size: 16px;
+}
+#guestTag {
+    color: #386552;
+    font-variant-numeric: tabular-nums;
+}
+#queueStatus {
+    margin-top: 9px;
+    text-align: center;
+    color: #345844;
+    font-size: 13px;
+    font-weight: 700;
+}
 #joinForm {
-    margin: 16px 0 0;
-    padding-top: 12px;
-    border-top: 1px solid #c4d0be;
+    margin-top: 14px;
+    display: grid;
+    gap: 8px;
+}
+#joinForm h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 14px;
+}
+#joinForm h3::before,
+#joinForm h3::after {
+    content: '';
+    height: 1px;
+    flex: 1;
+    background: #b6c3a9;
 }
 .lobby-join-row,
 .lobby-code-row {
@@ -68,13 +127,31 @@
 #hostCode {
     margin-bottom: 12px;
 }
-#cancelRoom {
+#cancelRoom,
+#lobbyPractice {
     width: 100%;
 }
+#lobbyWaiting,
+#lobbyPractice,
+#retryMatch {
+    margin-top: 12px;
+}
+#keepWaiting {
+    margin-bottom: 12px;
+}
+#matchPlayers {
+    white-space: pre-line;
+    background: #e5efde;
+    border-radius: 7px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    font-weight: 750;
+    line-height: 1.8;
+}
 #lobbyMessage {
-    margin: 10px 0 0;
-    min-height: 1.45em;
-    font-size: 13px;
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 700;
 }
 #lobbyMessage:empty {
     min-height: 0;
@@ -108,6 +185,41 @@
     color: #315f4a;
     font-size: 13px;
     font-weight: 800;
+}
+@media (max-width: 365px) {
+    #lobby .lobby-profile {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 5px;
+    }
+    #lobby #guestName {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}
+@media (min-width: 550px) and (max-height: 500px) {
+    #lobby {
+        padding: 8px 14px 12px;
+    }
+    #lobby:has(#lobbyEntry:not([hidden])) {
+        width: min(630px, calc(100vw - 28px));
+    }
+    #lobby header {
+        margin-bottom: 4px;
+    }
+    #lobbyEntry {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        gap: 14px;
+    }
+    #joinForm {
+        align-content: center;
+        margin: 0;
+        padding-left: 14px;
+        border-left: 1px solid #b6c3a9;
+    }
+    #joinCode::placeholder {
+        font-size: 13px;
+    }
 }
 /* AI-only difficulty selection lives behind the title's AI battle choice. */
 #aiDifficultyDialog {

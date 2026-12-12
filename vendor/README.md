@@ -15,6 +15,8 @@
 | `CameraViewport`, `OrthographicProjection` | 전장 표시 | 카메라와 월드·화면 좌표의 변환 |
 | `WebGLDevice`, `VectorContext`, `TextureAtlasArray` | 전장 렌더러 | WebGL 2 프레임, 버퍼·아틀라스, 인스턴스 드로우 및 장치 복구 |
 | `createNostrRoom` | 1대1 방 | 4자리 채널의 피어 발견과 WebRTC 앱 채널 |
+| `checkOneToOneQueue`, `findOneToOneRoom` | 자동 매칭 | 대기 여부 조회, 두 플레이어에게 매치 전용 방 배정 |
+| `createGuestProfile`, `formatGuestDisplayTag`, `exchangeGuestProfiles` | 대전 닉네임 | 게스트 표시 정보 저장과 P2P 교환 |
 | `registerPwa`, `buildPwa` | `pwa.js`, `tools/pwa.mjs` | 설치 프롬프트 연동, 매니페스트·아이콘·공유 이미지·서비스 워커 생성 |
 
 수식 검증, 자원 차감, 소환, 병종 상성은 넘모리 도메인에 둔다. 공용 기능의 선택 기준은 [BLOOM Reference AI-021](https://github.com/byh-playground/bloom-reference/blob/main/rules/ai-development.md#module-first)에 따른다.
@@ -35,11 +37,13 @@ node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 
 ## 전송 번들
 
-같은 배포 커밋의 [전송 모듈](https://github.com/byh-playground/bloom-gamekit/blob/c864b689c0e9ee89470e842fff14b8660694ab21/transport.js)을 `python tools/vendor_transport.py ../bloom-gamekit`으로 클래식 스크립트에 묶는다. 방 호환 식별자는 `network.js`와 `match-session.js`에서 관리한다.
+전송 모듈은 GameKit 0.67.58의 [소스](https://github.com/byh-playground/bloom-gamekit/tree/353b95217767e2f01e532c85253dbf2a8bee0613/modules/transport)와 [배포 번들](https://github.com/byh-playground/bloom-gamekit/blob/a30f57e414a08f8d65f2289ef0bea1fe57249cf4/transport.js)을 사용한다. `python tools/vendor_transport.py ../bloom-gamekit`으로 배포 번들의 SHA-256을 확인하고 클래식 스크립트에 묶는다.
+
+`network.js`는 공용 매처에 게임 코드 `numori`, 방 호환 버전, 수식 모드를 전달한다. 매처가 배정한 네임스페이스와 방 코드는 해당 대전에만 쓰고 친구 초대는 기존 `bloom-numori` 네임스페이스를 유지한다. 두 경로 모두 실제 경기와 게스트 표시 정보 교환은 WebRTC 앱 채널에서 진행한다.
 
 ## PWA
 
-같은 배포 커밋의 `pwa.js`, `pwa-build.mjs` 및 `manifest.json` 원본을 보관한다. `tools/pwa.mjs`는 고정된 배포 매니페스트와 두 번들의 SHA-256을 확인한 후 실행한다.
+코어와 같은 배포 커밋의 `pwa.js`, `pwa-build.mjs` 및 `manifest.json` 원본을 보관한다. `tools/pwa.mjs`는 고정된 배포 매니페스트와 두 번들의 SHA-256을 확인한 후 실행한다.
 
 
 ## 전장 GPU 배치
