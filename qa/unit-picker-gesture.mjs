@@ -22,9 +22,16 @@ export async function pressGesture(page, trigger) {
         else await page.mouse.move(point.x, point.y, { steps: 3 });
     };
     const center = async (selector) => {
-        const rect = await page.locator(selector).boundingBox();
+        const target = page.locator(selector);
+        const type = touch && (await target.getAttribute('data-unit-choice'));
+        // Touch follows the five stops at the original x. A mouse can point at the rows.
+        const rect = await (
+            type ? page.locator('.up-track [data-stop="' + type + '"]') : target
+        ).boundingBox();
         assert.ok(rect, 'missing picker target ' + selector);
-        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        if (type)
+            assert.ok(Math.abs(rect.x + rect.width / 2 - start.x) < 1, 'track moved sideways');
+        return { x: type ? start.x : rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     };
     let released = false;
     async function finish(cancel = false) {

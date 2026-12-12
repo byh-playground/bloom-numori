@@ -172,7 +172,7 @@
         const dispatchHelp = options.freeUnits
             ? '탭: 중앙 · 좌우: 상단/하단 · 위로: 조합 준비 (Shift+Enter)'
             : '탭: 중앙 출격 · 좌우 밀기: 상단/하단 (Enter: 중앙)';
-        const selectionHelp = '누른 채 병종으로 밀어 놓기 · 원위치/영역 밖 취소 · 비용 없음';
+        const selectionHelp = '누른 채 위아래로 밀어 선택 · 제자리로 돌아오면 취소 · 비용 없음';
         element.classList.add('numori-editor');
         element.classList.toggle('ne-compact', Boolean(options.freeUnits));
         element.classList.toggle('ne-fixed-formula', Boolean(fixedOperator));
@@ -196,7 +196,7 @@
         </div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작"${fixedOperator ? ' hidden' : ''}>${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="실행 취소" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="${clearTitle}" aria-label="${clearLabel}">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누르고 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작"${fixedOperator ? ' hidden' : ''}>${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="실행 취소" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="${clearTitle}" aria-label="${clearLabel}">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누른 채 위아래로 밀어 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
       </div>
       <div class="ne-keyboard"><div class="ne-palette">
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers" role="group" aria-label="숫자 블록"></div></div>
@@ -891,7 +891,7 @@
             );
             const researchLabel = research ? '연구 취소' : '연구';
             write('#researchOpen', toolIcon(research ? 'remove' : 'research', researchLabel));
-            toggle.title = research ? '연구 취소' : '연구 · 누르고 병종 선택';
+            toggle.title = research ? '연구 취소' : '연구 · 누른 채 위아래로 밀어 병종 선택';
             toggle.setAttribute('aria-label', researchLabel);
             toggle.classList.toggle('research-ready', !!view?.ready);
             element.classList.toggle('has-research', Boolean(view));
@@ -1120,7 +1120,7 @@
             write(
                 '.ne-produce-arrow',
                 selection
-                    ? '▾'
+                    ? '↕'
                     : route === 'supply'
                       ? '→'
                       : route === 'upper'
@@ -1347,7 +1347,7 @@
                 return 'select';
             return null;
         }
-        function openPicker(button, mode) {
+        function openPicker(button, mode, pointer) {
             const view = mode === 'research' ? options.researchView?.(reservations()) : null;
             picker.show(
                 button,
@@ -1355,6 +1355,7 @@
                 pickerItems(mode, view),
                 mode === 'research' ? null : selectedType,
                 view?.stock ?? null,
+                pointer,
             );
             options.onPickerOpen?.(mode);
         }
@@ -1394,9 +1395,9 @@
         function withinArea(current, x, y) {
             if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
             const anchor = current.anchor;
-            const menu = current.pickerMode ? picker.bounds() : flickCue.getBoundingClientRect();
+            if (current.pickerMode) return picker.accepts(x, y);
+            const menu = flickCue.getBoundingClientRect();
             const pad = 12;
-            if (!menu) return false;
             if (inRect(anchor, x, y, pad) || inRect(menu, x, y, pad)) return true;
             const top = anchor.top < menu.top ? anchor : menu;
             const bottom = top === anchor ? menu : anchor;
@@ -1406,13 +1407,10 @@
                 const right = top.right + (bottom.right - top.right) * t;
                 if (x >= left - pad && x <= right + pad) return true;
             }
-            if (!current.pickerMode) {
-                return (
-                    Math.abs(y - current.y) <= Math.max(22, anchor.height / 2 + pad) &&
-                    Math.abs(x - current.x) <= Math.max(96, anchor.width / 2 + pad)
-                );
-            }
-            return false;
+            return (
+                Math.abs(y - current.y) <= Math.max(22, anchor.height / 2 + pad) &&
+                Math.abs(x - current.x) <= Math.max(96, anchor.width / 2 + pad)
+            );
         }
         function gestureState(button, pickerMode) {
             return {
@@ -1452,7 +1450,12 @@
                 snap: Boolean(options.freeUnits && !pickerMode),
                 prepareSnap: Boolean(options.freeUnits && !pickerMode && command === 'produce'),
             };
-            if (pickerMode) openPicker(button, pickerMode);
+            if (pickerMode)
+                openPicker(button, pickerMode, {
+                    x: gesture.x,
+                    y: gesture.y,
+                    touch: event.pointerType === 'touch',
+                });
             const rect = button.getBoundingClientRect();
             const width = Math.min(254, Math.max(180, window.innerWidth - 16));
             flickCue.style.width = width + 'px';
@@ -1524,10 +1527,7 @@
                 return;
             }
             if (gesture.pickerMode) {
-                const unit =
-                    gesture.moved && !inRect(gesture.anchor, event.clientX, event.clientY)
-                        ? picker.hit(event.clientX, event.clientY)
-                        : null;
+                const unit = gesture.moved ? picker.hit(event.clientX, event.clientY) : null;
                 if (unit !== gesture.unit) {
                     if (unit) haptic(6);
                     gesture.unit = unit;
@@ -1559,10 +1559,7 @@
                 !current.cancelled &&
                 gestureValid(current) &&
                 (current.snap || withinArea(current, x, y));
-            const picked =
-                canCommit && current.pickerMode && moved && !inRect(current.anchor, x, y)
-                    ? picker.hit(x, y)
-                    : null;
+            const picked = canCommit && current.pickerMode && moved ? picker.hit(x, y) : null;
             const routeHit = canCommit && !current.pickerMode ? cueHit(x, y) : null;
             const snap = canCommit && current.snap ? snapChoice(current, x, y) : null;
             suppressedPointerClick = current.button;

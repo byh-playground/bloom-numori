@@ -7,7 +7,7 @@ globalThis.NumoriTitleShowcase = (() => {
     const chapters = Object.freeze([
         {
             title: '병종을 먼저 골라요',
-            detail: '수식 입력 전 병종 선택 · 누르고 밀어 놓기',
+            detail: '병종 선택을 누른 채 위아래로 밀고 놓아요.',
             length: 4900,
             mode: 'formula',
         },
@@ -37,7 +37,7 @@ globalThis.NumoriTitleShowcase = (() => {
         },
         {
             title: '병종을 골라 연구해요',
-            detail: '연구를 누르고 병종에서 놓아요. 수식 3연속 정답!',
+            detail: '연구를 누른 채 위아래로 골라요. 3연속 정답!',
             length: 6500,
             mode: 'research',
         },
@@ -184,7 +184,7 @@ globalThis.NumoriTitleShowcase = (() => {
             );
             write(
                 unit,
-                research ? '연구 ' + research.correct + '/3' : Battle.types[type].name + ' ▾',
+                research ? '연구 ' + research.correct + '/3' : Battle.types[type].name + ' ↕',
             );
             write(amount, exact && !research ? '3배' : '');
             const order = side.held[0];
@@ -208,7 +208,7 @@ globalThis.NumoriTitleShowcase = (() => {
                 research
                     ? '연구 제출'
                     : selection
-                      ? '▾ 병종 선택'
+                      ? '↕ 병종 선택'
                       : order
                         ? '● 조합 출격'
                         : '● 출격',
@@ -222,8 +222,12 @@ globalThis.NumoriTitleShowcase = (() => {
                           '/5' +
                           (exact && !order ? ' · ↑조합' : ''),
             );
-            if (pickerMode) picker.show(pickerType, pickerMode);
-            else picker.hide();
+            if (pickerMode) {
+                const { types } = globalThis.NumoriUnitPicker;
+                const steps = pickerType ? types.length - types.indexOf(pickerType) : 0;
+                const index = types.length - Math.round(slide * steps);
+                picker.show(types[index] ?? null, pickerMode);
+            } else picker.hide();
             lanes.hidden = !snap;
             if (snap) view.paintSnapCue(lanes, snap);
 
@@ -243,6 +247,12 @@ globalThis.NumoriTitleShowcase = (() => {
             if (!pointer.hidden) {
                 const a = center(control);
                 const b = center(destination);
+                // The choice list sits beside the thumb. Only vertical travel changes the unit.
+                if (pickerMode) b.x = a.x;
+                pointer.style.setProperty(
+                    '--picker-travel',
+                    (pickerMode ? (a.y - b.y) * slide : 0) + 'px',
+                );
                 pointer.style.transform =
                     'translate(' +
                     (a.x + (b.x - a.x) * slide) +
