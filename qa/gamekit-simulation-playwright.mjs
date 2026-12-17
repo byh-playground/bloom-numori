@@ -1,4 +1,5 @@
 /* Existing title, four-digit room, RTC carrier and two submitted desk actions. */
+/* global window, document, crossOriginIsolated */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { openTitleModes } from './title-mode.mjs';

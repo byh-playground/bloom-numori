@@ -398,7 +398,7 @@ globalThis.NumoriPresentation = (() => {
                 Object.assign(target, shot);
                 target.inFlight = inFlight;
                 target.age = Math.min(shot.duration, shot.age);
-                target.startZ = shot.spec.muzzle ?? 4;
+                target.startZ = shot.spec?.muzzle ?? 4;
                 if (isNew) recordFor(shot).initialTimeMs = timeMs - shot.age * 1000;
             }
             for (const ball of b.specialBalls ?? [])
