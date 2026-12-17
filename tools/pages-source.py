@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 from shutil import copyfile
-from subprocess import check_output
+from subprocess import check_output, run
 from urllib.parse import unquote, urlsplit
 
 
@@ -95,6 +95,7 @@ def stage(destination):
         target = destination / source.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         copyfile(source, target)
+    run(["node", str(ROOT / "tools/pwa.mjs"), "--stage", str(destination)], check=True, cwd=ROOT)
     manifest["nightly"] = nightly_tag()
     (destination / "bloom-game.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=4) + "\n", encoding="utf-8"

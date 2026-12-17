@@ -1,4 +1,4 @@
-// Generated from byh-playground/bloom-gamekit @ ee9b747d5a403536dcdb35f6470ec3c29da112a1. See vendor/README.md.
+// Generated from byh-playground/bloom-gamekit @ 92f8d7907baf11fd66f280fa56eb73f1ec9c5617. See vendor/README.md.
 (() => {
   // gamekit:modules/simloop/rates.js
   var RATE_NAMES = ["baseHz", "tickRate", "inputHz"];
@@ -1506,6 +1506,67 @@
     }
     return value;
   }
+  function bytes(value, name = "bytes") {
+    if (value instanceof Uint8Array) {
+      return value;
+    }
+    if (value instanceof ArrayBuffer) {
+      return new Uint8Array(value);
+    }
+    if (ArrayBuffer.isView(value)) {
+      return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    }
+    throw new TypeError(`${name} must be Uint8Array or ArrayBuffer`);
+  }
+  var ByteBuffer = class {
+    constructor(capacity = 1024) {
+      this.bytes = new Uint8Array(integer(capacity, "capacity", 1, 2147483647));
+      this.length = 0;
+    }
+    reset() {
+      this.length = 0;
+      return this;
+    }
+    /** 뒤에 `size` bytes를 쓸 자리를 확보하고 쓰기 시작 위치를 돌려줍니다. 길이는 쓰는 쪽이 늘립니다. */
+    reserve(size) {
+      const END = this.length + size;
+      if (END > this.bytes.length) {
+        const NEXT = new Uint8Array(Math.max(END, this.bytes.length * 2));
+        NEXT.set(this.bytes.subarray(0, this.length));
+        this.bytes = NEXT;
+      }
+      return this.length;
+    }
+    write(data) {
+      const DATA = bytes(data);
+      const AT = this.reserve(DATA.length);
+      this.bytes.set(DATA, AT);
+      this.length += DATA.length;
+      return this;
+    }
+    /** 쓴 범위의 보기. 다음 reset·write 전까지만 유효합니다. */
+    view() {
+      return this.bytes.subarray(0, this.length);
+    }
+    /** 쓴 범위의 독립 복사본. */
+    copy() {
+      return this.bytes.slice(0, this.length);
+    }
+    /**
+     * 쓴 범위를 소유권째 넘기고 버퍼는 같은 크기의 새 공간으로 바꿉니다(복사 없음).
+     * 남는 공간이 쓴 길이의 1/8보다 크면 보관 메모리를 아끼려고 copy()와 같이 복사합니다.
+     */
+    take() {
+      const LENGTH = this.length;
+      this.length = 0;
+      if (this.bytes.length - LENGTH > LENGTH >> 3) {
+        return this.bytes.slice(0, LENGTH);
+      }
+      const TAKEN = this.bytes.subarray(0, LENGTH);
+      this.bytes = new Uint8Array(this.bytes.length);
+      return TAKEN;
+    }
+  };
   function statelessRandom(seed, eventId) {
     let x = (seed ^ Math.imul(integer(eventId, "eventId"), 2654435769)) >>> 0;
     x = Math.imul(x ^ x >>> 16, 2246822507);
@@ -1670,6 +1731,536 @@
     });
   }
 
+  // gamekit:modules/deterministic/value-codec.js
+  var TYPED_KINDS = [
+    [Int8Array, "getInt8", "setInt8", 1],
+    [Int16Array, "getInt16", "setInt16", 2],
+    [Uint16Array, "getUint16", "setUint16", 2],
+    [Int32Array, "getInt32", "setInt32", 4],
+    [Uint32Array, "getUint32", "setUint32", 4],
+    [Float32Array, "getFloat32", "setFloat32", 4],
+    [Float64Array, "getFloat64", "setFloat64", 8]
+  ];
+  var FLOAT_KIND_START = 5;
+  var SCRATCH_LIMIT = 8 * 1024 * 1024;
+  var LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+  function typedKindOf(value) {
+    if (!ArrayBuffer.isView(value)) {
+      return -1;
+    }
+    for (let i = 0; i < TYPED_KINDS.length; i++) {
+      if (value instanceof TYPED_KINDS[i][0]) {
+        return i;
+      }
+    }
+    return -1;
+  }
+  function bulkTyped(value, kind) {
+    if (kind < FLOAT_KIND_START) {
+      return true;
+    }
+    for (let i = 0; i < value.length; i++) {
+      const ELEMENT = value[i];
+      if (!Number.isFinite(ELEMENT) || ELEMENT === 0 && 1 / ELEMENT < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+  function createValueCodec({
+    format = "binary",
+    maxBytes = 16 * 1024 * 1024,
+    maxDepth = 128,
+    maxEntries = 1e6,
+    omitUndefined = false
+  } = {}) {
+    if (!["binary", "json"].includes(format)) {
+      throw new TypeError("Unknown codec format");
+    }
+    if (typeof omitUndefined !== "boolean") {
+      throw new TypeError("omitUndefined must be boolean");
+    }
+    function keysOf(value) {
+      const KEYS = Object.keys(value);
+      if (omitUndefined) {
+        let kept = 0;
+        for (let i = 0; i < KEYS.length; i++) {
+          if (value[KEYS[i]] !== void 0) {
+            KEYS[kept++] = KEYS[i];
+          }
+        }
+        KEYS.length = kept;
+      }
+      for (let i = 1; i < KEYS.length; i++) {
+        if (!(KEYS[i - 1] < KEYS[i])) {
+          return KEYS.sort();
+        }
+      }
+      return KEYS;
+    }
+    for (const LIMIT of [maxBytes, maxDepth, maxEntries]) {
+      if (!Number.isSafeInteger(LIMIT) || LIMIT < 1) {
+        throw new RangeError("Invalid codec limit");
+      }
+    }
+    const ENCODER = new TextEncoder(), DECODER = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true
+    });
+    let textScratch = new Uint8Array(0);
+    function decodeText(bytes2) {
+      if (typeof SharedArrayBuffer !== "function" || !(bytes2.buffer instanceof SharedArrayBuffer)) {
+        return DECODER.decode(bytes2);
+      }
+      if (bytes2.byteLength > SCRATCH_LIMIT) {
+        return DECODER.decode(bytes2.slice());
+      }
+      if (textScratch.length < bytes2.byteLength) {
+        textScratch = new Uint8Array(Math.min(SCRATCH_LIMIT, Math.max(bytes2.byteLength, textScratch.length * 2)));
+      }
+      textScratch.set(bytes2);
+      return DECODER.decode(textScratch.subarray(0, bytes2.byteLength));
+    }
+    function normalize(value, depth = 0, seen = /* @__PURE__ */ new Set(), budget = {
+      count: 0
+    }) {
+      if (depth > maxDepth || ++budget.count > maxEntries) {
+        throw new RangeError("Value codec budget exceeded");
+      }
+      if (value === null || typeof value === "boolean") {
+        return value;
+      }
+      if (typeof value === "number") {
+        if (!Number.isFinite(value)) {
+          throw new TypeError("Finite numbers required");
+        }
+        return Object.is(value, -0) ? 0 : value;
+      }
+      if (typeof value === "string") {
+        if (DECODER.decode(ENCODER.encode(value)) !== value) {
+          throw new TypeError("Invalid Unicode string");
+        }
+        return value;
+      }
+      if (!value || typeof value !== "object" || seen.has(value)) {
+        throw new TypeError("Unsupported or cyclic value");
+      }
+      seen.add(value);
+      let result;
+      if (value instanceof Uint8Array || typedKindOf(value) >= 0) {
+        if (format === "json") {
+          throw new TypeError("JSON codec does not support byte values");
+        }
+        result = value;
+      } else if (Array.isArray(value)) {
+        result = Array.from(value, (item) => normalize(item, depth + 1, seen, budget));
+      } else {
+        if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+          throw new TypeError("Plain records required");
+        }
+        result = {};
+        for (const KEY of keysOf(value)) {
+          normalize(KEY, depth + 1, seen, budget);
+          Object.defineProperty(result, KEY, {
+            value: normalize(value[KEY], depth + 1, seen, budget),
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      seen.delete(value);
+      return result;
+    }
+    let scratch2 = null, encoding = false;
+    const STRING_CACHE = /* @__PURE__ */ new Map();
+    let cachedStringBytes = 0;
+    function stringBytes(value) {
+      let data = STRING_CACHE.get(value);
+      if (data) {
+        return data;
+      }
+      for (let i = 0; i < value.length; i++) {
+        const C = value.charCodeAt(i);
+        if (C >= 55296 && C <= 56319) {
+          const NEXT = value.charCodeAt(++i);
+          if (!(NEXT >= 56320 && NEXT <= 57343)) {
+            throw new TypeError("Invalid Unicode string");
+          }
+        } else if (C >= 56320 && C <= 57343) {
+          throw new TypeError("Invalid Unicode string");
+        }
+      }
+      data = ENCODER.encode(value);
+      if (data.length <= 256 && STRING_CACHE.size < 1024 && cachedStringBytes + data.length <= 131072) {
+        STRING_CACHE.set(value, data);
+        cachedStringBytes += data.length;
+      }
+      return data;
+    }
+    function encode(value) {
+      return encodeTo(value, null);
+    }
+    function encodeInto(value, out) {
+      if (!out || typeof out.reserve !== "function") {
+        throw new TypeError("encodeInto requires a ByteBuffer");
+      }
+      if (format === "json") {
+        return out.write(encodeTo(value, null));
+      }
+      return encodeTo(value, out);
+    }
+    function encodeTo(value, out) {
+      const OUT = out;
+      if (format === "json") {
+        const BYTES = ENCODER.encode(JSON.stringify(normalize(value)));
+        if (BYTES.length > maxBytes) {
+          throw new RangeError("Codec byte budget exceeded");
+        }
+        return BYTES;
+      }
+      const NESTED = OUT ? true : encoding;
+      if (!OUT) {
+        encoding = true;
+      }
+      let bytes2 = OUT ? OUT.bytes : !NESTED && scratch2 ? scratch2 : new Uint8Array(Math.min(1024, maxBytes));
+      const START = OUT ? OUT.length : 0;
+      let offset = START;
+      let view = new DataView(bytes2.buffer);
+      let entries = 0;
+      const SEEN = /* @__PURE__ */ new Set(), STRINGS = /* @__PURE__ */ new Map();
+      function reserve(size) {
+        if (offset - START + size > maxBytes) {
+          throw new RangeError("Codec byte budget exceeded");
+        }
+        if (offset + size > bytes2.length) {
+          const GROWN = Math.max(offset + size, bytes2.length * 2);
+          const NEXT = new Uint8Array(OUT ? GROWN : Math.min(maxBytes, GROWN));
+          NEXT.set(bytes2);
+          bytes2 = NEXT;
+          view = new DataView(bytes2.buffer);
+        }
+      }
+      function byte(n) {
+        reserve(1);
+        bytes2[offset++] = n;
+      }
+      function length(n) {
+        reserve(4);
+        view.setUint32(offset, n, true);
+        offset += 4;
+      }
+      function raw(data) {
+        length(data.length);
+        reserve(data.length);
+        bytes2.set(data, offset);
+        offset += data.length;
+      }
+      function variable(n) {
+        while (n >= 128) {
+          byte(n % 128 + 128);
+          n = Math.floor(n / 128);
+        }
+        byte(n);
+      }
+      function write(v, depth = 0) {
+        if (depth > maxDepth || ++entries > maxEntries) {
+          throw new RangeError("Value codec budget exceeded");
+        }
+        if (v === null) {
+          byte(0);
+        } else if (v === false) {
+          byte(1);
+        } else if (v === true) {
+          byte(2);
+        } else if (typeof v === "number") {
+          if (!Number.isFinite(v)) {
+            throw new TypeError("Finite numbers required");
+          }
+          if (Number.isInteger(v) && v >= -2147483648 && v <= 2147483647) {
+            byte(8);
+            variable(v < 0 ? -v * 2 - 1 : v * 2);
+          } else {
+            byte(3);
+            reserve(8);
+            view.setFloat64(offset, v, true);
+            offset += 8;
+          }
+        } else if (typeof v === "string") {
+          const REF = STRINGS.get(v);
+          if (REF !== void 0) {
+            byte(9);
+            variable(REF);
+          } else {
+            STRINGS.set(v, STRINGS.size);
+            byte(4);
+            raw(stringBytes(v));
+          }
+        } else {
+          if (!v || typeof v !== "object" || SEEN.has(v)) {
+            throw new TypeError("Unsupported or cyclic value");
+          }
+          if (v instanceof Uint8Array) {
+            byte(7);
+            raw(v);
+            return;
+          }
+          const KIND = typedKindOf(v);
+          if (KIND >= 0) {
+            const [, , SET, SIZE] = TYPED_KINDS[KIND];
+            byte(10);
+            byte(KIND);
+            length(v.length);
+            reserve(v.length * SIZE);
+            if (LITTLE_ENDIAN && bulkTyped(v, KIND)) {
+              bytes2.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), offset);
+              offset += v.byteLength;
+              return;
+            }
+            for (let i = 0; i < v.length; i++) {
+              let element = v[i];
+              if (KIND >= FLOAT_KIND_START) {
+                if (!Number.isFinite(element)) {
+                  throw new TypeError("Finite numbers required");
+                }
+                if (element === 0) {
+                  element = 0;
+                }
+              }
+              view[SET](offset, element, true);
+              offset += SIZE;
+            }
+            return;
+          }
+          SEEN.add(v);
+          if (Array.isArray(v)) {
+            byte(5);
+            length(v.length);
+            for (const ITEM of v) {
+              write(ITEM, depth + 1);
+            }
+          } else {
+            const PROTOTYPE = Object.getPrototypeOf(v);
+            if (PROTOTYPE !== Object.prototype && PROTOTYPE !== null) {
+              throw new TypeError("Plain records required");
+            }
+            byte(6);
+            const KEYS = keysOf(v);
+            length(KEYS.length);
+            for (const KEY of KEYS) {
+              write(KEY, depth + 1);
+              write(v[KEY], depth + 1);
+            }
+          }
+          SEEN.delete(v);
+        }
+      }
+      try {
+        byte(82);
+        byte(86);
+        byte(1);
+        write(value);
+        if (OUT) {
+          OUT.bytes = bytes2;
+          OUT.length = offset;
+          return OUT;
+        }
+        return bytes2.slice(0, offset);
+      } finally {
+        if (!OUT && !NESTED) {
+          scratch2 = bytes2.length <= SCRATCH_LIMIT ? bytes2 : null;
+          encoding = false;
+        }
+      }
+    }
+    function decode(input) {
+      const BYTES = input instanceof Uint8Array ? input : input instanceof ArrayBuffer ? new Uint8Array(input) : ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : null;
+      if (!BYTES || BYTES.length > maxBytes) {
+        throw new RangeError("Invalid codec bytes");
+      }
+      let result;
+      if (format === "json") {
+        result = normalize(JSON.parse(decodeText(BYTES)));
+      } else {
+        let need = function(n) {
+          if (n > BYTES.length - offset) {
+            throw new RangeError("Truncated codec bytes");
+          }
+        }, byte = function() {
+          need(1);
+          return BYTES[offset++];
+        }, length = function() {
+          need(4);
+          const N = VIEW.getUint32(offset, true);
+          offset += 4;
+          return N;
+        }, raw = function() {
+          const N = length();
+          need(N);
+          const DATA = BYTES.subarray(offset, offset + N);
+          offset += N;
+          return DATA;
+        }, read = function(depth = 0) {
+          if (depth > maxDepth || ++entries > maxEntries) {
+            throw new RangeError("Value codec budget exceeded");
+          }
+          const TAG = byte();
+          if (TAG === 0) {
+            return null;
+          }
+          if (TAG === 1) {
+            return false;
+          }
+          if (TAG === 2) {
+            return true;
+          }
+          if (TAG === 3) {
+            need(8);
+            const N2 = VIEW.getFloat64(offset, true);
+            offset += 8;
+            if (!Number.isFinite(N2) || Object.is(N2, -0) || Number.isInteger(N2) && N2 >= -2147483648 && N2 <= 2147483647) {
+              throw new TypeError("Noncanonical number");
+            }
+            return N2;
+          }
+          if (TAG === 8 || TAG === 9) {
+            let n = 0;
+            let scale = 1;
+            let part;
+            for (let i = 0; i < 5; i++) {
+              part = byte();
+              n += (part & 127) * scale;
+              if (n > 4294967295) {
+                throw new TypeError("Integer overflow");
+              }
+              if (part < 128) {
+                if (i && part === 0) {
+                  throw new TypeError("Noncanonical integer");
+                }
+                if (TAG === 9) {
+                  if (n >= STRINGS.length) {
+                    throw new TypeError("Invalid string reference");
+                  }
+                  return STRINGS[n];
+                }
+                return n % 2 ? -(n + 1) / 2 : n / 2;
+              }
+              scale *= 128;
+            }
+            throw new TypeError("Invalid integer");
+          }
+          if (TAG === 4) {
+            const VALUE = decodeText(raw());
+            if (STRING_SET.has(VALUE)) {
+              throw new TypeError("Noncanonical repeated string");
+            }
+            STRING_SET.add(VALUE);
+            STRINGS.push(VALUE);
+            return VALUE;
+          }
+          if (TAG === 7) {
+            return raw().slice();
+          }
+          if (TAG === 10) {
+            const KIND = byte();
+            if (KIND >= TYPED_KINDS.length) {
+              throw new TypeError("Invalid typed array kind");
+            }
+            const [TYPE, GET, , SIZE] = TYPED_KINDS[KIND];
+            const COUNT = length();
+            need(COUNT * SIZE);
+            if (LITTLE_ENDIAN) {
+              const START = BYTES.byteOffset + offset;
+              const ARRAY2 = new TYPE(BYTES.buffer.slice(START, START + COUNT * SIZE));
+              if (KIND >= FLOAT_KIND_START) {
+                for (let i = 0; i < COUNT; i++) {
+                  const ELEMENT = ARRAY2[i];
+                  if (!Number.isFinite(ELEMENT) || ELEMENT === 0 && 1 / ELEMENT < 0) {
+                    throw new TypeError("Noncanonical typed array number");
+                  }
+                }
+              }
+              offset += COUNT * SIZE;
+              return ARRAY2;
+            }
+            const ARRAY = new TYPE(COUNT);
+            for (let i = 0; i < COUNT; i++) {
+              const ELEMENT = VIEW[GET](offset, true);
+              if (KIND >= FLOAT_KIND_START && (!Number.isFinite(ELEMENT) || Object.is(ELEMENT, -0))) {
+                throw new TypeError("Noncanonical typed array number");
+              }
+              ARRAY[i] = ELEMENT;
+              offset += SIZE;
+            }
+            return ARRAY;
+          }
+          if (TAG !== 5 && TAG !== 6) {
+            throw new TypeError("Invalid codec tag");
+          }
+          const N = length();
+          if (N > maxEntries - entries) {
+            throw new RangeError("Value codec budget exceeded");
+          }
+          if (TAG === 5) {
+            const ARR = [];
+            for (let i = 0; i < N; i++) {
+              ARR.push(read(depth + 1));
+            }
+            return ARR;
+          }
+          const OBJ = {};
+          let previous;
+          for (let i = 0; i < N; i++) {
+            const KEY = read(depth + 1);
+            if (typeof KEY !== "string" || i && KEY <= previous) {
+              throw new TypeError("Noncanonical record key");
+            }
+            if (KEY === "__proto__") {
+              Object.defineProperty(OBJ, KEY, {
+                value: read(depth + 1),
+                enumerable: true,
+                writable: true,
+                configurable: true
+              });
+            } else {
+              OBJ[KEY] = read(depth + 1);
+            }
+            previous = KEY;
+          }
+          return OBJ;
+        };
+        let offset = 0;
+        let entries = 0;
+        const STRINGS = [], STRING_SET = /* @__PURE__ */ new Set();
+        const VIEW = new DataView(BYTES.buffer, BYTES.byteOffset, BYTES.byteLength);
+        if (byte() !== 82 || byte() !== 86 || byte() !== 1) {
+          throw new TypeError("Invalid codec header");
+        }
+        result = read();
+        if (offset !== BYTES.length) {
+          throw new TypeError("Trailing codec bytes");
+        }
+      }
+      if (format === "json") {
+        const CANONICAL = encode(result);
+        if (CANONICAL.length !== BYTES.length || CANONICAL.some((v, i) => v !== BYTES[i])) {
+          throw new TypeError("Noncanonical codec bytes");
+        }
+      }
+      return result;
+    }
+    return Object.freeze({
+      format,
+      encode,
+      encodeInto,
+      decode
+    });
+  }
+  var BINARY_CODEC = createValueCodec();
+  var JSON_CODEC = createValueCodec({
+    format: "json"
+  });
+
   // gamekit:modules/interpolation/intervals.js
   function bufferInterval(track, old, {
     origin,
@@ -1795,16 +2386,214 @@
     return Math.sign(from) === Math.sign(to) ? from + (to - from) * alpha : from * (1 - alpha) + to * alpha;
   }
 
+  // gamekit:modules/_playout/headroom-feedback.js
+  var REPEAT_MS = 8e3;
+  var STABLE_MS = 12e3;
+  var REFILL_GRACE_MS = 1200;
+  var HeadroomFeedback = class {
+    constructor(stepMs, baseMs, maxMs, { incrementMs = stepMs, maxIncreaseMs = incrementMs, maxAdjustableWaitMs = Infinity } = {}) {
+      this.stepMs = stepMs;
+      this.baseMs = baseMs;
+      this.maxMs = maxMs;
+      this.incrementMs = incrementMs;
+      this.maxIncreaseMs = maxIncreaseMs;
+      this.maxAdjustableWaitMs = maxAdjustableWaitMs;
+      this.reset();
+    }
+    reset() {
+      this.floorMs = this.baseMs;
+      this.startedAt = null;
+      this.lastFrameAt = null;
+      this.previousEnd = null;
+      this.lastEnd = null;
+      this.lastRaisedAt = null;
+      this.lastRepeatAt = null;
+      this.nextDecayAt = Infinity;
+      this.episodes = 0;
+    }
+    /** deadline and now are local monotonic times. null means no data wait on this frame. */
+    observe(now, deadline) {
+      if (!Number.isFinite(now) || this.lastFrameAt !== null && now < this.lastFrameAt) {
+        return;
+      }
+      if (this.lastFrameAt !== null && now - this.lastFrameAt > Math.max(250, this.stepMs * 3)) {
+        this.startedAt = null;
+        this.previousEnd = null;
+        this.lastFrameAt = now;
+        return;
+      }
+      const PREVIOUS_FRAME = this.lastFrameAt ?? now;
+      this.lastFrameAt = now;
+      if (Number.isFinite(deadline) && deadline < now) {
+        this.startedAt ??= Math.max(PREVIOUS_FRAME, deadline);
+        return;
+      }
+      if (this.startedAt !== null) {
+        const DURATION = now - this.startedAt;
+        this.startedAt = null;
+        if (DURATION >= Math.max(25, this.stepMs / 4)) {
+          this.episodes++;
+          const REPEATED = this.previousEnd !== null && now - this.previousEnd <= REPEAT_MS;
+          const CAN_RAISE = this.lastRaisedAt === null || now - this.lastRaisedAt >= this.stepMs * 10;
+          if (REPEATED) {
+            this.lastRepeatAt = now;
+          }
+          if (REPEATED && CAN_RAISE && DURATION <= this.maxAdjustableWaitMs) {
+            this.floorMs = Math.min(
+              this.maxMs,
+              this.floorMs + Math.min(this.maxIncreaseMs, Math.max(this.incrementMs, DURATION / 2))
+            );
+            this.lastRaisedAt = now;
+          }
+          this.previousEnd = now;
+          this.lastEnd = now;
+          this.nextDecayAt = now + STABLE_MS;
+        }
+      }
+      if (now >= this.nextDecayAt) {
+        this.floorMs = Math.max(this.baseMs, this.floorMs - this.incrementMs);
+        this.nextDecayAt = this.floorMs > this.baseMs ? now + STABLE_MS : Infinity;
+      }
+    }
+    canDrainBurst(now) {
+      return this.floorMs === this.baseMs && (this.lastRepeatAt === null || now - this.lastRepeatAt > REPEAT_MS) && this.startedAt === null && this.lastEnd !== null && now - this.lastEnd >= REFILL_GRACE_MS && now - this.lastEnd <= REPEAT_MS;
+    }
+  };
+
+  // gamekit:modules/interpolation/adaptive-pacing.js
+  var SAMPLE_COUNT = 128;
+  var RECOVERY_MS = 12e3;
+  var WINDOW_MS = 6e3;
+  var UPDATE_MS = 500;
+  var RATE_DELTA = 0.05;
+  var BURST_RATE_DELTA = 0.1;
+  var AdaptivePacing = class {
+    constructor(stepMs, baseMs, maxMs) {
+      this.stepMs = stepMs;
+      this.baseMs = baseMs;
+      this.maxMs = maxMs;
+      this.observed = new Float64Array(SAMPLE_COUNT);
+      this.offsets = new Float64Array(SAMPLE_COUNT);
+      this.scratch = new Float64Array(SAMPLE_COUNT);
+      this.feedback = new HeadroomFeedback(stepMs, baseMs, maxMs, {
+        incrementMs: stepMs / 2,
+        maxIncreaseMs: stepMs * 1.5,
+        maxAdjustableWaitMs: maxMs
+      });
+      this.reset();
+    }
+    reset() {
+      this.size = 0;
+      this.next = 0;
+      this.lastAt = -Infinity;
+      this.lastTime = -Infinity;
+      this.lastUnstable = -Infinity;
+      this.nextUpdate = 0;
+      this.baseline = null;
+      this.targetMs = this.baseMs;
+      this.jitterTargetMs = this.baseMs;
+      this.feedback.reset();
+      this.rate = 1;
+    }
+    observe(timeMs, atMs, displayAtMs, displayedMs) {
+      if (timeMs <= this.lastTime || atMs < this.lastAt) {
+        return;
+      }
+      if (atMs === this.lastAt) {
+        this.offsets[(this.next + SAMPLE_COUNT - 1) % SAMPLE_COUNT] = atMs - timeMs;
+      } else {
+        if (atMs - this.lastAt - (timeMs - this.lastTime) > this.stepMs / 2) {
+          this.lastUnstable = atMs;
+        }
+        this.observed[this.next] = atMs;
+        this.offsets[this.next] = atMs - timeMs;
+        this.next = (this.next + 1) % SAMPLE_COUNT;
+        this.size = Math.min(SAMPLE_COUNT, this.size + 1);
+      }
+      this.lastAt = atMs;
+      this.lastTime = timeMs;
+      if (atMs >= this.nextUpdate) {
+        this.nextUpdate = atMs + UPDATE_MS;
+        let size = 0;
+        for (let i = 0; i < this.size; i++) {
+          if (atMs - this.observed[i] <= WINDOW_MS) {
+            this.scratch[size++] = this.offsets[i];
+          }
+        }
+        if (size >= 12) {
+          const SAMPLES = this.scratch.subarray(0, size).sort();
+          this.baseline = SAMPLES[Math.ceil(size * 0.2) - 1];
+          const SPREAD = SAMPLES[Math.ceil(size * 0.95) - 1] - this.baseline;
+          const JITTER = Math.max(0, SPREAD - this.stepMs / 4);
+          this.jitterTargetMs = Math.min(this.maxMs, this.baseMs + JITTER);
+          if (JITTER > 0) {
+            this.lastUnstable = atMs;
+          }
+        }
+      }
+      this.targetMs = Math.max(this.jitterTargetMs, this.feedback.floorMs);
+      if (this.baseline === null || !Number.isFinite(displayedMs)) {
+        return;
+      }
+      const DELAY = displayAtMs - this.baseline - displayedMs;
+      const DEAD_BAND = Math.min(16, this.stepMs / 5);
+      const SHORTFALL = this.targetMs - DELAY - DEAD_BAND;
+      const EXCESS = DELAY - this.targetMs - DEAD_BAND;
+      this.rate = 1;
+      const HEADROOM = timeMs - displayedMs;
+      if (HEADROOM > Math.max(this.targetMs + this.stepMs, this.maxMs + this.stepMs / 4) && this.feedback.canDrainBurst(displayAtMs)) {
+        this.rate += Math.min(BURST_RATE_DELTA, (HEADROOM - this.targetMs) / 1e3);
+      } else if (this.targetMs > this.baseMs && SHORTFALL > 0) {
+        this.rate -= Math.min(RATE_DELTA, SHORTFALL / 1e3);
+      } else if (atMs - this.lastUnstable >= RECOVERY_MS && EXCESS > 0) {
+        this.rate += Math.min(RATE_DELTA, EXCESS / 1e3);
+      }
+    }
+  };
+
   // gamekit:modules/interpolation/playhead.js
   var BoundedPlayhead = class {
-    constructor(stepMs, delayMs) {
+    constructor(stepMs, delayMs, adaptiveMaxDelayMs) {
       this.stepMs = stepMs;
       this.delayMs = delayMs;
+      this.historyDelayMs = adaptiveMaxDelayMs ?? delayMs;
+      this.pacing = adaptiveMaxDelayMs === void 0 ? null : new AdaptivePacing(stepMs, delayMs, adaptiveMaxDelayMs);
       this.latest = -Infinity;
       this.time = 0;
       this.wall = 0;
       this.rate = 1;
       this.terminalEnd = null;
+      this.hasInterval = false;
+    }
+    get effectiveRate() {
+      return this.rate === 1 && this.terminalEnd === null ? this.pacing?.rate ?? 1 : this.rate;
+    }
+    // View-only: the wall-clock boundary at which the bounded timeline cannot advance.
+    nextTickNeededAt() {
+      if (!this.hasInterval || this.terminalEnd !== null || this.effectiveRate <= 0) {
+        return null;
+      }
+      return this.wall + (this.latest - this.time) / this.effectiveRate;
+    }
+    // 새 표본을 넣을 때 현재 표시 시각이 밀리는지 prepare와 같은 하한으로 판정한다.
+    #historyFloor(timeMs) {
+      return timeMs - this.historyDelayMs - this.stepMs;
+    }
+    captureDeadlineMs(nextTimeMs, nowMs) {
+      if (this.pacing || this.rate !== 1 || nextTimeMs <= this.latest) {
+        return null;
+      }
+      const DEADLINE = this.nextTickNeededAt();
+      if (!Number.isFinite(DEADLINE) || DEADLINE <= nowMs || this.sample(nowMs) < this.#historyFloor(nextTimeMs)) {
+        return null;
+      }
+      return DEADLINE;
+    }
+    observeFrame(nowMs, waitingForTick) {
+      if (!this.pacing || waitingForTick === void 0 || this.rate !== 1 || this.terminalEnd !== null) {
+        return;
+      }
+      this.pacing.feedback.observe(nowMs, waitingForTick ? this.nextTickNeededAt() : null);
     }
     sample(nowMs) {
       if (!Number.isFinite(this.latest)) {
@@ -1813,7 +2602,7 @@
       if (this.rate === 0) {
         return this.time;
       }
-      return Math.min(this.terminalEnd ?? this.latest, this.time + (nowMs - this.wall) * this.rate);
+      return Math.min(this.terminalEnd ?? this.latest, this.time + (nowMs - this.wall) * this.effectiveRate);
     }
     // 표본을 넣을 시각. displayMs는 지금 표시 시계(마지막으로 읽은 프레임 시각), nowMs는 표본이 나온 시각
     // (틱 예정 시각·수신 시각, displayMs보다 과거가 아닌 값)입니다.
@@ -1833,15 +2622,24 @@
       }
       let time = newEpoch ? snap ? timeMs : timeMs - this.delayMs : this.sample(nowMs);
       if (!newEpoch && this.rate > 0) {
-        time = Math.max(time, timeMs - this.delayMs - this.stepMs);
+        time = Math.max(time, this.#historyFloor(timeMs));
       }
       return { latest: timeMs, time: Math.min(timeMs, time), wall: nowMs };
     }
-    commit(plan) {
+    commit(plan, newEpoch, observedAt, displayAt) {
+      const PACE = this.pacing;
+      const DISPLAYED = PACE && this.sample(displayAt);
+      this.hasInterval = !newEpoch && (this.hasInterval || plan.latest > this.latest);
       this.latest = plan.latest;
       this.time = plan.time;
       this.wall = plan.wall;
       this.terminalEnd = null;
+      if (PACE && newEpoch) {
+        PACE.reset();
+      }
+      if (PACE && this.rate === 1 && observedAt !== null) {
+        PACE.observe(plan.latest, observedAt, displayAt, newEpoch ? plan.time : DISPLAYED);
+      }
     }
     finish(tailMs, nowMs) {
       if (!Number.isFinite(this.latest)) {
@@ -1862,8 +2660,11 @@
     setRate(rate, nowMs) {
       const DISPLAYED = this.sample(nowMs);
       if (DISPLAYED !== null) {
-        this.time = rate > 0 ? Math.max(DISPLAYED, this.latest - this.delayMs - this.stepMs) : DISPLAYED;
+        this.time = rate > 0 ? Math.max(DISPLAYED, this.#historyFloor(this.latest)) : DISPLAYED;
         this.wall = nowMs;
+      }
+      if (rate !== this.rate) {
+        this.pacing?.reset();
       }
       this.rate = rate;
     }
@@ -2147,9 +2948,9 @@
   function seedFieldValues(policies, values) {
     const FROM = values.slice();
     for (let axis = 0; axis < 3; axis++) {
-      const POSITION = policies.positions[axis], ORIGIN = policies.origins[axis];
-      if (POSITION !== void 0 && ORIGIN !== void 0 && typeof values[POSITION] === "number" && typeof values[ORIGIN] === "number") {
-        FROM[POSITION] = values[ORIGIN];
+      const POSITION2 = policies.positions[axis], ORIGIN = policies.origins[axis];
+      if (POSITION2 !== void 0 && ORIGIN !== void 0 && typeof values[POSITION2] === "number" && typeof values[ORIGIN] === "number") {
+        FROM[POSITION2] = values[ORIGIN];
       }
     }
     for (const INDEX of policies.births) {
@@ -2165,6 +2966,7 @@
   var CACHE = /* @__PURE__ */ new WeakMap();
   var WRITTEN = /* @__PURE__ */ new WeakMap();
   var ARRAY_KEY = /^(0|[1-9][0-9]*)$/;
+  var FLAT_SHAPES = Object.freeze([]);
   function copyRenderData(value, seen) {
     if (value === null || value === void 0 || typeof value === "string" || typeof value === "boolean") {
       return value;
@@ -2323,7 +3125,8 @@
       indices: INDICES,
       root: ROOT,
       nodes: NODES,
-      policies: POLICIES
+      policies: POLICIES,
+      flatNumeric: ROOT.list.every((node) => node.field !== void 0 && !node.discrete)
     };
     CACHE.set(type, PLAN);
     return PLAN;
@@ -2332,6 +3135,29 @@
     if (!source || typeof source !== "object") {
       throw new TypeError("Render source must be an object");
     }
+    if (plan.flatNumeric) {
+      const DATA = into ?? { values: new Array(plan.fields.length), shapes: FLAT_SHAPES }, LIST = plan.root.list, CHECKED_FIELDS = checkedFields(source, plan.root);
+      for (let i = 0; i < LIST.length; i++) {
+        const NODE = LIST[i], VALUE = fieldAt(source, NODE.key, CHECKED_FIELDS, i);
+        DATA.values[NODE.field] = VALUE == null ? VALUE : finiteRenderValue(plan.fields[NODE.field], VALUE);
+      }
+      return DATA;
+    }
+    return captureStructuredRenderData(plan, source, into);
+  }
+  function finiteRenderValue(field, value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new TypeError("Render field must be finite: " + field.name);
+    }
+    if (field.code === RenderObject.CYCLE && (value < 0 || value > 1)) {
+      throw new RangeError("Render CYCLE requires 0..1: " + field.name);
+    }
+    if ((field.code === RenderObject.COUNTDOWN_MS || field.code === RenderObject.COUNTDOWN_SECONDS) && value < 0) {
+      throw new RangeError("Render countdown must be nonnegative: " + field.name);
+    }
+    return value;
+  }
+  function captureStructuredRenderData(plan, source, into) {
     const VALUES = into?.values ?? new Array(plan.fields.length), SHAPES = into?.shapes ?? new Array(plan.nodes.length);
     function visit(node, value) {
       if (node.field !== void 0) {
@@ -2344,16 +3170,7 @@
           }
           VALUES[node.field] = copyRenderData(value);
         } else {
-          if (typeof value !== "number" || !Number.isFinite(value)) {
-            throw new TypeError("Render field must be finite: " + FIELD.name);
-          }
-          if (FIELD.code === RenderObject.CYCLE && (value < 0 || value > 1)) {
-            throw new RangeError("Render CYCLE requires 0..1: " + FIELD.name);
-          }
-          if ((FIELD.code === RenderObject.COUNTDOWN_MS || FIELD.code === RenderObject.COUNTDOWN_SECONDS) && value < 0) {
-            throw new RangeError("Render countdown must be nonnegative: " + FIELD.name);
-          }
-          VALUES[node.field] = value;
+          VALUES[node.field] = finiteRenderValue(FIELD, value);
         }
         return;
       }
@@ -2422,7 +3239,7 @@
       return model;
     }
     writeWholeModel(plan, model, values, shapes);
-    WRITTEN.set(model, { plan, values: values.slice(), shapes: shapes.slice() });
+    WRITTEN.set(model, { plan, values: values.slice(), shapes: plan.flatNumeric ? FLAT_SHAPES : shapes.slice() });
     return model;
   }
   function writeRenderFields(plan, model, values, indices) {
@@ -2531,15 +3348,20 @@
     }
     return out;
   }
+  function matchesLiveTrack(track, generation, plan) {
+    return track?.generation === generation && track.plan === plan && !Number.isFinite(track.removedAt);
+  }
   function retireInterval(track) {
     track.source = track.model = track.path = track.pathHead = void 0;
     track.history = track.spare = track.previous = void 0;
     track.sampleValues = track.sampledInterval = track.sampledFrom = track.sampledHold = void 0;
     track.movingFor = track.movingFields = track.movingWrites = void 0;
-    track.target?.values.fill(void 0);
-    track.target?.shapes.fill(void 0);
-    track.from?.fill(void 0);
-    track.initialShapes?.fill(void 0);
+    if (!track.plan?.flatNumeric) {
+      track.target?.values.fill(void 0);
+      track.target?.shapes.fill(void 0);
+      track.from?.fill(void 0);
+      track.initialShapes?.fill(void 0);
+    }
     track.heldFields?.clear();
   }
   var PresentationRuntime = class {
@@ -2574,8 +3396,8 @@
     #pausedView = null;
     #pausedAuthorityView = null;
     #pausedAt = null;
-    /** @param {{stepMs:number, delayMs?:number, clock?:'fixed'|'bounded', snapDistance?:number, extrapolation?:{fields:string[],maxMs:number}}} options */
-    constructor({ stepMs, snapDistance, extrapolation, delayMs = 0, clock = "fixed" } = {}) {
+    /** @param {{stepMs:number, delayMs?:number, adaptiveMaxDelayMs?:number, clock?:'fixed'|'bounded', snapDistance?:number, extrapolation?:{fields:string[],maxMs:number}}} options */
+    constructor({ stepMs, snapDistance, extrapolation, delayMs = 0, adaptiveMaxDelayMs, clock = "fixed" } = {}) {
       this.#stepMs = finite(stepMs, "stepMs");
       this.#delayMs = finite(delayMs, "delayMs");
       if (!["fixed", "bounded"].includes(clock)) {
@@ -2584,7 +3406,10 @@
       if (clock === "bounded" && !delayMs) {
         throw new TypeError("bounded clock requires a positive delayMs");
       }
-      this.#playhead = clock === "bounded" ? new BoundedPlayhead(stepMs, delayMs) : null;
+      if (adaptiveMaxDelayMs !== void 0 && (clock !== "bounded" || finite(adaptiveMaxDelayMs, "adaptiveMaxDelayMs") < delayMs || adaptiveMaxDelayMs > stepMs * 16)) {
+        throw new RangeError("adaptiveMaxDelayMs requires bounded clock and must be between delayMs and 16 steps");
+      }
+      this.#playhead = clock === "bounded" ? new BoundedPlayhead(stepMs, delayMs, adaptiveMaxDelayMs) : null;
       if (delayMs < 0 || delayMs > stepMs * 16) {
         throw new RangeError("delayMs must be between 0 and 16 steps");
       }
@@ -2614,8 +3439,16 @@
         };
       }
     }
+    get pacing() {
+      const PACING = this.#playhead?.pacing;
+      return PACING ? { targetMs: PACING.targetMs, rate: this.#playhead.effectiveRate } : null;
+    }
     get size() {
       return this.#tracks.size;
+    }
+    get headroomFeedback() {
+      const FEEDBACK = this.#playhead?.pacing?.feedback;
+      return FEEDBACK ? { reserveFloorMs: FEEDBACK.floorMs, starvationEpisodes: FEEDBACK.episodes } : null;
     }
     #displayTime(nowMs) {
       return this.#playhead ? this.#playhead.sample(nowMs) : nowMs - this.#delayMs - this.#origin;
@@ -2793,7 +3626,7 @@
     /** Publish immediate schema-only local fork models. This never replaces authoritative tracks. */
     capturePreview(packet, nowMs) {
       const STARTED = performance.now();
-      let bytes = 0;
+      let bytes2 = 0;
       nowMs = this.#clock(nowMs);
       if (this.#playhead && this.#playhead.terminalEnd !== null) {
         throw new Error("terminal presentation cannot capture a local preview");
@@ -2836,7 +3669,7 @@
         }
         const PHASE_START = finite(packet.phaseStartMs ?? nowMs, "phaseStartMs"), AT = this.#pausedView ? nowMs : SAME ? nowMs : Math.min(nowMs, PHASE_START), END = this.#pausedView ? nowMs + Math.max(1, packet.stepMs ?? this.#stepMs) : Math.max(nowMs + 1, PHASE_START + (packet.stepMs ?? this.#stepMs));
         const MODEL = SAME ? OLD.model : {};
-        bytes += DATA.values.length * 8 + DATA.shapes.length * 4;
+        bytes2 += DATA.values.length * 8 + DATA.shapes.length * 4;
         writeRenderModel(PLAN, MODEL, DATA.values, DATA.shapes);
         const ENTRY = {
           id: ENTITY.id,
@@ -2865,7 +3698,7 @@
       this.#previewTimeMs = TIME_MS;
       this.#now = nowMs;
       this.#previewMetrics.captureMs += performance.now() - STARTED;
-      this.#previewMetrics.captureBytes += bytes;
+      this.#previewMetrics.captureBytes += bytes2;
       this.#previewMetrics.captures++;
       return true;
     }
@@ -2899,8 +3732,11 @@
      * @param {{revision:number,sequence:number,timeMs:number,mode?:string,entities:Array<{id:string,generation:number,source:object,type?:typeof RenderObject,teleport?:boolean,resetFields?:string[],initialSource?:object,initialTimeMs?:number,endTimeMs?:number,pathPoints?:Array<{timeMs:number,x:number,y:number}>}>}} packet
      * @param {number} nowMs
      */
-    capture(packet, nowMs) {
-      nowMs = this.#playhead ? this.#playhead.captureAt(this.#now, this.#clock(nowMs)) : this.#clock(nowMs);
+    /** Pass receivedAtMs for an independent receipt clock sample, or null for replayed ticks. */
+    capture(packet, nowMs, receivedAtMs = nowMs) {
+      const OBSERVED_AT = this.#clock(nowMs);
+      const RECEIVED_AT = this.#playhead?.pacing && receivedAtMs !== null ? finite(receivedAtMs, "receivedAtMs") : null;
+      nowMs = this.#playhead ? this.#playhead.captureAt(this.#now, OBSERVED_AT) : OBSERVED_AT;
       if (!packet || typeof packet !== "object") {
         throw new TypeError("packet must be an object");
       }
@@ -2947,7 +3783,7 @@
             throw new TypeError("teleport must be boolean");
           }
           const PLAN = compileRenderSchema(ENTITY.type ?? SOURCE.constructor);
-          const OLD = this.#tracks.get(ENTITY.id), PREVIEW = this.#preview.get(ENTITY.id), SAME = MODE === "continuous" && OLD && OLD.generation === GENERATION && OLD.plan === PLAN && !Number.isFinite(OLD.removedAt), REUSABLE = this.#delayMs && SAME ? OLD.spare : void 0;
+          const OLD = this.#tracks.get(ENTITY.id), PREVIEW = this.#preview.get(ENTITY.id), MATCHES = matchesLiveTrack(OLD, GENERATION, PLAN), SAME = MODE === "continuous" && MATCHES, REUSABLE = this.#delayMs && MATCHES ? OLD.spare : void 0;
           const TERMINAL = ENTITY.endTimeMs !== void 0, SAMPLE_TIME_MS = TERMINAL ? finite(ENTITY.endTimeMs, "endTimeMs") : TIME_MS;
           if (TERMINAL) {
             if (!this.#delayMs || MODE !== "continuous" || ENTITY.teleport) {
@@ -3057,7 +3893,7 @@
               }
             }
           }
-          const TRACK = REUSE_FROM ? OLD : REUSABLE ?? {}, OLD_PATH = OLD?.path, OLD_TIME_MS = OLD?.timeMs, MODEL = SAME ? OLD.model : {}, SAMPLE_VALUES = SAME ? OLD.sampleValues : void 0;
+          const TRACK = REUSE_FROM ? OLD : REUSABLE ?? {}, OLD_PATH = OLD?.path, OLD_TIME_MS = OLD?.timeMs, MODEL = SAME ? OLD.model : {}, SAMPLE_VALUES = SAME || MATCHES && PLAN.flatNumeric ? OLD.sampleValues : void 0;
           TRACK.id = ENTITY.id;
           TRACK.generation = GENERATION;
           TRACK.plan = PLAN;
@@ -3089,7 +3925,7 @@
             }
             TRACK.previous = OLD;
             TRACK.continuous = SAME && !SNAP;
-            TRACK.initialShapes = copyFields(
+            TRACK.initialShapes = PLAN.flatNumeric ? TARGET.shapes : copyFields(
               SAME && !SNAP ? OLD.target.shapes : !SNAP && INITIAL ? INITIAL.shapes : TARGET.shapes,
               TRACK.initialShapes
             );
@@ -3138,13 +3974,13 @@
         throw error;
       }
       if (this.#delayMs) {
-        const HISTORY_LIMIT = Math.ceil(this.#delayMs / this.#stepMs) + 2;
+        const HISTORY_LIMIT = Math.ceil((this.#playhead?.historyDelayMs ?? this.#delayMs) / this.#stepMs) + 2;
         for (const TRACK of NEXT.values()) {
           const OLD = TRACK.previous;
           if (OLD) {
             OLD.spare = void 0;
           }
-          const RETIRED = commitInterval(TRACK, OLD, TRACK.continuous, HISTORY_LIMIT);
+          const RETIRED = commitInterval(TRACK, OLD, TRACK.continuous, HISTORY_LIMIT) ?? (CHANGED && matchesLiveTrack(OLD, TRACK.generation, TRACK.plan) ? OLD : void 0);
           if (RETIRED) {
             retireInterval(RETIRED);
           }
@@ -3158,13 +3994,13 @@
           timeMs: TIME_MS,
           // Paused frames are held separately; prune live history against the
           // latest bounded window instead of retaining an unbounded pause backlog.
-          nowMs: PLAYHEAD_PLAN ? ORIGIN + (this.#playhead.rate === 0 ? TIME_MS - this.#delayMs - this.#stepMs : PLAYHEAD_PLAN.time) + this.#delayMs : nowMs,
+          nowMs: PLAYHEAD_PLAN ? ORIGIN + (this.#playhead.rate === 0 ? TIME_MS - this.#playhead.historyDelayMs - this.#stepMs : PLAYHEAD_PLAN.time) + this.#delayMs : nowMs,
           delayMs: this.#delayMs
         });
       }
       this.#origin = ORIGIN;
       if (PLAYHEAD_PLAN) {
-        this.#playhead.commit(PLAYHEAD_PLAN);
+        this.#playhead.commit(PLAYHEAD_PLAN, CHANGED, RECEIVED_AT, OBSERVED_AT);
         this.#playheadRevision++;
       }
       this.#frameSerial++;
@@ -3368,8 +4204,9 @@
      * Models are reused, declared data only; do not retain/mutate them or read raw simulation in draw code.
      * A new frame/capture invalidates this handle. No per-field proxy or deep copy on RAF.
      */
-    frame(nowMs) {
+    frame(nowMs, { waitingForTick } = {}) {
       nowMs = this.#clock(nowMs);
+      this.#playhead?.observeFrame(nowMs, waitingForTick);
       this.#now = nowMs;
       const SERIAL = ++this.#frameSerial, DISPLAY_TIME = this.#displayTime(nowMs), CHECK = () => {
         if (SERIAL !== this.#frameSerial) {
@@ -3380,6 +4217,17 @@
         nowMs,
         revision: this.#revision,
         timeMs: DISPLAY_TIME,
+        nextTickNeededAtMs: this.#playhead?.nextTickNeededAt() ?? null,
+        /**
+         * 같은 revision의 다음 연속 표본에 한해, 시계와 보간 이력이 허용하는 게시 마감을 읽는다.
+         * @param {number} nextTimeMs 다음 packet.timeMs (시뮬레이션 ms)
+         * @returns {number|null} frameTimeMs와 같은 시간축의 절대 시각. null이면 이월하지 않는다.
+         */
+        captureDeadlineMs: (nextTimeMs) => {
+          CHECK();
+          finite(nextTimeMs, "nextTimeMs");
+          return this.#playhead?.captureDeadlineMs(nextTimeMs, nowMs) ?? null;
+        },
         terminalComplete: !!(this.#playhead && this.#playhead.terminalEnd !== null && DISPLAY_TIME >= this.#playhead.terminalEnd),
         sample: (id, generation) => {
           CHECK();
@@ -3453,6 +4301,60 @@
       }
       source.render(context, MODEL);
       return MODEL;
+    }
+  };
+
+  // gamekit:modules/interpolation/transform-pose.js
+  var POSITION = {
+    x: RenderObject.POSITION_X,
+    y: RenderObject.POSITION_Y,
+    z: RenderObject.POSITION_Z
+  };
+  var TransformPose = class extends RenderObject {
+    static renderSchema = { ...POSITION, rx: this.ANGLE, ry: this.ANGLE, rz: this.ANGLE };
+    static capture(out, node) {
+      out.x = node.position.x;
+      out.y = node.position.y;
+      out.z = node.position.z;
+      out.rx = node.rotation.x;
+      out.ry = node.rotation.y;
+      out.rz = node.rotation.z;
+      return out;
+    }
+    static apply(node, pose) {
+      node.position.set(pose.x, pose.y, pose.z);
+      const ROTATION = node.rotation;
+      if (!Object.is(ROTATION.x, pose.rx) || !Object.is(ROTATION.y, pose.ry) || !Object.is(ROTATION.z, pose.rz)) {
+        ROTATION.set(pose.rx, pose.ry, pose.rz);
+      }
+    }
+  };
+  var SpritePose = class extends RenderObject {
+    static renderSchema = { ...POSITION, rotation: this.ANGLE };
+    static capture(out, sprite) {
+      out.x = sprite.x;
+      out.y = sprite.y;
+      out.z = sprite.z;
+      out.rotation = sprite.rotation;
+      return out;
+    }
+    static apply(sprite, pose) {
+      sprite.x = pose.x;
+      sprite.y = pose.y;
+      sprite.z = pose.z;
+      sprite.rotation = pose.rotation;
+    }
+    /** Pbr2DRenderer 단위 사각형의 로컬 원점 (0, 0)을 (x, y)에 놓습니다. z는 인스턴스에 따로 전달합니다. */
+    static writeMatrix(matrix, pose, width, height) {
+      const COS = Math.cos(pose.rotation);
+      const SIN = Math.sin(pose.rotation);
+      matrix[0] = COS * width;
+      matrix[1] = SIN * width;
+      matrix[2] = -SIN * height;
+      matrix[3] = COS * height;
+      matrix[4] = pose.x;
+      matrix[5] = pose.y;
+      return matrix;
     }
   };
 
@@ -3719,7 +4621,7 @@
     return null;
   }
   var TextureAtlasArray = class {
-    constructor(device, { width = 2048, height = 1024, layers = 2, gutter = 1, filter = "linear" } = {}) {
+    constructor(device, { width = 2048, height = 1024, layers = 2, gutter = 1, filter = "linear", contentKind = "image" } = {}) {
       if (!device?.createTextureArray || !device.updateTextureRegion) {
         throw new TypeError("A WebGLDevice with texture arrays is required");
       }
@@ -3730,7 +4632,8 @@
       this.gutter = gutter;
       this.width = width;
       this.height = height;
-      this.texture = device.createTextureArray(width, height, layers, { filter });
+      this.contentKind = contentKind;
+      this.texture = device.createTextureArray(width, height, layers, { filter, contentKind });
       this.layerShelves = Array.from({ length: layers }, () => ({ shelves: [], usedHeight: 0 }));
       this.free = /* @__PURE__ */ new Map();
       this.regions = /* @__PURE__ */ new Set();
@@ -3787,6 +4690,12 @@
       this._live();
       if (!this.regions.has(region)) {
         throw new TypeError("A live region from this atlas is required");
+      }
+      if (this.contentKind !== "image") {
+        const DATA = source?.data;
+        if (premultiplied || !(DATA instanceof Uint8Array || DATA instanceof Uint8ClampedArray) || DATA.length !== source.width * source.height * 4) {
+          throw new TypeError("Data and sRGB atlases require raw RGBA byte planes");
+        }
       }
       if (this.written.has(region) && this.device.active) {
         this.device.flushBatchers("atlasRegionUpdate");
@@ -3922,7 +4831,7 @@
     "matrix3fv",
     "matrix4fv"
   ]);
-  var BLENDS = /* @__PURE__ */ new Set(["source-over", "straight-alpha", "copy", "lighter", "source-in", "destination-in"]);
+  var BLENDS = /* @__PURE__ */ new Set(["source-over", "straight-alpha", "copy", "lighter", "source-in", "destination-in", "max"]);
   var ALL_COLOR = Object.freeze([true, true, true, true]);
   var UNIFORM_MATRIX = 0;
   var UNIFORM_DIRECT = 1;
@@ -4010,6 +4919,9 @@ ${converted}`;
       }
       this.checkGLErrors = checkGLErrors;
       this.retainImagePixels = retainImagePixels;
+      if (textureAtlas.contentKind !== void 0 && textureAtlas.contentKind !== "image") {
+        throw new TypeError("The shared vector texture atlas requires image content");
+      }
       this.textureAtlasOptions = { ...textureAtlas };
       this._textureAtlas = null;
       this.batchers = /* @__PURE__ */ new Set();
@@ -4033,11 +4945,14 @@ ${converted}`;
       }
       this.instancingSupported = true;
       this.floatRenderTargetsSupported = !!this.gl.getExtension("EXT_color_buffer_float");
+      this.halfFloatRenderTargetsSupported = this.floatRenderTargetsSupported || !!this.gl.getExtension("EXT_color_buffer_half_float");
       this.vertexArray = this.gl.createVertexArray();
       if (!this.vertexArray) {
         throw new Error("Vertex array allocation failed");
       }
       this.maxVertexAttributes = this.gl.getParameter(this.gl.MAX_VERTEX_ATTRIBS);
+      this.vertexLayout = { valid: false, pipeline: null, buffer: null, instances: null, elements: null };
+      this._resetVertexSlots();
       this.maxTextures = Math.min(maxTextures, this.gl.getParameter(this.gl.MAX_TEXTURE_IMAGE_UNITS));
       this.maxTextureSize = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE);
       this.maxArrayTextureLayers = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS);
@@ -4064,6 +4979,9 @@ ${converted}`;
         meshCreates: 0,
         drawCalls: 0,
         instancedDrawCalls: 0,
+        vertexLayoutHits: 0,
+        vertexLayoutUpdates: 0,
+        vertexAttributeWrites: 0,
         vertices: 0,
         bufferUploads: 0,
         bufferBytes: 0,
@@ -4090,6 +5008,7 @@ ${converted}`;
         this.active = false;
         this.renderTargetStack.length = 0;
         this.activeRenderTarget = null;
+        this.invalidateVertexLayout();
         this.state = "lost";
         this.stats.losses++;
       };
@@ -4101,6 +5020,7 @@ ${converted}`;
           this.boundTextureCount = 0;
           this.arrayTextureUnits.clear();
           this.floatRenderTargetsSupported = !!this.gl.getExtension("EXT_color_buffer_float");
+          this.halfFloatRenderTargetsSupported = this.floatRenderTargetsSupported || !!this.gl.getExtension("EXT_color_buffer_half_float");
           this.maxTextures = Math.min(
             this.requestedMaxTextures,
             this.gl.getParameter(this.gl.MAX_TEXTURE_IMAGE_UNITS)
@@ -4108,6 +5028,8 @@ ${converted}`;
           this.maxTextureSize = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE);
           this.maxArrayTextureLayers = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS);
           this.maxVertexAttributes = this.gl.getParameter(this.gl.MAX_VERTEX_ATTRIBS);
+          this._resetVertexSlots();
+          this.invalidateVertexLayout();
           this.depthAvailable = !!this.gl.getContextAttributes().depth;
           this.stencilAvailable = !!this.gl.getContextAttributes().stencil;
           this.vertexArray = this.gl.createVertexArray();
@@ -4134,7 +5056,7 @@ ${converted}`;
           for (const RECORD of this.renderTargets.values()) {
             RECORD.framebuffer = null;
             RECORD.stencilBuffer = null;
-            if (RECORD.format === "rgba32f" && !this.floatRenderTargetsSupported) {
+            if (RECORD.format === "rgba32f" && !this.floatRenderTargetsSupported || RECORD.format === "rgba16f" && !this.halfFloatRenderTargetsSupported) {
               RECORD.available = false;
               continue;
             }
@@ -4142,7 +5064,7 @@ ${converted}`;
               this._renderTarget(RECORD);
               RECORD.available = true;
             } catch (error) {
-              if (RECORD.format !== "rgba32f") {
+              if (RECORD.format !== "rgba32f" && RECORD.format !== "rgba16f") {
                 throw error;
               }
               RECORD.available = false;
@@ -4160,6 +5082,107 @@ ${converted}`;
       };
       canvas.addEventListener("webglcontextlost", this.onLost);
       canvas.addEventListener("webglcontextrestored", this.onRestored);
+    }
+    _resetVertexSlots() {
+      this.vertexSlots = Array.from({ length: this.maxVertexAttributes }, () => ({
+        enabled: false,
+        used: false,
+        buffer: null,
+        size: 0,
+        stride: 0,
+        offset: 0,
+        divisor: 0
+      }));
+    }
+    /** Only the device-owned VAO is cached. Raw GL code should use its own VAO or invalidate this one. */
+    invalidateVertexLayout() {
+      const LAYOUT = this.vertexLayout;
+      LAYOUT.valid = false;
+      LAYOUT.pipeline = LAYOUT.buffer = LAYOUT.instances = LAYOUT.elements = null;
+      for (const SLOT of this.vertexSlots) {
+        SLOT.buffer = null;
+      }
+    }
+    /**
+     * PERF: a repeated (program, vertex, instance, index) layout needs no attribute pointer/divisor calls.
+     * On layout switches only changed slots are written. First draw after invalidation re-establishes all slots.
+     * No extra VAO/GPU allocation. Does not cache global blend/depth/stencil/texture/uniform state.
+     */
+    _bindVertexLayout(pipeline, buffer, instances, elements) {
+      const LAYOUT = this.vertexLayout;
+      if (LAYOUT.valid && LAYOUT.pipeline === pipeline && LAYOUT.buffer === buffer && LAYOUT.instances === instances && LAYOUT.elements === elements) {
+        this.stats.vertexLayoutHits++;
+        return;
+      }
+      const GL = this.gl, SLOTS = this.vertexSlots, WAS_VALID = LAYOUT.valid;
+      LAYOUT.valid = false;
+      let writes = 0;
+      for (let i = 0; i < SLOTS.length; i++) {
+        const SLOT = SLOTS[i];
+        SLOT.used = false;
+        if (!WAS_VALID) {
+          GL.vertexAttribDivisor(i, 0);
+          GL.disableVertexAttribArray(i);
+          SLOT.enabled = false;
+          SLOT.buffer = null;
+          SLOT.divisor = 0;
+          writes += 2;
+        }
+      }
+      let boundBuffer = null;
+      for (const ATTRIBUTE of pipeline.locations) {
+        const LOCATION = ATTRIBUTE.location;
+        if (LOCATION < 0) {
+          continue;
+        }
+        const IS_INSTANCE = ATTRIBUTE.source === "instance", SOURCE = IS_INSTANCE ? instances : buffer, STRIDE = IS_INSTANCE ? pipeline.instanceStride : pipeline.stride, DIVISOR = IS_INSTANCE ? 1 : 0, SLOT = SLOTS[LOCATION];
+        SLOT.used = true;
+        if (!SLOT.enabled) {
+          GL.enableVertexAttribArray(LOCATION);
+          SLOT.enabled = true;
+          writes++;
+        }
+        if (SLOT.buffer !== SOURCE.gpu || SLOT.size !== ATTRIBUTE.size || SLOT.stride !== STRIDE || SLOT.offset !== ATTRIBUTE.offset) {
+          if (boundBuffer !== SOURCE.gpu) {
+            GL.bindBuffer(GL.ARRAY_BUFFER, SOURCE.gpu);
+            boundBuffer = SOURCE.gpu;
+          }
+          GL.vertexAttribPointer(LOCATION, ATTRIBUTE.size, GL.FLOAT, false, STRIDE, ATTRIBUTE.offset);
+          SLOT.buffer = SOURCE.gpu;
+          SLOT.size = ATTRIBUTE.size;
+          SLOT.stride = STRIDE;
+          SLOT.offset = ATTRIBUTE.offset;
+          writes++;
+        }
+        if (SLOT.divisor !== DIVISOR) {
+          GL.vertexAttribDivisor(LOCATION, DIVISOR);
+          SLOT.divisor = DIVISOR;
+          writes++;
+        }
+      }
+      for (let i = 0; i < SLOTS.length; i++) {
+        const SLOT = SLOTS[i];
+        if (!SLOT.used && SLOT.enabled) {
+          GL.disableVertexAttribArray(i);
+          SLOT.enabled = false;
+          writes++;
+          if (SLOT.divisor !== 0) {
+            GL.vertexAttribDivisor(i, 0);
+            SLOT.divisor = 0;
+            writes++;
+          }
+        }
+      }
+      if (!WAS_VALID || LAYOUT.elements !== elements) {
+        GL.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, elements?.gpu ?? null);
+      }
+      LAYOUT.pipeline = pipeline;
+      LAYOUT.buffer = buffer;
+      LAYOUT.instances = instances;
+      LAYOUT.elements = elements;
+      LAYOUT.valid = true;
+      this.stats.vertexLayoutUpdates++;
+      this.stats.vertexAttributeWrites += writes;
     }
     _ready() {
       if (this.state !== "ready") {
@@ -4301,6 +5324,7 @@ ${converted}`;
       if (!R) {
         return false;
       }
+      this.invalidateVertexLayout();
       this.gl.useProgram(null);
       this.gl.deleteProgram(R.gpu);
       this.pipelines.delete(handle);
@@ -4433,7 +5457,8 @@ ${converted}`;
         throw new TypeError("Buffer target does not match delete operation");
       }
       const GL = this.gl;
-      if (target === GL.ARRAY_BUFFER && this.state === "ready" && this.vertexArray && !GL.isContextLost()) {
+      this.invalidateVertexLayout();
+      if (this.state === "ready" && this.vertexArray && !GL.isContextLost()) {
         const PREVIOUS_VERTEX_ARRAY = GL.getParameter(GL.VERTEX_ARRAY_BINDING);
         try {
           GL.bindVertexArray(this.vertexArray);
@@ -4449,7 +5474,7 @@ ${converted}`;
       this.stats.bufferCount = this.buffers.size;
       return true;
     }
-    _source(source, format, premultiplied) {
+    _source(source, format, premultiplied, raw = false) {
       if (source === this.canvas) {
         throw new TypeError("Use copyFrameToTexture for GPU frame composition, not canvas upload");
       }
@@ -4465,6 +5490,9 @@ ${converted}`;
       if (format !== "rgba" && format !== "luminance") {
         throw new TypeError("texture format must be rgba or luminance");
       }
+      if (raw && (premultiplied || !(source.data instanceof Uint8Array || source.data instanceof Uint8ClampedArray))) {
+        throw new TypeError("Data and sRGB arrays require raw RGBA byte planes without alpha premultiplication");
+      }
       let retained = source;
       if (source.data !== void 0) {
         const DATA = source.data, COMPONENTS = format === "rgba" ? 4 : 1;
@@ -4472,7 +5500,7 @@ ${converted}`;
           throw new TypeError("Texture byte count does not match dimensions/format");
         }
         retained = DATA === null ? null : new Uint8Array(DATA);
-        if (retained && format === "rgba" && !premultiplied) {
+        if (retained && format === "rgba" && !premultiplied && !raw) {
           for (let i = 0; i < retained.length; i += 4) {
             const ALPHA = retained[i + 3] / 255;
             retained[i] = Math.round(retained[i] * ALPHA);
@@ -4557,12 +5585,13 @@ ${converted}`;
         this.boundTextureCount = Math.max(1, this.boundTextureCount);
         this._resetUnpackState();
         if (record.target === "array") {
-          GL.texStorage3D(GL.TEXTURE_2D_ARRAY, 1, GL.RGBA8, record.width, record.height, record.layers);
+          const INTERNAL = record.contentKind === "srgb" ? GL.SRGB8_ALPHA8 : GL.RGBA8;
+          GL.texStorage3D(GL.TEXTURE_2D_ARRAY, 1, INTERNAL, record.width, record.height, record.layers);
           for (let layer = 0; layer < record.layers; layer++) {
             this._uploadLayer(record, layer);
           }
         } else {
-          const PIXELS = record.source === null || record.source instanceof Uint8Array || record.source instanceof Float32Array, FORMAT = record.copyFormat === "rgb" ? GL.RGB : record.format === "rgba" || record.format === "rgba32f" ? GL.RGBA : GL.LUMINANCE, INTERNAL = record.copyFormat === "rgb" ? GL.RGB8 : record.format === "rgba32f" ? GL.RGBA32F : record.format === "rgba" ? GL.RGBA8 : GL.LUMINANCE, TYPE = record.format === "rgba32f" ? GL.FLOAT : GL.UNSIGNED_BYTE;
+          const PIXELS = record.source === null || record.source instanceof Uint8Array || record.source instanceof Float32Array, FORMAT = record.copyFormat === "rgb" ? GL.RGB : record.format === "luminance" ? GL.LUMINANCE : GL.RGBA, INTERNAL = record.copyFormat === "rgb" ? GL.RGB8 : record.format === "rgba32f" ? GL.RGBA32F : record.format === "rgba16f" ? GL.RGBA16F : record.format === "rgba" ? GL.RGBA8 : GL.LUMINANCE, TYPE = record.format === "rgba32f" ? GL.FLOAT : record.format === "rgba16f" ? GL.HALF_FLOAT : GL.UNSIGNED_BYTE;
           GL.pixelStorei(GL.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !PIXELS);
           if (PIXELS) {
             GL.texImage2D(
@@ -4682,7 +5711,7 @@ ${converted}`;
       this.stats.imageTexUploadBytes += region.width * region.height * 4;
     }
     _textureBytes(record) {
-      return record.width * record.height * (record.layers ?? 1) * (record.copyFormat === "rgb" ? 3 : record.format === "rgba32f" ? 16 : record.format === "rgba" ? 4 : 1);
+      return record.width * record.height * (record.layers ?? 1) * (record.copyFormat === "rgb" ? 3 : record.format === "rgba32f" ? 16 : record.format === "rgba16f" ? 8 : record.format === "rgba" ? 4 : 1);
     }
     _filter(filter, record) {
       if (filter !== "nearest" && filter !== "linear") {
@@ -4752,8 +5781,11 @@ ${converted}`;
       if (stencil && !this.stencilAvailable) {
         throw new Error("Context has no stencil buffer");
       }
-      if (format !== "rgba" && format !== "rgba32f") {
-        throw new TypeError("render target format must be rgba or rgba32f");
+      if (format !== "rgba" && format !== "rgba16f" && format !== "rgba32f") {
+        throw new TypeError("render target format must be rgba, rgba16f or rgba32f");
+      }
+      if (format === "rgba16f" && !this.halfFloatRenderTargetsSupported) {
+        throw new Error("RGBA16F render targets require a half-float color buffer extension");
       }
       if (format === "rgba32f" && !this.floatRenderTargetsSupported) {
         throw new Error("EXT_color_buffer_float required for RGBA32F render targets");
@@ -4790,7 +5822,7 @@ ${converted}`;
       this.stats.textureCount = this.textures.size;
       this.stats.renderTargetCount = this.renderTargets.size;
       this.stats.gpuTextureBytes += this._textureBytes(RECORD);
-      this.stats.gpuRenderTargetBytes += width * height * (format === "rgba32f" ? 16 : 4) + width * height * (stencil ? 1 : 0);
+      this.stats.gpuRenderTargetBytes += this._textureBytes(RECORD) + width * height * (stencil ? 1 : 0);
       return HANDLE;
     }
     /**
@@ -4803,6 +5835,9 @@ ${converted}`;
       const ARRAY = this._handle(this.textures, array, "texture array");
       if (ARRAY.target !== "array") {
         throw new TypeError("A texture array is required");
+      }
+      if (ARRAY.contentKind !== "image") {
+        throw new TypeError("Only image arrays support render target layers");
       }
       integer2(layer, "layer", 0, ARRAY.layers - 1);
       const RECORD = {
@@ -4928,7 +5963,7 @@ ${converted}`;
       this.stats.textureCount = this.textures.size;
       this.stats.renderTargetCount = this.renderTargets.size;
       this.stats.gpuTextureBytes -= this._textureBytes(RECORD);
-      this.stats.gpuRenderTargetBytes -= RECORD.width * RECORD.height * (RECORD.format === "rgba32f" ? 16 : 4) + RECORD.width * RECORD.height * (RECORD.stencil ? 1 : 0);
+      this.stats.gpuRenderTargetBytes -= this._textureBytes(RECORD) + RECORD.width * RECORD.height * (RECORD.stencil ? 1 : 0);
       return true;
     }
     createTexture(source, { format = "rgba", premultiplied = false, filter = "linear" } = {}) {
@@ -4957,16 +5992,20 @@ ${converted}`;
      * up front, so memory is width * height * 4 * layers regardless of how much of each layer an atlas fills;
      * unused layers and unused layer area stay transparent.
      */
-    createTextureArray(width, height, layers, { filter = "linear" } = {}) {
+    createTextureArray(width, height, layers, { filter = "linear", contentKind = "image" } = {}) {
       this._ready();
       integer2(width, "texture array width", 1, this.maxTextureSize);
       integer2(height, "texture array height", 1, this.maxTextureSize);
       integer2(layers, "texture array layers", 1, this.maxArrayTextureLayers);
+      if (contentKind !== "image" && contentKind !== "data" && contentKind !== "srgb") {
+        throw new TypeError("Texture array contentKind must be image, data or srgb");
+      }
       if (filter !== "nearest" && filter !== "linear") {
         throw new TypeError("Invalid filter");
       }
       const RECORD = {
         kind: "imageArray",
+        contentKind,
         target: "array",
         width,
         height,
@@ -4974,7 +6013,7 @@ ${converted}`;
         layerSources: new Array(layers).fill(null),
         layerRegions: Array.from({ length: layers }, () => []),
         format: "rgba",
-        premultiplied: true,
+        premultiplied: contentKind === "image",
         source: null,
         filter,
         gpu: null
@@ -4994,7 +6033,7 @@ ${converted}`;
         throw new TypeError("A texture array is required");
       }
       integer2(layer, "layer", 0, R.layers - 1);
-      const NEXT = this._source(source, "rgba", premultiplied);
+      const NEXT = this._source(source, "rgba", premultiplied, R.contentKind !== "image");
       if (NEXT.width !== R.width || NEXT.height !== R.height || NEXT.source === null) {
         throw new RangeError("Layer source must supply every pixel at the array width and height");
       }
@@ -5032,7 +6071,7 @@ ${converted}`;
       integer2(layer, "layer", 0, R.layers - 1);
       integer2(x, "region x", 0, R.width - 1);
       integer2(y, "region y", 0, R.height - 1);
-      const NEXT = this._source(source, "rgba", premultiplied);
+      const NEXT = this._source(source, "rgba", premultiplied, R.contentKind !== "image");
       if (NEXT.source === null || x + NEXT.width > R.width || y + NEXT.height > R.height) {
         throw new RangeError("Region must be fully supplied and inside the layer");
       }
@@ -5071,7 +6110,7 @@ ${converted}`;
         x,
         y,
         { width, height, data: new Uint8Array(width * height * 4) },
-        { premultiplied: true }
+        { premultiplied: R.contentKind === "image" }
       );
       this.stats.imageTexUploadCount = IMAGE_UPLOADS;
       this.stats.imageTexUploadBytes = IMAGE_BYTES;
@@ -5361,6 +6400,7 @@ ${converted}`;
       GL.viewport(0, 0, width, height);
       this.renderTargetStack.length = 0;
       this.activeRenderTarget = null;
+      this.invalidateVertexLayout();
       this.stats.frame++;
       for (const NAME of [
         "vectorFlushCalls",
@@ -5371,6 +6411,9 @@ ${converted}`;
         "meshCreates",
         "drawCalls",
         "instancedDrawCalls",
+        "vertexLayoutHits",
+        "vertexLayoutUpdates",
+        "vertexAttributeWrites",
         "vertices",
         "bufferUploads",
         "bufferBytes",
@@ -5520,31 +6563,7 @@ ${converted}`;
       GL.useProgram(P.gpu);
       GL.bindVertexArray(this.vertexArray);
       try {
-        for (let index = 0; index < this.maxVertexAttributes; index++) {
-          GL.vertexAttribDivisor(index, 0);
-          GL.disableVertexAttribArray(index);
-        }
-        let boundBuffer = null;
-        for (let i = 0; i < P.locations.length; i++) {
-          const A = P.locations[i];
-          if (A.location >= 0) {
-            const IS_INSTANCE = A.source === "instance", SOURCE_BUFFER = IS_INSTANCE ? instanceRecord : B;
-            if (boundBuffer !== SOURCE_BUFFER.gpu) {
-              GL.bindBuffer(GL.ARRAY_BUFFER, SOURCE_BUFFER.gpu);
-              boundBuffer = SOURCE_BUFFER.gpu;
-            }
-            GL.enableVertexAttribArray(A.location);
-            GL.vertexAttribPointer(
-              A.location,
-              A.size,
-              GL.FLOAT,
-              false,
-              IS_INSTANCE ? P.instanceStride : P.stride,
-              A.offset
-            );
-            GL.vertexAttribDivisor(A.location, IS_INSTANCE ? 1 : 0);
-          }
-        }
+        this._bindVertexLayout(P, B, instanceRecord ?? null, ELEMENTS);
         const SETTERS = P.uniformSetters;
         for (const NAME in uniforms) {
           if (!Object.hasOwn(uniforms, NAME)) {
@@ -5589,8 +6608,10 @@ ${converted}`;
           GL.disable(GL.BLEND);
         } else {
           GL.enable(GL.BLEND);
-          GL.blendEquation(GL.FUNC_ADD);
-          if (blend === "source-over") {
+          GL.blendEquation(blend === "max" ? GL.MAX : GL.FUNC_ADD);
+          if (blend === "max") {
+            GL.blendFunc(GL.ONE, GL.ONE);
+          } else if (blend === "source-over") {
             GL.blendFunc(GL.ONE, GL.ONE_MINUS_SRC_ALPHA);
           } else if (blend === "straight-alpha") {
             GL.blendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
@@ -5627,7 +6648,6 @@ ${converted}`;
         GL.disable(GL.CULL_FACE);
         GL.disable(GL.DITHER);
         GL.disable(GL.SCISSOR_TEST);
-        GL.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, ELEMENTS?.gpu ?? null);
         if (P.instanced) {
           if (ELEMENTS) {
             GL.drawElementsInstanced(GL.TRIANGLES, count, GL.UNSIGNED_SHORT, first * 2, instances);
@@ -5696,6 +6716,7 @@ ${converted}`;
       this.canvas.removeEventListener("webglcontextlost", this.onLost);
       this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
       this._deleteGPU();
+      this.invalidateVertexLayout();
       this.vertexArray = null;
       this.pipelines.clear();
       this.buffers.clear();
@@ -6186,16 +7207,16 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
       const DEVICE = this.device;
       let count = 0;
       let parts = 0;
-      const UNIFORMS2 = this.uniforms ??= {
+      const UNIFORMS3 = this.uniforms ??= {
         u_size: new Float32Array(2),
         u_program: 0,
         u_state: 1,
         u_overrides: 2,
         u_programWidth: 0
       };
-      UNIFORMS2.u_size[0] = TARGET.width;
-      UNIFORMS2.u_size[1] = TARGET.height;
-      UNIFORMS2.u_programWidth = programWidth;
+      UNIFORMS3.u_size[0] = TARGET.width;
+      UNIFORMS3.u_size[1] = TARGET.height;
+      UNIFORMS3.u_programWidth = programWidth;
       const SUBMIT = () => {
         DEVICE.uploadVertices(this.instanceBuffer, this.instances.subarray(0, count * 2));
         DEVICE.draw({
@@ -6204,7 +7225,7 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
           instanceBuffer: this.instanceBuffer,
           count: 6,
           instances: count,
-          uniforms: UNIFORMS2,
+          uniforms: UNIFORMS3,
           textures,
           blend: false,
           depth: false
@@ -6282,8 +7303,11 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
     return OWNERS.get(handle) ?? null;
   }
   var PoseRenderer = class {
-    constructor(device, { backend = "auto", onBoundary = () => {
-    }, cacheMatrices = false } = {}) {
+    constructor(device, {
+      backend = "auto",
+      onBoundary = () => device.flushBatchers("poseResourceBoundary"),
+      cacheMatrices = false
+    } = {}) {
       if (!["auto", "cpu", "uniform"].includes(backend)) {
         throw new TypeError("poseBackend must be auto, cpu or uniform");
       }
@@ -6303,6 +7327,7 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
       this.stateTexture = null;
       this.overrideTexture = null;
       this.cpuTexture = null;
+      this.cpuData = null;
       this.dirty = { state: new DirtyRows(), override: new DirtyRows(), cpu: new DirtyRows() };
       this.frameMetrics = {};
       this.pendingUpdates = false;
@@ -6449,11 +7474,13 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
       const CAPACITY = Math.min(this.device.maxTextureSize, Math.max(32, this.capacity * 2, required));
       const STATE = new Float32Array(CAPACITY * 8);
       const OVERRIDES = new Float32Array(CAPACITY * OVERRIDE_WIDTH * 4);
-      const CPU = new Float32Array(CAPACITY * POSE_WIDTH * 4);
+      const CPU = this.cpuData || this.backend === "cpu" ? new Float32Array(CAPACITY * POSE_WIDTH * 4) : null;
       if (this.capacity) {
         STATE.set(this.stateData);
         OVERRIDES.set(this.overrideData);
-        CPU.set(this.cpuData);
+        if (this.cpuData) {
+          CPU.set(this.cpuData);
+        }
       }
       let stateTexture = null;
       let overrideTexture = null;
@@ -6495,7 +7522,8 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
         mode: null,
         usedFrame: -1,
         reason: null,
-        baseScratch: new Float32Array(OVERRIDE_WIDTH * 4),
+        // Compare and write only authored parts. The shared GPU row stride remains fixed.
+        baseScratch: new Float32Array(SOURCE.program.partCount * 8),
         stateScratch: new Float32Array(8),
         // resolve() hands out one of these per mode instead of a new object per draw; fields are rewritten.
         resolved: null
@@ -6514,6 +7542,7 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
       }
       this._boundary();
       this.instances.delete(handle);
+      OWNERS.delete(handle);
       this.matrixCache?.forget(RECORD.row);
       this.dirty.state.delete(RECORD.row);
       this.dirty.override.delete(RECORD.row);
@@ -6612,7 +7641,8 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
       if (RECORD.usedFrame === this.device.stats.frame) {
         this._boundary();
       }
-      const OFFSET = RECORD.row * POSE_WIDTH * 4, DATA = this.cpuData;
+      const DATA = this.cpuData ??= new Float32Array(this.capacity * POSE_WIDTH * 4);
+      const OFFSET = RECORD.row * POSE_WIDTH * 4;
       for (let i = 0; i < PART_COUNT; i++) {
         const POSE = parts[i];
         const MATRIX = POSE.transform, AT = OFFSET + i * 12;
@@ -6797,6 +7827,7 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
         matrixCache: this.matrixCache?.stats() ?? null,
         stateBytes: this.capacity * (8 + OVERRIDE_WIDTH * 4) * 4,
         cpuPoseBytes: this.cpuTexture ? POSE_WIDTH * this.capacity * 16 : 0,
+        cpuPoseStagingBytes: this.cpuData?.byteLength ?? 0,
         programBytes: this.programTexture ? this.programTexture.width * this.programTexture.height * 16 : 0
       };
     }
@@ -6809,9 +7840,17 @@ int channel=column%3;gl_FragColor=channel==0?row0:channel==1?row1:pose;}`;
       this.matrixCache?.dispose();
       if (this.programTexture) {
         this.device.deleteTexture(this.programTexture);
+        this.programTexture = null;
+      }
+      for (const HANDLE of this.instances.keys()) {
+        OWNERS.delete(HANDLE);
       }
       this.instances.clear();
       this.sources.clear();
+      this.rows.length = 0;
+      this.freeRows.length = 0;
+      this.capacity = 0;
+      this.textureLists = null;
       this.device.canvas.removeEventListener("webglcontextrestored", this.onRestored);
       this.disposed = true;
     }
@@ -8026,22 +9065,22 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       const CALL = this.submitCall, TEXTURES = this.submitTextures;
       TEXTURES.length = 0;
       if (POSED) {
-        const UNIFORMS2 = this.posedUniforms;
-        UNIFORMS2.u_projection = this.projection;
-        UNIFORMS2.u_depthWrite = Number(this.depthWrite);
-        UNIFORMS2.u_programWidth = POSED.programWidth;
-        UNIFORMS2["u_planes[0]"] = this.planeScratch;
-        UNIFORMS2.u_planeCount = POSED.planeCount;
-        CALL.uniforms = UNIFORMS2;
+        const UNIFORMS3 = this.posedUniforms;
+        UNIFORMS3.u_projection = this.projection;
+        UNIFORMS3.u_depthWrite = Number(this.depthWrite);
+        UNIFORMS3.u_programWidth = POSED.programWidth;
+        UNIFORMS3["u_planes[0]"] = this.planeScratch;
+        UNIFORMS3.u_planeCount = POSED.planeCount;
+        CALL.uniforms = UNIFORMS3;
         for (let i = 0; i < POSED.textures.length; i++) {
           TEXTURES.push(POSED.textures[i]);
         }
         TEXTURES.push(this.atlas.texture);
       } else {
-        const UNIFORMS2 = this.flatUniforms;
-        UNIFORMS2.u_projection = this.projection;
-        UNIFORMS2.u_depthWrite = Number(this.depthWrite);
-        CALL.uniforms = UNIFORMS2;
+        const UNIFORMS3 = this.flatUniforms;
+        UNIFORMS3.u_projection = this.projection;
+        UNIFORMS3.u_depthWrite = Number(this.depthWrite);
+        CALL.uniforms = UNIFORMS3;
         TEXTURES.push(this.activeTarget ?? this.atlas.texture);
       }
       CALL.pipeline = POSED ? this.posePipeline : this.activeTarget ? this.groupPipeline : this.pipeline;
@@ -8180,15 +9219,15 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
         }
         return;
       }
-      const CORNERS2 = [
+      const CORNERS3 = [
         [-1, -1],
         [1, -1],
         [1, 1],
         [-1, 1]
       ];
-      const WORLD = CORNERS2.map((corner) => point(M, corner[0], corner[1]));
-      this._emitTriangle(WORLD[0], WORLD[1], WORLD[2], color, [CORNERS2[0], CORNERS2[1], CORNERS2[2]]);
-      this._emitTriangle(WORLD[0], WORLD[2], WORLD[3], color, [CORNERS2[0], CORNERS2[2], CORNERS2[3]]);
+      const WORLD = CORNERS3.map((corner) => point(M, corner[0], corner[1]));
+      this._emitTriangle(WORLD[0], WORLD[1], WORLD[2], color, [CORNERS3[0], CORNERS3[1], CORNERS3[2]]);
+      this._emitTriangle(WORLD[0], WORLD[2], WORLD[3], color, [CORNERS3[0], CORNERS3[2], CORNERS3[3]]);
     }
     /**
      * Draws atlas rectangles in painter order. Run i places `localRects[i]` (x, y, width, height) on the current
@@ -8263,21 +9302,21 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
             this._writeVertex(X3, Y3, U, V + VH, TINT);
             continue;
           }
-          const CORNERS2 = [
+          const CORNERS3 = [
             [point(M, LX, LY), [U, V]],
             [point(M, LX + LW, LY), [U + UW, V]],
             [point(M, LX + LW, LY + LH), [U + UW, V + VH]],
             [point(M, LX, LY + LH), [U, V + VH]]
           ];
-          this._emitTriangle(CORNERS2[0][0], CORNERS2[1][0], CORNERS2[2][0], TINT, [
-            CORNERS2[0][1],
-            CORNERS2[1][1],
-            CORNERS2[2][1]
+          this._emitTriangle(CORNERS3[0][0], CORNERS3[1][0], CORNERS3[2][0], TINT, [
+            CORNERS3[0][1],
+            CORNERS3[1][1],
+            CORNERS3[2][1]
           ]);
-          this._emitTriangle(CORNERS2[0][0], CORNERS2[2][0], CORNERS2[3][0], TINT, [
-            CORNERS2[0][1],
-            CORNERS2[2][1],
-            CORNERS2[3][1]
+          this._emitTriangle(CORNERS3[0][0], CORNERS3[2][0], CORNERS3[3][0], TINT, [
+            CORNERS3[0][1],
+            CORNERS3[2][1],
+            CORNERS3[3][1]
           ]);
         }
         return;
@@ -8301,25 +9340,31 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       for (let i = 0; i < COUNT; i++) {
         const AT = i * 4, LX = localRects[AT], LY = localRects[AT + 1], LW = localRects[AT + 2], LH = localRects[AT + 3], U = uvRects[AT], V = uvRects[AT + 1], UW = uvRects[AT + 2], VH = uvRects[AT + 3];
         this._reserve(6);
+        const VERTICES = this.vertices;
         for (let corner = 0; corner < POSED_CORNERS.length; corner++) {
           const CX = POSED_CORNERS[corner][0], CY = POSED_CORNERS[corner][1];
           const K = this.count++ * VECTOR_VERTEX_FLOATS;
-          this.vertices[K] = LX + CX * LW;
-          this.vertices[K + 1] = LY + CY * LH;
-          this.vertices[K + 2] = U + CX * UW;
-          this.vertices[K + 3] = V + CY * VH;
-          this.vertices.set(TINT, K + 4);
-          this.vertices.set(this.paintTemplate, K + 8);
-          this.vertices[K + 10] = MODE_POSED;
-          this.vertices[K + 12] = M[0];
-          this.vertices[K + 13] = M[1];
-          this.vertices[K + 14] = M[2];
-          this.vertices[K + 15] = M[3];
-          this.vertices[K + 16] = M[4];
-          this.vertices[K + 17] = M[5];
-          this.vertices[K + 18] = DRAW.row;
-          this.vertices[K + 19] = parts[i];
-          this.vertices[K + 20] = this.depth;
+          VERTICES[K] = LX + CX * LW;
+          VERTICES[K + 1] = LY + CY * LH;
+          VERTICES[K + 2] = U + CX * UW;
+          VERTICES[K + 3] = V + CY * VH;
+          VERTICES[K + 4] = TINT[0];
+          VERTICES[K + 5] = TINT[1];
+          VERTICES[K + 6] = TINT[2];
+          VERTICES[K + 7] = TINT[3];
+          VERTICES[K + 8] = TEMPLATE[0];
+          VERTICES[K + 9] = TEMPLATE[1];
+          VERTICES[K + 10] = MODE_POSED;
+          VERTICES[K + 11] = TEMPLATE[3];
+          VERTICES[K + 12] = M[0];
+          VERTICES[K + 13] = M[1];
+          VERTICES[K + 14] = M[2];
+          VERTICES[K + 15] = M[3];
+          VERTICES[K + 16] = M[4];
+          VERTICES[K + 17] = M[5];
+          VERTICES[K + 18] = DRAW.row;
+          VERTICES[K + 19] = parts[i];
+          VERTICES[K + 20] = this.depth;
         }
       }
     }
@@ -8828,6 +9873,33 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       this.state = "disposed";
     }
   };
+
+  // gamekit:modules/rendering/mesh-detail.js
+  var MESH_DETAIL = `
+uniform sampler2D u_detailTexture;
+uniform vec4 u_detailRect;
+uniform vec2 u_detailRepeat;
+uniform float u_detailRowStep;
+uniform vec3 u_detailSun;
+varying vec3 v_detail;
+vec4 shadeMeshDetail(vec4 color){
+    if(v_detail.z>.5 || color.a<.02) return color;
+    vec2 local=v_detail.xy/u_detailRepeat;
+    vec2 uv=u_detailRect.xy+fract(local)*u_detailRect.zw;
+    vec2 row=vec2(0.0,u_detailRowStep);
+    vec3 detail=texture2D(u_detailTexture,uv).rgb;
+    vec3 normal=normalize(texture2D(u_detailTexture,uv+row).rgb*2.0-1.0);
+    vec3 orm=texture2D(u_detailTexture,uv+row*2.0).rgb;
+    vec3 sun=normalize(u_detailSun);
+    float footprint=max(length(dFdx(local)),length(dFdy(local)));
+    float weight=1.0-smoothstep(.18,.8,footprint);
+    float relief=(dot(normal,sun)-sun.z)*.42;
+    vec3 halfVector=normalize(sun+vec3(0.0,0.0,1.0));
+    float sheen=pow(max(0.0,dot(normal,halfVector)),mix(36.0,8.0,orm.g))*(1.0-orm.g)*(.031+orm.b*.11);
+    vec3 result=clamp(color.rgb*(1.0+weight*((detail-.5)*.85+relief+(orm.r-.94)*.24))+
+        vec3(sheen*color.a*weight),0.0,color.a);
+    return vec4(result,color.a);
+}`;
 
   // gamekit:modules/rendering/paint-regions.js
   var MAX_PAINT_REGIONS = 8;
@@ -9539,14 +10611,14 @@ float w=meta.x<0.5?projected.z:1.0;gl_Position=vec4(projected.xy,(params.w+partD
         this.metrics.reusedTopologies++;
       }
       const VECTOR_TEXTURE = VECTOR_ROWS ? SLOT.vectorTexture : null;
-      const UNIFORMS2 = this.drawUniforms, TEXTURES = this.drawTextures, POSE_TEXTURES = PENDING.poseTextures, CALL = this.drawCall;
-      UNIFORMS2.u_projection = PENDING.projection;
-      UNIFORMS2.u_vectors = VECTOR_TEXTURE ? 6 : 0;
-      UNIFORMS2.u_vectorWidth = this.vectorWidth;
-      UNIFORMS2.u_geometryWidth = this.geometryWidth;
-      UNIFORMS2.u_programWidth = PENDING.poseProgramWidth;
-      UNIFORMS2.u_depthWrite = PENDING.depth.write ? 1 : 0;
-      UNIFORMS2.u_planeCount = PENDING.clip.count;
+      const UNIFORMS3 = this.drawUniforms, TEXTURES = this.drawTextures, POSE_TEXTURES = PENDING.poseTextures, CALL = this.drawCall;
+      UNIFORMS3.u_projection = PENDING.projection;
+      UNIFORMS3.u_vectors = VECTOR_TEXTURE ? 6 : 0;
+      UNIFORMS3.u_vectorWidth = this.vectorWidth;
+      UNIFORMS3.u_geometryWidth = this.geometryWidth;
+      UNIFORMS3.u_programWidth = PENDING.poseProgramWidth;
+      UNIFORMS3.u_depthWrite = PENDING.depth.write ? 1 : 0;
+      UNIFORMS3.u_planeCount = PENDING.clip.count;
       TEXTURES.length = 0;
       TEXTURES.push(
         this.geometryTexture ?? this.dummyTexture,
@@ -9909,7 +10981,7 @@ void main() {
     }
     return true;
   }
-  function shader(instanced, partCount, morphCount, clipped, nonScalingStroke, worldMode = false, poseTexture = false, paintRegionCount = 0, materials = false) {
+  function shader(instanced, partCount, morphCount, clipped, nonScalingStroke, worldMode = false, poseTexture = false, paintRegionCount = 0, materials = false, meshDetail = false) {
     const MATERIAL_INPUT = materials ? `attribute vec4 a_material; ${instanced ? "attribute" : "uniform"} vec4 i_extra;
 varying vec2 v_local; varying vec4 v_material; varying highp float v_time;` : "", MATERIAL_OUTPUT = materials ? "v_local=local;v_material=a_material;v_time=i_extra.x;" : "";
     const PAINT_INPUT = paintRegionCount ? `attribute float a_paintRegion;uniform vec4 u_paintRegions[${paintRegionCount + 1}];` : "", PAINT_COLOR = paintRegionCount ? "vec4 authored=a_color;vec4 paint=u_paintRegions[int(a_paintRegion)];authored.rgb=mix(authored.rgb,paint.rgb,paint.a);" : "", BASE_COLOR = paintRegionCount ? "authored" : "a_color";
@@ -9951,9 +11023,9 @@ if(dot(a_stroke.xy,a_stroke.xy)>0.5){
 }` : "";
       return `attribute vec2 a_position; attribute vec4 a_color; ${morphCount ? "attribute vec4 a_morph;" : ""} ${PART_INPUTS}
 ${WORLD_INPUTS}${WORLD_STROKE_INPUTS}${PAINT_INPUT}${MATERIAL_INPUT}
-uniform mat4 u_viewProjection; uniform vec4 u_color; varying vec4 v_color; ${clipped ? "varying vec2 v_position;" : ""}
+uniform mat4 u_viewProjection; uniform vec4 u_color; varying vec4 v_color; ${meshDetail ? "varying vec3 v_detail;" : ""} ${clipped ? "varying vec2 v_position;" : ""}
 void main(){${PART_SETUP}
-vec2 local=${LOCAL};${MATERIAL_OUTPUT}vec2 plane=${PART_POSE ? "vec2(dot(row0.xyz,vec3(local,1.0)),dot(row1.xyz,vec3(local,1.0)))" : "local"};
+vec2 local=${LOCAL};${meshDetail ? "v_detail=vec3(local,max(i_row1.w,i_row2.w));" : ""}${MATERIAL_OUTPUT}vec2 plane=${PART_POSE ? "vec2(dot(row0.xyz,vec3(local,1.0)),dot(row1.xyz,vec3(local,1.0)))" : "local"};
 vec3 world=vec3(dot(i_row0.xyz,vec3(plane,1.0)),dot(i_row1.xyz,vec3(plane,1.0)),dot(i_row2.xyz,vec3(plane,1.0)));
 vec4 projected=u_viewProjection*vec4(world,1.0);${clipped ? "v_position=world.xy;" : ""}${WORLD_STROKE}
 projected.z+=(i_params.w+${PART_POSE ? "pose.w" : "0.0"})*projected.w;gl_Position=projected;
@@ -9962,22 +11034,24 @@ ${PAINT_COLOR}vec4 color=mix(${BASE_COLOR}*u_color,u_color,i_row1.w);color.a*=i_
     }
     return `attribute vec2 a_position; attribute vec4 a_color; ${morphCount ? "attribute vec4 a_morph;" : ""} ${PART_INPUTS}
 ${INPUTS}${STROKE_INPUTS}${PAINT_INPUT}${MATERIAL_INPUT}
-uniform mat3 u_projection; varying vec4 v_color; ${clipped ? "varying vec2 v_position;" : ""}${STROKE_VARYING}
+uniform mat3 u_projection; varying vec4 v_color; ${meshDetail ? "varying vec3 v_detail;" : ""} ${clipped ? "varying vec2 v_position;" : ""}${STROKE_VARYING}
 void main(){${PART_SETUP}
-vec2 local=${LOCAL};${MATERIAL_OUTPUT}vec2 p=${PART_POSE ? "vec2(dot(row0.xyz,vec3(local,1.0)),dot(row1.xyz,vec3(local,1.0)))" : "local"};
+vec2 local=${LOCAL};${meshDetail ? "v_detail=vec3(local,max(i_row1.w,i_params.z));" : ""}${MATERIAL_OUTPUT}vec2 p=${PART_POSE ? "vec2(dot(row0.xyz,vec3(local,1.0)),dot(row1.xyz,vec3(local,1.0)))" : "local"};
 vec2 world=vec2(dot(i_row0.xyz,vec3(p,1.0)),dot(i_row1.xyz,vec3(p,1.0)));
 vec3 projected=u_projection*vec3(world,1.0);${clipped ? "v_position=world;" : ""}${STROKE_POSITION}
 gl_Position=vec4(projected.xy,(i_params.w+${PART_POSE ? "pose.w" : "0.0"})*projected.z,projected.z);
 ${PAINT_COLOR}vec4 color=mix(${BASE_COLOR}*i_color,i_color,i_row1.w);color.a*=i_row0.w${PART_POSE ? "*pose.z" : ""};
 color.rgb=mix(color.rgb,vec3(1.0),i_params.z);v_color=vec4(color.rgb*color.a,color.a);}`;
   }
-  function fragment(maxPlanes, clipped) {
+  function fragment(maxPlanes, clipped, meshDetail = false) {
+    const DETAIL = meshDetail ? MESH_DETAIL : "";
+    const COLOR = meshDetail ? "shadeMeshDetail(v_color)" : "v_color";
     if (!clipped) {
-      return "precision mediump float;varying vec4 v_color;void main(){gl_FragColor=v_color;}";
+      return `precision mediump float;varying vec4 v_color;${DETAIL}void main(){gl_FragColor=${COLOR};}`;
     }
     return `precision mediump float; varying vec4 v_color; varying vec2 v_position;
-uniform vec3 u_planes[${maxPlanes}]; uniform int u_planeCount;
-void main(){for(int i=0;i<${maxPlanes};i++){if(i>=u_planeCount)break;if(dot(u_planes[i],vec3(v_position,1.0))<0.0)discard;}gl_FragColor=v_color;}`;
+uniform vec3 u_planes[${maxPlanes}]; uniform int u_planeCount;${DETAIL}
+void main(){for(int i=0;i<${maxPlanes};i++){if(i>=u_planeCount)break;if(dot(u_planes[i],vec3(v_position,1.0))<0.0)discard;}gl_FragColor=${COLOR};}`;
   }
   function depthFragment(source) {
     return `uniform float u_depthWrite;
@@ -10339,54 +11413,82 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     poseStats() {
       return this.poseRenderer?.stats() ?? null;
     }
+    _detailTextures(mesh, uniforms, textures = NO_TEXTURES2) {
+      const DETAIL = this.meshDetail;
+      if (!DETAIL || mesh.materials) {
+        return textures;
+      }
+      const OUTPUT = this.detailTextures ??= [];
+      OUTPUT.length = 0;
+      for (const TEXTURE of textures) {
+        OUTPUT.push(TEXTURE);
+      }
+      uniforms.u_detailTexture = OUTPUT.length;
+      uniforms.u_detailRect = DETAIL.rect;
+      uniforms.u_detailRepeat = DETAIL.repeat;
+      uniforms.u_detailRowStep = DETAIL.rowStep;
+      uniforms.u_detailSun = DETAIL.sun;
+      OUTPUT.push(DETAIL.texture);
+      return OUTPUT;
+    }
     _pipeline(mesh, clipped, worldMode = false, poseMode = 0) {
-      const KEY = (((((mesh.partCount * 3 + mesh.morphCount) * 2 + (clipped ? 1 : 0)) * 2 + (mesh.hasNonScalingStroke ? 1 : 0)) * 2 + (worldMode ? 1 : 0)) * 3 + poseMode) * 9 + (mesh.paintRegionNames?.length ?? 0) + (mesh.materials?.count ?? 0) * 65536;
+      const DETAIL = Boolean(this.meshDetail && !mesh.materials);
+      const KEY = (((((mesh.partCount * 3 + mesh.morphCount) * 2 + (clipped ? 1 : 0)) * 2 + (mesh.hasNonScalingStroke ? 1 : 0)) * 2 + (worldMode ? 1 : 0)) * 3 + poseMode) * 9 + (mesh.paintRegionNames?.length ?? 0) + (mesh.materials?.count ?? 0) * 65536 + Number(DETAIL) * 2 ** 24;
       let pipeline = this.pipelines.get(KEY);
       if (pipeline) {
         return pipeline;
       }
-      const UNIFORMS2 = worldMode ? {
+      const UNIFORMS3 = worldMode ? {
         u_viewProjection: "matrix4fv",
         u_color: "4f"
       } : {
         u_projection: "matrix3fv"
       };
-      UNIFORMS2.u_depthWrite = "1f";
+      UNIFORMS3.u_depthWrite = "1f";
+      if (DETAIL) {
+        Object.assign(UNIFORMS3, {
+          u_detailTexture: "1i",
+          u_detailRect: "4f",
+          u_detailRepeat: "2f",
+          u_detailRowStep: "1f",
+          u_detailSun: "3f"
+        });
+      }
       if (clipped) {
-        Object.assign(UNIFORMS2, {
+        Object.assign(UNIFORMS3, {
           "u_planes[0]": "3fv",
           u_planeCount: "1i"
         });
       }
       if (clipped && worldMode && mesh.hasNonScalingStroke) {
-        UNIFORMS2.u_inverseViewProjection = "matrix4fv";
+        UNIFORMS3.u_inverseViewProjection = "matrix4fv";
       }
       if (mesh.hasNonScalingStroke) {
-        UNIFORMS2.u_strokeViewportSize = "2f";
+        UNIFORMS3.u_strokeViewportSize = "2f";
         if (clipped && !worldMode) {
-          UNIFORMS2.u_inverseProjection = "matrix3fv";
+          UNIFORMS3.u_inverseProjection = "matrix3fv";
         }
       }
       if (poseMode === 1) {
-        UNIFORMS2.u_poseTexture = "1i";
+        UNIFORMS3.u_poseTexture = "1i";
       } else if (poseMode === 2) {
-        Object.assign(UNIFORMS2, { u_program: "1i", u_state: "1i", u_overrides: "1i", u_programWidth: "1i" });
+        Object.assign(UNIFORMS3, { u_program: "1i", u_state: "1i", u_overrides: "1i", u_programWidth: "1i" });
       } else if (mesh.partCount > 1) {
-        UNIFORMS2["u_parts[0]"] = "4fv";
+        UNIFORMS3["u_parts[0]"] = "4fv";
       }
       if (mesh.paintRegionNames) {
-        UNIFORMS2["u_paintRegions[0]"] = "4fv";
+        UNIFORMS3["u_paintRegions[0]"] = "4fv";
       }
       if (mesh.materials) {
-        UNIFORMS2["u_materials[0]"] = "4fv";
-        UNIFORMS2.u_stitchField = "1i";
+        UNIFORMS3["u_materials[0]"] = "4fv";
+        UNIFORMS3.u_stitchField = "1i";
       }
       if (!this.instanced) {
         for (const NAME of worldMode ? ["i_row0", "i_row1", "i_row2", "i_params"] : ["i_row0", "i_row1", "i_color", "i_params"]) {
-          UNIFORMS2[NAME] = "4f";
+          UNIFORMS3[NAME] = "4f";
         }
         if (mesh.materials) {
-          UNIFORMS2.i_extra = "4f";
+          UNIFORMS3.i_extra = "4f";
         }
       }
       pipeline = this.device.createPipeline({
@@ -10400,11 +11502,12 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
             worldMode,
             poseMode,
             mesh.paintRegionNames?.length ?? 0,
-            Boolean(mesh.materials)
+            Boolean(mesh.materials),
+            DETAIL
           )
         ),
         fragment: depthFragment(
-          mesh.materials ? materialFragment(this.maxPlanes, clipped, mesh.materials.count) : fragment(this.maxPlanes, clipped)
+          mesh.materials ? materialFragment(this.maxPlanes, clipped, mesh.materials.count) : fragment(this.maxPlanes, clipped, DETAIL)
         ),
         stride: mesh.bufferStrideFloats * 4,
         ...this.instanced ? { instanceStride: mesh.instanceFloats * 4 } : {},
@@ -10422,7 +11525,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           ...this.instanced ? worldMode ? WORLD_INSTANCE_ATTRIBUTES : INSTANCE_ATTRIBUTES : [],
           ...this.instanced && mesh.materials ? [MATERIAL_INSTANCE_ATTRIBUTE] : []
         ],
-        uniforms: UNIFORMS2
+        uniforms: UNIFORMS3
       });
       this.pipelines.set(KEY, pipeline);
       return pipeline;
@@ -10741,7 +11844,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       }
       const STATE = this.alphaQueueState, MESH = STATE.mesh, PARTS = this.alphaQueueParts.subarray(0, MESH.partCount * 12);
       const INDEX_BUFFER_VARIANT = STATE.indexVariant === null ? null : MESH.indexVariants.get(STATE.indexVariant) ?? MESH.expressionIndices.get(STATE.indexVariant);
-      const PROJECTION = STATE.projection, CLIP = STATE.clip, PIPELINE = this._pipeline(MESH, CLIP.count > 0), UNIFORMS2 = {
+      const PROJECTION = STATE.projection, CLIP = STATE.clip, PIPELINE = this._pipeline(MESH, CLIP.count > 0), UNIFORMS3 = {
         u_projection: PROJECTION
       };
       this.planes.fill(0);
@@ -10749,22 +11852,23 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         this.planes.set(CLIP.values);
       }
       if (CLIP.count) {
-        Object.assign(UNIFORMS2, {
+        Object.assign(UNIFORMS3, {
           "u_planes[0]": this.planes,
           u_planeCount: CLIP.count
         });
       }
       if (MESH.paintRegionNames) {
-        UNIFORMS2["u_paintRegions[0]"] = this.paintState;
+        UNIFORMS3["u_paintRegions[0]"] = this.paintState;
       }
       if (MESH.partCount > 1) {
-        UNIFORMS2["u_parts[0]"] = PARTS;
+        UNIFORMS3["u_parts[0]"] = PARTS;
       }
       const INSTANCES = this.alphaQueueCount;
       this.device.uploadVertices(this.instanceBuffer, this.instances.subarray(0, INSTANCES * 16));
       this.metrics.instanceBytesUploaded += INSTANCES * 64;
+      const TEXTURES = this._detailTextures(MESH, UNIFORMS3);
       for (let run = 0; run < STATE.runs.length; run += 3) {
-        UNIFORMS2.u_depthWrite = Number(STATE.runs[run + 2]);
+        UNIFORMS3.u_depthWrite = Number(STATE.runs[run + 2]);
         this.device.draw({
           pipeline: PIPELINE,
           buffer: MESH.buffer,
@@ -10773,7 +11877,8 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           count: STATE.runs[run + 1],
           instanceBuffer: this.instanceBuffer,
           instances: INSTANCES,
-          uniforms: UNIFORMS2,
+          uniforms: UNIFORMS3,
+          textures: TEXTURES,
           depth: {
             test: STATE.depthTest,
             write: STATE.runs[run + 2],
@@ -11046,7 +12151,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           throw new RangeError("combined mesh and part depth must be in [-1,1]");
         }
       }
-      if (this.ordered && !WORLD_MODE && !mesh.hasNonScalingStroke && !mesh.materials && depthWriteAlphaThreshold === null && !depthWrite && !prefixCount && !forceColorPrefixCount && (POSE_DRAW?.kind === "program" || POSE_DRAW?.gpu === true || !POSE_DRAW && mesh.partCount === 1)) {
+      if (this.ordered && !this.meshDetail && !WORLD_MODE && !mesh.hasNonScalingStroke && !mesh.materials && depthWriteAlphaThreshold === null && !depthWrite && !prefixCount && !forceColorPrefixCount && (POSE_DRAW?.kind === "program" || POSE_DRAW?.gpu === true || !POSE_DRAW && mesh.partCount === 1)) {
         this._flushNative("orderedBoundary");
         const ORDERED = this.orderedDraw ??= {};
         ORDERED.matrices = matrices;
@@ -11447,17 +12552,17 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       if (clip.values) {
         this.planes.set(clip.values);
       }
-      const PIPELINE = this._pipeline(mesh, clip.count > 0), UNIFORMS2 = {
+      const PIPELINE = this._pipeline(mesh, clip.count > 0), UNIFORMS3 = {
         u_projection: projection
       };
       if (clip.count) {
-        Object.assign(UNIFORMS2, {
+        Object.assign(UNIFORMS3, {
           "u_planes[0]": this.planes,
           u_planeCount: clip.count
         });
       }
       if (mesh.hasNonScalingStroke) {
-        Object.assign(UNIFORMS2, {
+        Object.assign(UNIFORMS3, {
           u_strokeViewportSize: strokeSize,
           ...clip.count ? {
             u_inverseProjection: inverseStrokeProjection
@@ -11465,14 +12570,14 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         });
       }
       if (mesh.partCount > 1) {
-        UNIFORMS2["u_parts[0]"] = parts;
+        UNIFORMS3["u_parts[0]"] = parts;
       }
       if (mesh.paintRegionNames) {
-        UNIFORMS2["u_paintRegions[0]"] = this.paintState;
+        UNIFORMS3["u_paintRegions[0]"] = this.paintState;
       }
       if (!this.instanced) {
         for (let j = 0; j < 4; j++) {
-          UNIFORMS2[["i_row0", "i_row1", "i_color", "i_params"][j]] = this.instances.subarray(j * 4, j * 4 + 4);
+          UNIFORMS3[["i_row0", "i_row1", "i_color", "i_params"][j]] = this.instances.subarray(j * 4, j * 4 + 4);
         }
       } else {
         const INSTANCE = this.instances.subarray(0, 16);
@@ -11480,8 +12585,9 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         this.metrics.instanceBytesUploaded += INSTANCE.byteLength;
       }
       const INDEX_BUFFER = variant?.indexBuffer ?? mesh.indexBuffer;
+      const TEXTURES = this._detailTextures(mesh, UNIFORMS3);
       for (let run = 0; run < runs.length; run += 3) {
-        UNIFORMS2.u_depthWrite = Number(runs[run + 2]);
+        UNIFORMS3.u_depthWrite = Number(runs[run + 2]);
         this.device.draw({
           pipeline: PIPELINE,
           buffer: mesh.buffer,
@@ -11490,7 +12596,8 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           count: runs[run + 1],
           instanceBuffer: this.instanceBuffer,
           instances: 1,
-          uniforms: UNIFORMS2,
+          uniforms: UNIFORMS3,
+          textures: TEXTURES,
           depth: {
             test: depthTest,
             write: runs[run + 2],
@@ -11585,45 +12692,45 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         uniforms = {};
         this.pipelineUniforms.set(PIPELINE, uniforms);
       }
-      const UNIFORMS2 = uniforms;
+      const UNIFORMS3 = uniforms;
       if (WORLD_MODE) {
-        UNIFORMS2.u_viewProjection = PROJECTION;
-        UNIFORMS2.u_color = COLOR;
+        UNIFORMS3.u_viewProjection = PROJECTION;
+        UNIFORMS3.u_color = COLOR;
       } else {
-        UNIFORMS2.u_projection = PROJECTION;
+        UNIFORMS3.u_projection = PROJECTION;
       }
       if (CLIP.count) {
-        UNIFORMS2["u_planes[0]"] = this.planes;
-        UNIFORMS2.u_planeCount = CLIP.count;
+        UNIFORMS3["u_planes[0]"] = this.planes;
+        UNIFORMS3.u_planeCount = CLIP.count;
       }
       if (MESH.hasNonScalingStroke) {
-        UNIFORMS2.u_strokeViewportSize = STROKE_SIZE;
+        UNIFORMS3.u_strokeViewportSize = STROKE_SIZE;
         if (CLIP.count) {
           if (WORLD_MODE) {
-            UNIFORMS2.u_inverseViewProjection = INVERSE_VIEW_PROJECTION;
+            UNIFORMS3.u_inverseViewProjection = INVERSE_VIEW_PROJECTION;
           } else {
-            UNIFORMS2.u_inverseProjection = INVERSE_STROKE_PROJECTION;
+            UNIFORMS3.u_inverseProjection = INVERSE_STROKE_PROJECTION;
           }
         }
       }
       if (MESH.paintRegionNames) {
-        UNIFORMS2["u_paintRegions[0]"] = this.paintState;
+        UNIFORMS3["u_paintRegions[0]"] = this.paintState;
       }
       if (POSE_KIND === "program") {
-        UNIFORMS2.u_program = 0;
-        UNIFORMS2.u_state = 1;
-        UNIFORMS2.u_overrides = 2;
-        UNIFORMS2.u_programWidth = POSE_PROGRAM_WIDTH;
+        UNIFORMS3.u_program = 0;
+        UNIFORMS3.u_state = 1;
+        UNIFORMS3.u_overrides = 2;
+        UNIFORMS3.u_programWidth = POSE_PROGRAM_WIDTH;
       } else if (POSE_KIND === "matrix") {
-        UNIFORMS2.u_poseTexture = 0;
+        UNIFORMS3.u_poseTexture = 0;
       } else if (MESH.partCount > 1) {
-        UNIFORMS2["u_parts[0]"] = PARTS;
+        UNIFORMS3["u_parts[0]"] = PARTS;
       }
-      UNIFORMS2.u_depthWrite = Number(DEPTH_STATE.write);
-      const TEXTURES = MESH.materials ? this._materialTextures(POSE_TEXTURES) : POSE_TEXTURES ?? NO_TEXTURES2;
+      UNIFORMS3.u_depthWrite = Number(DEPTH_STATE.write);
+      const TEXTURES = MESH.materials ? this._materialTextures(POSE_TEXTURES) : this._detailTextures(MESH, UNIFORMS3, POSE_TEXTURES ?? NO_TEXTURES2);
       if (MESH.materials) {
-        UNIFORMS2["u_materials[0]"] = MESH.materials.table;
-        UNIFORMS2.u_stitchField = TEXTURES.length - 1;
+        UNIFORMS3["u_materials[0]"] = MESH.materials.table;
+        UNIFORMS3.u_stitchField = TEXTURES.length - 1;
       }
       const INSTANCE_UNIFORMS = WORLD_MODE ? MESH.materials ? WORLD_MATERIAL_INSTANCE_UNIFORMS : WORLD_INSTANCE_UNIFORMS : MESH.materials ? PLAIN_MATERIAL_INSTANCE_UNIFORMS : PLAIN_INSTANCE_UNIFORMS;
       const INSTANCE_FLOATS = MESH.instanceFloats;
@@ -11638,7 +12745,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           count: INDEX_COUNT,
           instanceBuffer: this.instanceBuffer,
           instances: this.count,
-          uniforms: UNIFORMS2,
+          uniforms: UNIFORMS3,
           textures: TEXTURES,
           depth: DEPTH_STATE,
           stencil: STENCIL_REF === null ? false : stencilEqual(STENCIL_REF)
@@ -11652,7 +12759,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       } else {
         for (let i = 0; i < this.count; i++) {
           for (let j = 0; j < INSTANCE_UNIFORMS.length; j++) {
-            UNIFORMS2[INSTANCE_UNIFORMS[j]] = INSTANCE_DATA.subarray(
+            UNIFORMS3[INSTANCE_UNIFORMS[j]] = INSTANCE_DATA.subarray(
               i * INSTANCE_FLOATS + j * 4,
               i * INSTANCE_FLOATS + j * 4 + 4
             );
@@ -11663,7 +12770,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
             indexBuffer: VARIANT?.indexBuffer ?? MESH.indexBuffer,
             first: FIRST_INDEX,
             count: INDEX_COUNT,
-            uniforms: UNIFORMS2,
+            uniforms: UNIFORMS3,
             textures: TEXTURES,
             depth: DEPTH_STATE,
             stencil: STENCIL_REF === null ? false : stencilEqual(STENCIL_REF)
@@ -13341,6 +14448,23 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       this.vector.beforeStencilChange = () => this.meshRenderer.flush("stencilChange");
       return this.meshRenderer;
     }
+    /** Scope a caller-owned albedo/normal/ORM atlas to native colored meshes only. */
+    withMeshDetail(detail, draw) {
+      this._frame();
+      const MESH = this.acquireMeshRenderer();
+      if (!detail || detail === MESH.meshDetail) {
+        return draw();
+      }
+      const PREVIOUS = MESH.meshDetail;
+      MESH.flush("meshDetailBoundary");
+      MESH.meshDetail = detail;
+      try {
+        return draw();
+      } finally {
+        MESH.flush("meshDetailBoundary");
+        MESH.meshDetail = PREVIOUS;
+      }
+    }
     /** Registers cleanup that `dispose()` runs, newest first, before it disposes the renderers it owns. */
     onDispose(callback) {
       if (typeof callback !== "function") {
@@ -13781,10 +14905,67 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   var DEFAULTS = Object.freeze([0, 0, 0, 1, 1, 1]);
   var EASE_CODES = Object.freeze({ linear: 0, inOutSine: 1, outQuad: 2 });
 
+  // gamekit:modules/rendering/data-png.js
+  var MAX_PIXELS = 4096 * 4096;
+
+  // gamekit:modules/rendering/pbr2d-renderer.js
+  var SHADOW_STEPS = Object.freeze([0, 4, 8, 16]);
+  var WORLD_STEPS = Object.freeze([0, 8, 16, 32]);
+  var CLEAR_HEIGHT = Object.freeze([0, 0, 0, 0]);
+  var LIGHTING_MODELS = Object.freeze(["pbr", "lit", "relief", "unlit"]);
+  var DEFAULT_MODELS = Object.freeze(["pbr"]);
+  var SPRITE_MODELS = Object.freeze(["relief"]);
+  var NEUTRAL_FILL = Object.freeze([1, 1, 1]);
+  var SPRITE_FILL = Object.freeze([0.8, 0.8, 0.8]);
+  var PROGRAM_RESOLVE2 = Object.freeze({ program: true });
+  var CORNERS2 = Float32Array.of(0, 0, 1, 0, 0, 1, 1, 1);
+  var QUAD_INDICES = Uint16Array.of(0, 1, 2, 2, 1, 3);
+  var ATTRIBUTES2 = [
+    { name: "a_corner", size: 2, offset: 0 },
+    ...["axes", "origin", "albedo", "normal", "ormh", "emissive", "layers", "color", "pbr", "emission"].map(
+      (name, i) => ({ name: "i_" + name, size: 4, offset: i * 16, source: "instance" })
+    )
+  ];
+  var UNIFORMS2 = {
+    u_projection: "matrix3fv",
+    u_colors: "1i",
+    u_data: "1i",
+    u_colorTexel: "2f",
+    u_dataTexel: "2f",
+    u_ambient: "3f",
+    u_lightCount: "1i",
+    u_lightPositionRadius: "4fv",
+    u_lightColorType: "4fv"
+  };
+  var UNLIT_UNIFORMS = {
+    u_projection: "matrix3fv",
+    u_colors: "1i",
+    u_colorTexel: "2f"
+  };
+  var POSE_PROGRAM_UNIFORMS = {
+    u_program: "1i",
+    u_state: "1i",
+    u_overrides: "1i",
+    u_programWidth: "1i"
+  };
+  var POSED_UNIFORMS = { ...UNIFORMS2, ...POSE_PROGRAM_UNIFORMS };
+  var UNLIT_POSED_UNIFORMS = { ...UNLIT_UNIFORMS, ...POSE_PROGRAM_UNIFORMS };
+  var WHITE5 = Object.freeze([1, 1, 1, 1]);
+  var WHITE_RGB = Object.freeze([1, 1, 1]);
+  var BLACK2 = Object.freeze([0, 0, 0]);
+  var EMPTY_LIGHTS = Object.freeze([]);
+
+  // gamekit:modules/rendering/post-process-2d.js
+  var QUAD = Float32Array.of(0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1);
+  var TONES = Object.freeze({ none: 0, reinhard: 1, filmic: 2 });
+
   // numori-gamekit-core.js
   globalThis.NumoriGameKit = Object.freeze({
     createLoop,
+    FramePacer,
     UniformGrid,
+    ByteBuffer,
+    createValueCodec,
     SeededPRNG,
     statelessRandom,
     tickTime,
@@ -13798,7 +14979,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   });
 })();
 
-// Physics adapter generated from GameKit dist c864b689c0e9ee89470e842fff14b8660694ab21.
+// Physics adapter generated from GameKit dist 2e01f216b3bfac6ccd545fba0064d79e7280635e.
 globalThis.NumoriPhysicsSDK = Object.freeze({
   ...(() => {
 // modules/geometry/math.js

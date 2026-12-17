@@ -23,27 +23,33 @@
 
 ## 코어 번들 재현
 
-기준은 GameKit 0.67.5의 [소스 `ee9b747d`](https://github.com/byh-playground/bloom-gamekit/tree/ee9b747d5a403536dcdb35f6470ec3c29da112a1)와 [배포 커밋 `c864b689`](https://github.com/byh-playground/bloom-gamekit/tree/c864b689c0e9ee89470e842fff14b8660694ab21)이다. `gamekit-core.js`에는 위 표의 루프·보간·시간·공간·난수·카메라·렌더링 API를 `NumoriGameKit` 전역으로 노출한다. 생성 스크립트는 고정된 Git 객체를 읽으며 소스의 package-lock에 지정된 esbuild 0.28.2를 사용한다.
+기준은 GameKit 0.69.3의 [소스 `92f8d790`](https://github.com/byh-playground/bloom-gamekit/tree/92f8d7907baf11fd66f280fa56eb73f1ec9c5617)와 [배포 커밋 `2e01f216`](https://github.com/byh-playground/bloom-gamekit/tree/2e01f216b3bfac6ccd545fba0064d79e7280635e)이다. 소스·배포 커밋과 배포 매니페스트 해시는 [tools/gamekit-release.mjs](../tools/gamekit-release.mjs) 한 곳에서 관리한다.
 
-두 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 도구를 설치한 뒤 넘모리 폴더에서 실행한다. 아래의 체크아웃 위치는 자신의 경로로 바꾼다.
+두 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 잠긴 esbuild를 설치한 뒤 넘모리 폴더에서 실행한다.
 
 ```sh
 node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check
 ```
 
-갱신할 때는 생성 스크립트의 `sourceCommit`과 `distCommit`을 바꾸고 `--check` 없이 실행한다. 이 명령은 물리 모듈 원본, PWA 모듈 및 배포 매니페스트도 갱신한다. 코어 본체의 SHA-256은 `1eef87b11869959898cfd23807492d50454167f39ac474126d642fffd477c3e6`이다.
+갱신은 릴리스 핀을 바꾸고 `--check`를 빼서 실행한다. 코어·물리·전송·PWA가 한 번에 재생성되며, 배포 모듈은 공식 매니페스트의 SHA-256을 확인한다. 코어는 소스의 공개 API만 `NumoriGameKit` 전역으로 노출하고, 배포 파일은 직접 수정하지 않는다.
 
 표시 계층은 GameKit의 공개 스키마와 `capture`/`frame` 계약을 사용한다. 경기 규칙과 네트워크 watermark 정책은 넘모리가 소유하며, 공통 모듈에 게임별 분기를 추가하지 않는다.
 
 ## 전송 번들
 
-전송 모듈은 GameKit 0.67.58의 [소스](https://github.com/byh-playground/bloom-gamekit/tree/353b95217767e2f01e532c85253dbf2a8bee0613/modules/transport)와 [배포 번들](https://github.com/byh-playground/bloom-gamekit/blob/a30f57e414a08f8d65f2289ef0bea1fe57249cf4/transport.js)을 사용한다. `python tools/vendor_transport.py ../bloom-gamekit`으로 배포 번들의 SHA-256을 확인하고 클래식 스크립트에 묶는다.
+전송 번들은 공용 `transport.js` 배포 파일을 그대로 가져와 사용하는 공개 API만 클래식 스크립트 전역 `NumoriGameKitTransport`로 연결한다. 방 연결과 `RTCDataChannel`은 브라우저 창에 둔다. GameKit 공통 패킷 브리지가 같은 대전 프로토콜을 Worker의 경기 권위로 중계한다.
 
 `network.js`는 공용 매처에 게임 코드 `numori`, 방 호환 버전, 수식 모드를 전달한다. 매처가 배정한 네임스페이스와 방 코드는 해당 대전에만 쓰고 친구 초대는 기존 `bloom-numori` 네임스페이스를 유지한다. 두 경로 모두 실제 경기와 게스트 표시 정보 교환은 WebRTC 앱 채널에서 진행한다.
 
+## 단일 시뮬레이션 권위
+
+`simulation-runtime.mjs` 한 곳이 싱글·1대1 경기의 기존 `NumoriMatch`를 실행한다. 같은 10 TPS, 주문·워터마크·체크포인트·캠페인 진행 규칙을 두 경로에 적용한다. GameKit Simulation Host가 SAB Worker, Transferable Worker, inline을 환경에 맞게 선택한다. 메인에는 입력·편집기·읽기 전용 조회·보간·렌더·오디오·스토리지 투영만 남긴다. 렌더 레인의 바이트는 표시 모델과 HUD 값만 담으며 경기 복구나 전투 판정에 쓰이지 않는다.
+
+`python pack.py`로 내보낸 단일 HTML은 같은 Runtime Module을 Blob으로 담고 GameKit inline adapter를 사용한다. 단일 파일도 별도 시뮬레이션을 구현하지 않는다.
+
 ## PWA
 
-코어와 같은 배포 커밋의 `pwa.js`, `pwa-build.mjs` 및 `manifest.json` 원본을 보관한다. `tools/pwa.mjs`는 고정된 배포 매니페스트와 두 번들의 SHA-256을 확인한 후 실행한다.
+코어와 같은 배포 커밋의 생성기와 매니페스트를 사용한다. Pages 준비 단계에서 공용 `buildPwaRelease`로 게시본의 JS·CSS 요청에 릴리스 키와 무결성 해시를 생성한다. 작업용 `index.html`과 `pack.py`의 단일 HTML은 변환하지 않는다.
 
 
 ## 전장 GPU 배치

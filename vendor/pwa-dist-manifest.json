@@ -3,11 +3,11 @@
   "modules": [
     {
       "file": "interpolation.js",
-      "sha256": "7f4f871f2a560f98c1c2bc23238db2d4faf310136611aed7080f23976d8b9322"
+      "sha256": "a84598c3af4dcf6452e101cf182f989ecedd65ee0c311c9ec103ea0b6da17e7f"
     },
     {
       "file": "rendering.js",
-      "sha256": "0a8800a552a5488a97d17bdf21b3002e73c79d1cbb32efa084bab920ac8cb94f"
+      "sha256": "8a3e7e614f6be4206d15a4b04e0557f3625ef7f2e28d303087bb9fe71bb76066"
     },
     {
       "file": "vector-assets.js",
@@ -19,15 +19,23 @@
     },
     {
       "file": "input.js",
-      "sha256": "a969755a39702723b35b6a1503e9b2e53a431ea91845017474c979752fdfb51f"
+      "sha256": "53bbd42847f98041c2a1ca5ca07f943a46b7a08d854df4c87eef6875d24f3eaa"
     },
     {
       "file": "deterministic.js",
-      "sha256": "270b8124ce6c4357667592d4c497bce6a64efb1d7886171d76d2803ac91cf4fd"
+      "sha256": "fa267aa2732e6cad497d642e4fbe651441aca281c288df02ef517b7bae264e5b"
     },
     {
       "file": "simloop.js",
-      "sha256": "3406ead823b166fa5f2ad8e1e1d8690d893990cc1321872901daa2e9284cea66"
+      "sha256": "23cfcb095301015c6237a753bedebb24fbba159dcda258b11ec3f0b88258e285"
+    },
+    {
+      "file": "simulation-host.js",
+      "sha256": "a8cfd1a14676dc494356338ba107eda504b0d1464176bd122f8c27d576a70bf1"
+    },
+    {
+      "file": "simulation-host-worker.js",
+      "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
     },
     {
       "file": "work-scheduler.js",
@@ -51,11 +59,23 @@
     },
     {
       "file": "transport.js",
-      "sha256": "883db0ae044214a9cee89adefb454d83afde004a29a3360557950856252c3868"
+      "sha256": "f9a50846ff8d4f2010ac6d5151632fd9a7676f8a2b6961e997815a6179e3f074"
     },
     {
       "file": "game-server.js",
-      "sha256": "c8835185776af2b52419f4eea8e773c920a57c5e3c3050386033250c2ba3302b"
+      "sha256": "77c19acf13aa7761c8530375fde8acaf398726d3f3ccd5bd205ab4980de597a5"
+    },
+    {
+      "file": "game-server-cloudflare.js",
+      "sha256": "2498eb33c6267e8b238f0d4326346ac34ffc82db3a1cce3dbc519a0bcc56a2c4"
+    },
+    {
+      "file": "region-sync.js",
+      "sha256": "4263573a32a95ce53b748213ccd28ee51630265e030aa981bef77c7bfd9f5edd"
+    },
+    {
+      "file": "multiplayer.js",
+      "sha256": "d1cc3f20879b92f8013ced2027cdfc5af7d48daa80d8e96b86fc8035331a659f"
     },
     {
       "file": "replay.js",
@@ -63,7 +83,7 @@
     },
     {
       "file": "rollback.js",
-      "sha256": "de9aa5e0a52b32d41f89c95293a885b95540d474040ab6d75f51439e78a829e2"
+      "sha256": "342d3735cfb59fd3fa4126a295634183fe05eeb2838341a80afb8f4bc26ad7b2"
     },
     {
       "file": "camera.js",
@@ -75,11 +95,15 @@
     },
     {
       "file": "hud.js",
-      "sha256": "bff21389e30f4c89b096977a5bf06988e0c6a1a5e58b51fea69779c50def33c2"
+      "sha256": "70fea171652793bde8e0c465912b67362638bb78e8f44806a10d1c0315bd62e7"
+    },
+    {
+      "file": "emotes.js",
+      "sha256": "fe8523ab6890156025c1e06bd98824846398ca19362be6e95d7feb16e17b3992"
     },
     {
       "file": "debug-tools.js",
-      "sha256": "a0856426d7602ae54cbfd98923a26a03cab39009955311b9a168d27f31019373"
+      "sha256": "96b9093223d84938633ff70fdec2234c443b0dc6462b4f06341986cb42b4dad5"
     },
     {
       "file": "audio.js",
@@ -107,7 +131,7 @@
     },
     {
       "file": "pixel-physics.js",
-      "sha256": "8df724777ae1c492a0b78f1f7bfbb8bd25d8238de605960c13446bd842425fd9"
+      "sha256": "eeb7a49d1f2f8213c6b9e19f6cacc93a93cd662df4a267836ca7a3bb2ae8196e"
     },
     {
       "file": "bm.js",
@@ -143,7 +167,7 @@
     },
     {
       "file": "pwa.js",
-      "sha256": "295b5918d9c6c92d2b973496019bb4c108dd36372ea93af55d1e5eccb4259b97"
+      "sha256": "02a6dfc400fcdae847b6e5dfc0ec19ecbe8144ecf77ecfe15f20981310693022"
     },
     {
       "file": "boot.js",
@@ -159,15 +183,15 @@
     },
     {
       "file": "tech-tree.js",
-      "sha256": "6653862be39a3a399522fa43d0ca169a6eb4064f0577260d8bd0a6491d2e8c16"
+      "sha256": "5b5deffe494abb675ebaa860b0aa07ff0f5cab9fe21be0af5d8f4d5b1b0893db"
     },
     {
       "file": "three-kit.js",
-      "sha256": "ba9f09f2c22c31a4425611b71653f157a7408b2caf1c21a24eaf346014f4a2e4"
+      "sha256": "d60d90ebe38b0b30b9509ba8d3cfe22edbca3148f9484872924fb0c940841499"
     },
     {
       "file": "pwa-build.mjs",
-      "sha256": "f4f213c2bec77e4cce2c6fa64434d127b09d382f75b487c9a55750bac1bea80f"
+      "sha256": "987073c67cc6637f69e49205ddc721ea2d9fed66efb22b7166d957bc0caf5339"
     },
     {
       "file": "boot-build.mjs",

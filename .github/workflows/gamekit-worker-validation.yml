@@ -1,0 +1,28 @@
+name: GameKit Worker actual room
+on:
+    pull_request:
+        branches: [main]
+permissions:
+    contents: read
+jobs:
+    room:
+        runs-on: ubuntu-latest
+        timeout-minutes: 6
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: npx playwright install chromium --with-deps
+            - name: Exercise the staged Pages app with actual browser WebRTC
+              run: |
+                  python3 tools/pages-source.py "$RUNNER_TEMP/sites/bloom-numori"
+                  python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/sites" &
+                  server=$!
+                  trap 'kill "$server"' EXIT
+                  curl --silent --fail --retry 5 --retry-all-errors -o /dev/null http://127.0.0.1:8765/bloom-numori/
+                  timeout 170s node qa/gamekit-simulation-playwright.mjs

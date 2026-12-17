@@ -22,6 +22,7 @@ const gameGlobals = {
     NumoriNetwork: 'readonly',
     NumoriPeerSeries: 'readonly',
     NumoriPresentation: 'readonly',
+    NumoriSimulationFrame: 'readonly',
     NumoriRigData: 'readonly',
     NumoriVersion: 'readonly',
     NumoriWorld: 'readonly',
@@ -55,7 +56,7 @@ export default [
         languageOptions: { sourceType: 'script' },
     },
     {
-        files: ['pwa.js'],
+        files: ['pwa.js', 'simulation-assets.js', 'simulation-client.js', 'game.js'],
         languageOptions: { sourceType: 'module' },
     },
     {

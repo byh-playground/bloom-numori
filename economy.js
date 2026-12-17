@@ -348,9 +348,10 @@
         return null;
     }
 
+    const reviewCaches = new WeakMap();
+
     class Economy {
         #formulaPreset = null;
-        #reviewCache = [null, null];
         #aiView = null;
         #aiDraft = null;
         #lastAIInput = '';
@@ -769,6 +770,7 @@
             s.targets.summon = best?.r.value ?? null;
         }
         summonHint(side, reserved = {}) {
+            const preset = FormulaModes.get(this.formulaMode);
             const { inventory, targets, summonWitness } = this.sides[side];
             const goal = targets.summon;
             if (!summonRange(goal)) return null;
@@ -778,14 +780,13 @@
             const witness = summonWitness && math.evaluate(summonWitness);
             if (
                 math.matches(witness, goal) &&
-                (!this.#formulaPreset ||
-                    FormulaModes.accepts(this.#formulaPreset, summonWitness)) &&
+                (!preset?.operator || FormulaModes.accepts(preset, summonWitness)) &&
                 Object.entries(witness.cost).every(([key, n]) => stock[key] >= n)
             )
                 return summonWitness;
 
-            if (this.#formulaPreset) {
-                for (const { ast, r } of FormulaModes.pairs(this.#formulaPreset, stock))
+            if (preset?.operator) {
+                for (const { ast, r } of FormulaModes.pairs(preset, stock))
                     if (math.matches(r, goal)) return ast;
                 return null;
             }
@@ -803,7 +804,8 @@
         // Read-only feedback after an exact answer. Search the shortest stocked
         // solution within the same three-digit-block limit as goal generation.
         summonReview(side, result, reserved = {}) {
-            if (this.#formulaPreset) return null;
+            const preset = FormulaModes.get(this.formulaMode);
+            if (preset?.operator) return null;
             const s = this.sides[side];
             const goal = s.targets.summon;
             const M = MathCore;
@@ -814,7 +816,9 @@
                 goal,
                 ...keys.map((key) => Math.min(3, Math.max(0, stock[key] || 0))),
             ].join('/');
-            const previous = this.#reviewCache[side];
+            let cache = reviewCaches.get(this);
+            if (!cache) reviewCaches.set(this, (cache = [null, null]));
+            const previous = cache[side];
             if (previous?.signature === signature && previous.witness === s.summonWitness)
                 return previous.ast;
             const count = (value) => Object.values(value.cost).reduce((sum, n) => sum + n, 0);
@@ -829,7 +833,7 @@
                 usable && (!best || count(witness) <= count(best.result))
                     ? s.summonWitness
                     : (best?.ast ?? null);
-            this.#reviewCache[side] = { signature, witness: s.summonWitness, ast };
+            cache[side] = { signature, witness: s.summonWitness, ast };
             return ast;
         }
         preview(
@@ -841,6 +845,7 @@
             forHold = false,
             unitType = null,
         ) {
+            const preset = FormulaModes.get(this.formulaMode);
             const M = globalThis.MathCore,
                 s = this.sides[side];
             const adult = this.adultMode && side === 0;
@@ -878,7 +883,7 @@
             if (!result.ok) return fail(result.error || '식을 완성하세요.');
             if (!ACTIONS.includes(type)) return fail('출격 대상을 선택하세요.');
             if (s.research) return fail('연구 진행 중에는 출격 수식을 제출할 수 없어요.');
-            if (this.#formulaPreset && !FormulaModes.accepts(this.#formulaPreset, ast))
+            if (preset?.operator && !FormulaModes.accepts(preset, ast))
                 return fail(FIXED_FORMULA_ERROR);
             if (!Object.hasOwn(this.battle.layout.routes, route))
                 return fail('이 스테이지에 존재하지 않는 전선이에요.');
@@ -1323,7 +1328,8 @@
             return supported;
         }
         researchDuration(level) {
-            if (this.#formulaPreset) return FormulaModes.researchDurationsMs[level - 1];
+            if (FormulaModes.get(this.formulaMode)?.operator)
+                return FormulaModes.researchDurationsMs[level - 1];
             return level === 3
                 ? this.config.researchFinalQuestionMs
                 : this.config.researchQuestionMs;
@@ -1898,6 +1904,34 @@
         );
     }
     researchCandidates();
+    // Bind the same pure query implementations to a projected UI view, never construct
+    // an Economy (RNG, reservations or authority) in the presentation layer.
+    Economy.view = (battle, initial) =>
+        Object.assign(
+            Object.create(
+                Object.freeze(
+                    Object.fromEntries(
+                        [
+                            'accessible',
+                            'allocation',
+                            'equalsState',
+                            'heldCount',
+                            'preview',
+                            'researchCost',
+                            'researchDuration',
+                            'researchStock',
+                            'summonHint',
+                            'summonReview',
+                        ].map((key) => [key, Economy.prototype[key]]),
+                    ),
+                ),
+            ),
+            initial,
+            {
+                battle,
+                curriculum: initial.adultMode ? globalThis.NumoriAdult : globalThis.NumoriKids,
+            },
+        );
     Economy.researchMatches = researchMatches;
     Economy.summonClue = (ast, goal) => largeGoalPattern(ast, goal)?.clue ?? null;
     Economy.holdSlots = HOLD_SLOTS;

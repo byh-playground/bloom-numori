@@ -1346,7 +1346,7 @@
     };
     function mount(container, options = {}) {
         const presentation = globalThis.NumoriPresentation.create({
-            tickRate: NumoriMatch.tickRate,
+            tickRate: Battle.settings.tickRate,
             role: options.role,
         });
         const localSide = options.localSide ?? 0;

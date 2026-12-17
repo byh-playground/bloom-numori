@@ -1,5 +1,4 @@
-// BLOOM GameKit 1:1 WebRTC transport, source 353b95217767e2f01e532c85253dbf2a8bee0613, dist a30f57e414a08f8d65f2289ef0bea1fe57249cf4.
-// All original code by bloom-gamekit. Regenerate with tools/vendor_transport.py.
+// Generated from GameKit dist 2e01f216b3bfac6ccd545fba0064d79e7280635e. See vendor/README.md.
 var NumoriGameKitTransport = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -19,9 +18,9 @@ var NumoriGameKitTransport = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // entry.mjs
-  var entry_exports = {};
-  __export(entry_exports, {
+  // numori-gamekit-transport.js
+  var numori_gamekit_transport_exports = {};
+  __export(numori_gamekit_transport_exports, {
     checkOneToOneQueue: () => checkOneToOneQueue,
     createGuestProfile: () => createGuestProfile,
     createNostrRoom: () => createNostrRoom,
@@ -31,7 +30,7 @@ var NumoriGameKitTransport = (() => {
     formatGuestDisplayTag: () => formatGuestDisplayTag
   });
 
-  // transport.mjs
+  // gamekit:transport.js
   var NOW_MS = () => globalThis.performance?.now() ?? Date.now();
   function integer(value, name, min = 0, max = 4294967295) {
     if (!Number.isSafeInteger(value) || value < min || value > max) {
@@ -2648,5 +2647,5 @@ var NumoriGameKitTransport = (() => {
       }
     });
   }
-  return __toCommonJS(entry_exports);
+  return __toCommonJS(numori_gamekit_transport_exports);
 })();

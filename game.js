@@ -126,7 +126,7 @@
             ' · 프레임 간격 p95 ' +
             p95 +
             ' · 시뮬 ' +
-            NumoriMatch.tickRate +
+            Battle.settings.tickRate +
             ' TPS · 표시 버퍼 ' +
             world.presentationStats.delayMs +
             'ms';
@@ -142,13 +142,13 @@
     function setPaused(value) {
         if (paused === value) return;
         paused = value;
-        loop?.resetTiming();
+        match?.pause(value || learningHold);
         if (world && lastFrame) world.setPaused(value || learningHold, lastFrame);
     }
     function setLearningHold(value) {
         if (learningHold === value) return;
         learningHold = value;
-        loop?.resetTiming();
+        match?.pause(paused || value);
         if (world && lastFrame) world.setPaused(paused || value, lastFrame);
     }
     function closePractice() {
@@ -779,23 +779,24 @@
             !kids &&
             answerPresets.has(aiFormulaMode.value) &&
             answerPresets.get(aiFormulaMode.value) === formulaMode;
-        const instance = NumoriMatch.create({
-            role,
-            seed,
-            difficulty: kids || tutorial ? 'easy' : level,
-            formulaMode,
-            gentleStart:
-                role === 'solo' &&
-                !tutorial &&
-                !kids &&
-                !answerMode &&
-                globalThis.NumoriFTUE.firstTime(params),
-            researchPractice: role === 'solo' && tutorial && !kids,
-            kidsMode: role === 'solo' && kids,
-            learningStage: stage,
-            learningProfile: kids ? learningProfile() : {},
+        const instance = globalThis.NumoriSimulation({
+            init: {
+                role,
+                seed,
+                difficulty: kids || tutorial ? 'easy' : level,
+                formulaMode,
+                gentleStart:
+                    role === 'solo' &&
+                    !tutorial &&
+                    !kids &&
+                    !answerMode &&
+                    globalThis.NumoriFTUE.firstTime(params),
+                researchPractice: role === 'solo' && tutorial && !kids,
+                kidsMode: role === 'solo' && kids,
+                learningStage: stage,
+                learningProfile: kids ? learningProfile() : {},
+            },
             send,
-            reservations: (side) => (side === localSide ? (editor?.reservations() ?? {}) : {}),
             onStart: () => {
                 if (match !== instance) return;
                 loadArt()
@@ -1083,68 +1084,60 @@
                   onOpeningEnd: () => world.finishFirstDeployment(),
                   guided: economy.freeCampaign,
                   practice: economy.researchPractice,
+                  preparePractice: (kind, reserved) => instance.preparePractice(kind, reserved),
                   fixedOperator: formulaMode.operator,
               })
             : null;
         $('#guide').hidden = !ftue;
         hud();
-        const input = new Uint8Array(0);
-        let presentationReady = false;
-        loop = NumoriGameKit.createLoop({
-            session: {
-                profile: { tickRate: NumoriMatch.tickRate, maxCatchupSteps: 4 },
-                get pace() {
-                    return instance.pace;
-                },
-                poll() {},
-                releaseInput() {},
-                advance() {
-                    return step();
-                },
-            },
-            frame: { minHz: 60 },
-            backlogPolicy: 'defer',
-            getInput: () => input,
-            canAdvance: () => !paused && !learningHold && battle.winner < 0,
-            onAdvance(result, submission, tickTimeMs) {
-                if (result.status !== 'advanced') return;
-                world.capture(currentScene(), tickTimeMs);
-                presentationReady = true;
-            },
-            render: ({ frameTimeMs: t }) => {
-                if (!presentationReady) {
-                    world.resetPresentation(currentScene(), t);
-                    presentationReady = true;
-                }
-                world.render(
-                    currentScene(),
-                    lastFrame ? Math.min(0.12, (t - lastFrame) / 1000) : 0,
-                    t,
-                );
-                updateCombinationReceipt();
-                showMeter(t, lastFrame ? t - lastFrame : 0);
-                lastFrame = t;
-                if (battle.winner >= 0 && !endShown) result();
-                if (t - lastHud > 180) {
-                    hud();
-                    lastHud = t;
-                }
-                if (!paused && !learningHold && battle.winner < 0) audio.music(battle.time);
-            },
-        });
-        loop.start();
-    }
-    function step() {
-        if (paused || learningHold || battle.winner >= 0) return { status: 'held' };
-        const progress = match.step();
-        if (progress.status === 'advanced') ftue?.advanceOpening();
-        if (kidsMode) syncLearning();
-        if (receiptUntil && battle.time >= receiptUntil) {
-            $('#launchReceipt').hidden = true;
-            receiptUntil = 0;
+        world.resetPresentation(currentScene(), performance.now());
+        let lastRenderedTick = battle.tick;
+        let lastReservations = '';
+        const pacer = new NumoriGameKit.FramePacer({ minHz: 60 });
+        let animation = 0;
+        function paint(t) {
+            animation = requestAnimationFrame(paint);
+            if (!pacer.accept(t)) return;
+            instance.readFrame();
+            if (lastRenderedTick !== battle.tick) {
+                lastRenderedTick = battle.tick;
+                world.capture(currentScene(), t);
+                ftue?.advanceOpening();
+                if (kidsMode) syncLearning();
+            }
+            const reservations = editor?.reservations() ?? {};
+            const signature = JSON.stringify(reservations);
+            if (lastReservations !== signature) {
+                lastReservations = signature;
+                instance.reservations(reservations);
+            }
+            if (receiptUntil && battle.time >= receiptUntil) {
+                $('#launchReceipt').hidden = true;
+                receiptUntil = 0;
+            }
+            world.render(currentScene(), lastFrame ? Math.min(0.12, (t - lastFrame) / 1000) : 0, t);
+            updateCombinationReceipt();
+            showMeter(t, lastFrame ? t - lastFrame : 0);
+            lastFrame = t;
+            if (battle.winner >= 0 && !endShown) result();
+            if (t - lastHud > 180) {
+                hud();
+                lastHud = t;
+            }
+            if (!paused && !learningHold && battle.winner < 0) audio.music(battle.time);
         }
-        if (battle.winner >= 0) result();
-        return progress;
+        loop = {
+            start() {
+                if (!animation) animation = requestAnimationFrame(paint);
+            },
+            stop() {
+                cancelAnimationFrame(animation);
+                animation = 0;
+                pacer.rebase();
+            },
+        };
+        loop.start();
+        instance.pause(false);
     }
     const enemyTower = (route) => battle.towers[1 - localSide][route];
     const towerGoalProgress = () => (enemyTower(rematchGoal).hp <= 0 ? '1/1' : '0/1');
@@ -1922,12 +1915,8 @@
             get loop() {
                 return loop;
             },
-            advance(n) {
-                for (let i = 0; i < n && battle?.winner === -1; i++) step();
-                if (battle) {
-                    world.resetPresentation(currentScene(), lastFrame);
-                    hud();
-                }
+            get simulationMode() {
+                return match?.mode;
             },
         };
 })();

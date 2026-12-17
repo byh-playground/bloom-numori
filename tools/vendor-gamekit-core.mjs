@@ -1,4 +1,4 @@
-/** Rebuild the offline classic bundle from immutable GameKit git objects. */
+/** Rebuild all vendored GameKit files from immutable upstream git objects. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -6,8 +6,7 @@ import { createRequire } from 'node:module';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const sourceCommit = 'ee9b747d5a403536dcdb35f6470ec3c29da112a1';
-const distCommit = 'c864b689c0e9ee89470e842fff14b8660694ab21';
+import { sourceCommit, distCommit, manifestSHA256 } from './gamekit-release.mjs';
 const checkout = process.argv[2];
 const checkOnly = process.argv[3] === '--check';
 if (!checkout || (process.argv[3] && !checkOnly) || process.argv.length > 4) {
@@ -23,6 +22,9 @@ function readDist(file) {
 }
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const manifestBytes = readDist('manifest.json');
+if (sha256(manifestBytes) !== manifestSHA256) {
+    throw new Error('GameKit distribution manifest differs from the pinned release.');
+}
 const distManifest = JSON.parse(manifestBytes);
 function readVerifiedDist(file) {
     const bytes = readDist(file);
@@ -38,16 +40,17 @@ if (esbuild.version !== lock.packages['node_modules/esbuild'].version) {
     throw new Error('Use the esbuild version in the pinned GameKit package-lock.json.');
 }
 const entry = `
-import { createLoop } from './modules/simloop/index.js';
+import { createLoop, FramePacer } from './modules/simloop/index.js';
 import { UniformGrid } from './modules/spatial/index.js';
-import { SeededPRNG, statelessRandom } from './modules/deterministic/utilities.js';
+import { ByteBuffer, SeededPRNG, statelessRandom } from './modules/deterministic/utilities.js';
 import { tickTime } from './modules/deterministic/tick-time.js';
+import { createValueCodec } from './modules/deterministic/value-codec.js';
 import { PresentationRuntime, RenderObject } from './modules/interpolation/index.js';
 import { CameraViewport, OrthographicProjection } from './modules/camera/index.js';
 import { WebGLDevice, VectorContext, TextureAtlasArray } from './modules/rendering/index.js';
 
 globalThis.NumoriGameKit = Object.freeze({
-    createLoop, UniformGrid, SeededPRNG, statelessRandom, tickTime, PresentationRuntime, RenderObject,
+    createLoop, FramePacer, UniformGrid, ByteBuffer, createValueCodec, SeededPRNG, statelessRandom, tickTime, PresentationRuntime, RenderObject,
     CameraViewport, OrthographicProjection, WebGLDevice, VectorContext, TextureAtlasArray,
 });
 `;
@@ -103,8 +106,43 @@ const generated =
     'globalThis.NumoriPhysicsSDK = Object.freeze({\n' +
     physics.map(({ bytes }) => '  ...(() => {\n' + wrap(bytes) + '\n  })(),\n').join('') +
     '});\n';
+const transport = await esbuild.build({
+    stdin: {
+        contents: `export {
+            createNostrRoom, createNostrSignaler, checkOneToOneQueue, findOneToOneRoom,
+            createGuestProfile, exchangeGuestProfiles, formatGuestDisplayTag,
+        } from 'gamekit-transport';`,
+        sourcefile: 'numori-gamekit-transport.js',
+    },
+    plugins: [
+        {
+            name: 'pinned-transport',
+            setup(build) {
+                build.onResolve({ filter: /^gamekit-transport$/ }, () => ({
+                    path: 'transport.js',
+                    namespace: 'gamekit',
+                }));
+                build.onLoad({ filter: /^transport\.js$/, namespace: 'gamekit' }, () => ({
+                    contents: readVerifiedDist('transport.js'),
+                    loader: 'js',
+                }));
+            },
+        },
+    ],
+    bundle: true,
+    format: 'iife',
+    globalName: 'NumoriGameKitTransport',
+    platform: 'browser',
+    target: 'es2022',
+    legalComments: 'inline',
+    write: false,
+    banner: { js: '// Generated from GameKit dist ' + distCommit + '. See vendor/README.md.' },
+});
 const outputs = [
+    ['gamekit-transport.js', Buffer.from(transport.outputFiles[0].text)],
     ...physics.map(({ file, bytes }) => ['preview-physics/' + file, bytes]),
+    ['simulation-host.js', readVerifiedDist('simulation-host.js')],
+    ['simulation-host-worker.js', readVerifiedDist('simulation-host-worker.js')],
     ['pwa.js', readVerifiedDist('pwa.js')],
     ['pwa-build.mjs', readVerifiedDist('pwa-build.mjs')],
     ['pwa-dist-manifest.json', manifestBytes],
