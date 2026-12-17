@@ -279,6 +279,7 @@ globalThis.NumoriPresentation = (() => {
         let sequence = 0;
         let nextIdentity = 0;
         let records = new WeakMap();
+        let projectedRecords = new Map();
         const entities = [];
         const effects = new Map();
         let initialized = false;
@@ -312,7 +313,9 @@ globalThis.NumoriPresentation = (() => {
         const worldSource = { viewKind: 'world' };
 
         function record(source, type, kind) {
-            let entity = records.get(source);
+            const registry = source.viewId == null ? records : projectedRecords;
+            const key = source.viewId ?? source;
+            let entity = registry.get(key);
             if (!entity) {
                 entity = {
                     id: kind + ':' + ++nextIdentity,
@@ -320,7 +323,7 @@ globalThis.NumoriPresentation = (() => {
                     type,
                     source: { viewKind: kind },
                 };
-                records.set(source, entity);
+                registry.set(key, entity);
             } else {
                 delete entity.initialSource;
                 delete entity.initialTimeMs;
@@ -340,6 +343,7 @@ globalThis.NumoriPresentation = (() => {
                 revision++;
                 sequence = 0;
                 records = new WeakMap();
+                projectedRecords = new Map();
                 effects.clear();
                 battle.towers = [{}, {}];
                 battle.station = null;
@@ -353,12 +357,22 @@ globalThis.NumoriPresentation = (() => {
             const e = source.economy;
             const timeMs = b.tick * stepMs;
             entities.length = 0;
+            const recordFor = (source) =>
+                source.viewId == null ? records.get(source) : projectedRecords.get(source.viewId);
             for (const list of [b.units, b.fallen]) {
                 for (const unit of list) {
                     if (list === b.units && unit.hp <= 0) continue;
                     const target = record(unit, UnitView, 'unit');
                     copy(unit, target, unitFields);
-                    unitTiming(b, unit, target);
+                    if (unit.viewId == null) unitTiming(b, unit, target);
+                    else
+                        copy(unit, target, [
+                            'windup',
+                            'recoil',
+                            'spellCharge',
+                            'spellAt',
+                            'spellKind',
+                        ]);
                 }
             }
             for (const side of e.sides) {
@@ -379,13 +393,13 @@ globalThis.NumoriPresentation = (() => {
                     b.tacticalStation,
                 );
             function captureShot(shot, inFlight) {
-                const isNew = !records.has(shot);
+                const isNew = !recordFor(shot);
                 const target = record(shot, ProjectileView, 'projectile');
                 Object.assign(target, shot);
                 target.inFlight = inFlight;
                 target.age = Math.min(shot.duration, shot.age);
-                target.startZ = shot.spec.muzzle ?? 4;
-                if (isNew) records.get(shot).initialTimeMs = timeMs - shot.age * 1000;
+                target.startZ = shot.spec?.muzzle ?? 4;
+                if (isNew) recordFor(shot).initialTimeMs = timeMs - shot.age * 1000;
             }
             for (const ball of b.specialBalls ?? [])
                 Object.assign(record(ball, SpecialBallView, 'specialBall'), ball);
@@ -394,22 +408,22 @@ globalThis.NumoriPresentation = (() => {
             // switches it off at that exact display tick. No extra visible lifetime is added.
             for (const shot of b.finishedProjectiles) captureShot(shot, false);
             for (const effect of b.effects) {
-                const isNew = !records.has(effect);
+                const isNew = !recordFor(effect);
                 const target = record(effect, EffectView, 'effect');
                 Object.assign(target, effect);
                 // Birth is emitted by the simulation; age counters cannot infer intra-tick creation.
                 if (isNew) {
-                    const entity = records.get(effect);
+                    const entity = recordFor(effect);
                     entity.initialSource = target;
                     entity.initialTimeMs = Math.min(timeMs, target.born * 1000);
                 }
             }
             for (const damage of b.damageFx.values()) {
-                const isNew = !records.has(damage);
+                const isNew = !recordFor(damage);
                 const target = record(damage, DamageView, 'damage');
                 Object.assign(target, damage);
                 if (isNew) {
-                    const entity = records.get(damage);
+                    const entity = recordFor(damage);
                     entity.initialSource = target;
                     entity.initialTimeMs = Math.min(timeMs, target.born * 1000);
                 }
@@ -436,6 +450,10 @@ globalThis.NumoriPresentation = (() => {
                 },
                 nowMs,
             );
+            const live = new Set(entities);
+            for (const [id, entity] of projectedRecords) {
+                if (!live.has(entity)) projectedRecords.delete(id);
+            }
             initialized = true;
             if (b.winner >= 0 && !finished) {
                 runtime.finish({ tailMs: 2000 }, nowMs);
@@ -534,5 +552,88 @@ globalThis.NumoriPresentation = (() => {
             },
         };
     }
-    return Object.freeze({ create, unitTiming });
+    function createSimulationProjection() {
+        const ids = new WeakMap();
+        let nextId = 0;
+
+        function render(source, type) {
+            let viewId = ids.get(source);
+            if (viewId == null) ids.set(source, (viewId = ++nextId));
+            const view = { viewId };
+            for (const field of Object.keys(type.renderSchema)) {
+                if (field === 'viewKind') continue;
+                const path = field.split('.');
+                let from = source;
+                for (const key of path) from = from?.[key];
+                if (from === undefined) continue;
+                let target = view;
+                for (const key of path.slice(0, -1)) target = target[key] ??= {};
+                target[path.at(-1)] = from;
+            }
+            return view;
+        }
+        const each = (rows, type) => rows.map((entry) => render(entry, type));
+        const pick = (source, keys) => Object.fromEntries(keys.map((key) => [key, source[key]]));
+
+        return (battle, economy, learning) => {
+            const unit = (source) => unitTiming(battle, source, render(source, UnitView));
+            return {
+                battle: {
+                    ...pick(battle, [
+                        'tick',
+                        'time',
+                        'winner',
+                        'counts',
+                        'totals',
+                        'giantCounts',
+                        'researchLevels',
+                        'stats',
+                        'focus',
+                        'threat',
+                    ]),
+                    capacityUsed: [battle.reservedPopulation(0), battle.reservedPopulation(1)],
+                    defenders: each(battle.defenders, StructureView),
+                    mines: battle.mines,
+                    station: battle.station && render(battle.station, StationView),
+                    tacticalStation:
+                        battle.tacticalStation && render(battle.tacticalStation, StationView),
+                    units: battle.units.map(unit),
+                    fallen: battle.fallen.map(unit),
+                    projectiles: each(battle.projectiles, ProjectileView),
+                    finishedProjectiles: each(battle.finishedProjectiles, ProjectileView),
+                    specialBalls: each(battle.specialBalls, SpecialBallView),
+                    effects: each(battle.effects, EffectView),
+                    damageFx: each([...battle.damageFx.values()], DamageView),
+                },
+                economy: {
+                    ...pick(economy, ['time', 'aiWork']),
+                    sides: economy.sides.map((side) => ({
+                        ...pick(side, [
+                            'inventory',
+                            'targets',
+                            'summonWitness',
+                            'held',
+                            'equalsNextMs',
+                            'research',
+                            'researchResult',
+                            'accuracy',
+                            'eliteReady',
+                            'boostUntil',
+                            'kidStage',
+                            'kidOp',
+                            'adultQuestion',
+                            'stats',
+                        ]),
+                        pendingCombinations: { length: side.pendingCombinations.length },
+                        workers: side.workers.map((source) => ({
+                            ...render(source, WorkerView),
+                            waitMs: source.waitMs,
+                        })),
+                    })),
+                },
+                learning,
+            };
+        };
+    }
+    return Object.freeze({ create, unitTiming, createSimulationProjection });
 })();

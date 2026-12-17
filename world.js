@@ -1346,7 +1346,7 @@
     };
     function mount(container, options = {}) {
         const presentation = globalThis.NumoriPresentation.create({
-            tickRate: NumoriMatch.tickRate,
+            tickRate: Battle.settings.tickRate,
             role: options.role,
         });
         const localSide = options.localSide ?? 0;
@@ -4332,7 +4332,10 @@
                     const dy = (p.endY - p.startY) * K - height * (4 - 8 * progress);
                     const sprite = projectileArt[relativeSide(p.side)][p.kind];
                     if (!sprite) continue;
-                    const angle = Math.atan2(dy + (defenseShot ? p.spec.muzzle - 4 : 0), dx);
+                    const angle = Math.atan2(
+                        dy + (defenseShot ? (p.spec?.muzzle ?? 4) - 4 : 0),
+                        dx,
+                    );
                     const scale = p.giantKind ? 1.65 : 1;
                     if (gpu) gpuSprite(sprite, x, y, scale, 1, angle);
                     else {

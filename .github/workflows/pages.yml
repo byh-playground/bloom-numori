@@ -25,6 +25,8 @@ jobs:
               with:
                   node-version: '26'
                   check-latest: true
+            - name: Install pinned staging tools
+              run: npm ci --no-audit --no-fund
             - name: Verify and stage source references
               run: python3 tools/pages-source.py "$RUNNER_TEMP/numori-pages"
             - name: Validate BLOOM PLAYGROUND manifests

@@ -73,6 +73,7 @@ globalThis.NumoriFTUE = (() => {
         onOpeningEnd,
         guided = false,
         practice = false,
+        preparePractice = () => {},
         fixedOperator = null,
     }) {
         const label = guide.querySelector('#guideCount');
@@ -185,7 +186,7 @@ globalThis.NumoriFTUE = (() => {
             }
             const held = s.held.length > 0;
             const reserved = editor.otherCosts();
-            if (economy.prepareCombinationPractice(side, reserved)) editor.refresh();
+            preparePractice('combination', reserved);
             const goal = s.targets.summon;
             const sample = economy.summonHint(side, reserved);
             const ast = editor.ast();
@@ -289,7 +290,7 @@ globalThis.NumoriFTUE = (() => {
                 lastResearchResult = result;
             // Wait until the dispatch draft is restored/cleared by the real editor before
             // computing the protected stock. Retry support only fills the actual shortage.
-            if (economy.prepareResearchPractice(side, editor.reservations())) editor.refresh();
+            preparePractice('research', editor.reservations());
             researchReady(lastResearchResult?.reason ?? '');
         }
 
