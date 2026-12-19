@@ -85,6 +85,7 @@ def run_trial(browser, source, out, view, route, baseline, weak=None):
         press('[data-act="chooseAi"]')
         if page.locator('[data-ai-stage="free"]').count():
             page.locator('[data-ai-stage="free"]').click()
+            page.locator('[data-ai-way="expression"]:visible').click()
     page.evaluate(CLOCK)
     start=page.locator('[data-act="start"]' if baseline else '#difficulty [data-level="normal"]').first
     (start.tap if touch else start.click)(force=True)

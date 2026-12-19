@@ -269,8 +269,7 @@
     list-style: none;
     font-size: 13px;
 }
-#aiSetupSteps li:not([hidden]) + li:not([hidden])::before,
-#aiSetupSteps li[data-done='true'] + li[hidden] + li::before {
+#aiSetupSteps li + li::before {
     content: '›';
     margin-right: 8px;
     color: #6e6253;

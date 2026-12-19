@@ -2114,6 +2114,20 @@
 
 #editor.ne-compact.ne-answer .ne-keyboard {
     grid-template-columns: minmax(0, 1fr) 32%;
+    grid-template-rows: minmax(134px, auto);
+}
+#editor.ne-answer .ne-basic-operators,
+#editor.ne-answer .ne-toolbar [data-action='new'],
+#editor.ne-answer .ne-answer-edit {
+    display: none;
+}
+#editor.ne-compact.ne-answer .ne-numbers,
+#editor.ne-compact.ne-answer .ne-deploy .ne-produce {
+    grid-row: 1;
+}
+#editor.ne-answer .ne-expression {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 #editor.ne-compact.ne-answer .ne-numbers {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2127,17 +2141,50 @@
 @media (max-width: 680px) and (orientation: portrait),
     (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
     #editor.ne-compact.ne-answer {
-        grid-template-columns: minmax(0, 1fr) 34%;
+        grid-template-columns: minmax(0, 1fr) 32%;
+        grid-template-areas:
+            'score score'
+            'tools tools'
+            'numbers launch';
+        grid-template-rows: 70px 44px 185px;
+    }
+    #editor.ne-compact.ne-answer:has(.ne-foot:not([hidden])) {
+        grid-template-areas:
+            'shelf shelf'
+            'score score'
+            'tools tools'
+            'numbers launch';
+        grid-template-rows: 44px 70px 44px 185px;
+    }
+    #editor.ne-compact.ne-answer .ne-numbers {
+        grid-area: numbers;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(4, 1fr);
+        gap: 3px;
+    }
+    #editor.ne-compact.ne-answer .ne-deploy .ne-produce {
+        grid-area: launch;
+        align-self: center;
+        min-height: 66px;
+    }
+    #editor.ne-answer .ne-toolbar :is([data-action='undo'], [data-action='clear']) {
+        display: none;
+    }
+    #editor.ne-answer .ne-answer-edit {
+        display: inline-flex;
+        background: #e9efdf;
+        color: #365041;
     }
 }
-@container (max-width: 369px) {
-    #editor.ne-compact.ne-answer .ne-numbers {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        grid-template-rows: repeat(3, 1fr);
-        gap: 2px;
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+    #editor.ne-compact.ne-answer {
+        grid-template-rows: 58px 44px 165px;
     }
-    #editor.ne-answer .ne-key:nth-last-child(-n + 2) {
-        grid-column: span 2;
+    #editor.ne-compact.ne-answer:has(.ne-foot:not([hidden])) {
+        grid-template-rows: 44px 58px 44px 165px;
+    }
+    #editor.ne-compact.ne-answer .ne-numbers > button {
+        min-height: 39px;
     }
 }
 #editor.ne-answer .ne-produce .ne-produce-arrow {

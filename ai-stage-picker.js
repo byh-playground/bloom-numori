@@ -23,12 +23,7 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         try {
             const saved = JSON.parse(localStorage.getItem(NumoriAiStagePicker.#preference));
             const stage = modes.find(({ id }) => id === saved?.id);
-            if (
-                stage &&
-                this.levels.has(saved.level) &&
-                typeof saved.answerMode === 'boolean' &&
-                (!saved.answerMode || stage.operator)
-            )
+            if (stage && this.levels.has(saved.level) && typeof saved.answerMode === 'boolean')
                 this.#last = { stage, answerMode: saved.answerMode, level: saved.level };
         } catch {
             // The setup works normally without storage.
@@ -72,7 +67,7 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         const { glyph, examples } = {
             multiplication: { glyph: '×', examples: ['6 × 7 = □', '□ × □ = 42'] },
             addition: { glyph: '+', examples: ['3 + 5 = □', '□ + □ = 8'] },
-            free: { glyph: '±', examples: [] },
+            free: { glyph: '±', examples: ['(2 + 3) × 4 = □', '□ = 20'] },
         }[mode.id];
         const item = document.createElement('li');
         const button = document.createElement('button');
@@ -94,34 +89,32 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         choices.setAttribute('role', 'group');
         choices.setAttribute('aria-label', mode.label + ' 풀이 방식');
         const ways = [];
-        if (mode.operator) {
-            button.setAttribute('aria-controls', choices.id);
-            const chevron = document.createElement('span');
-            chevron.className = 'ai-stage-chevron';
-            chevron.setAttribute('aria-hidden', 'true');
-            button.append(chevron);
-            for (const [i, name] of ['답 맞히기', '식 만들기'].entries()) {
-                const way = document.createElement('button');
-                way.type = 'button';
-                way.dataset.aiWay = i === 0 ? 'answer' : 'expression';
-                const title = document.createElement('strong');
-                title.textContent = name;
-                const example = document.createElement('small');
-                example.textContent = examples[i];
-                way.append(title, example);
-                way.addEventListener('click', () => {
-                    this.#answerMode = i === 0;
-                    this.#render();
-                });
-                ways.push(way);
-                choices.append(way);
-            }
-            item.append(choices);
+        button.setAttribute('aria-controls', choices.id);
+        const chevron = document.createElement('span');
+        chevron.className = 'ai-stage-chevron';
+        chevron.setAttribute('aria-hidden', 'true');
+        button.append(chevron);
+        for (const [i, name] of ['답 맞히기', '식 만들기'].entries()) {
+            const way = document.createElement('button');
+            way.type = 'button';
+            way.dataset.aiWay = i === 0 ? 'answer' : 'expression';
+            const title = document.createElement('strong');
+            title.textContent = name;
+            const example = document.createElement('small');
+            example.textContent = examples[i];
+            way.append(title, example);
+            way.addEventListener('click', () => {
+                this.#answerMode = i === 0;
+                this.#render();
+            });
+            ways.push(way);
+            choices.append(way);
         }
+        item.append(choices);
         button.addEventListener('click', () => {
             const wasOpen = mode === this.#stage;
-            this.#stage = wasOpen && mode.operator ? null : mode;
-            this.#answerMode = mode.operator ? null : false;
+            this.#stage = wasOpen ? null : mode;
+            this.#answerMode = null;
             this.#render();
         });
         return { item, button, choices, ways, mode };
@@ -131,8 +124,7 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         for (const { button, choices, ways, mode } of this.cards) {
             const selected = this.#stage === mode;
             button.dataset.selected = String(selected);
-            if (mode.operator) button.setAttribute('aria-expanded', String(selected));
-            else button.setAttribute('aria-pressed', String(selected));
+            button.setAttribute('aria-expanded', String(selected));
             choices.hidden = !selected;
             for (const [i, way] of ways.entries())
                 way.setAttribute(
@@ -152,13 +144,12 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         const current = !this.#stage ? 'stage' : this.#answerMode === null ? 'way' : 'difficulty';
         const active = this.steps.findIndex((step) => step.dataset.aiStep === current);
         for (const [index, step] of this.steps.entries()) {
-            step.hidden = step.dataset.aiStep === 'way' && this.#stage?.operator === null;
-            step.dataset.done = String(index < active && !step.hidden);
+            step.dataset.done = String(index < active);
             if (index === active) step.setAttribute('aria-current', 'step');
             else step.removeAttribute('aria-current');
         }
         this.status.textContent = {
-            stage: '2~3번 선택',
+            stage: '3번 선택',
             way: '2번 남음',
             difficulty: '난이도를 누르면 시작',
         }[current];

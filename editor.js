@@ -273,9 +273,11 @@
             if (answering()) {
                 if (!options.answerQuestion()) return;
                 snapshot();
-                // The largest pair is 9 × 9. Start over after two places or a leading zero.
+                // Free goals can have three digits; fixed pairs have at most two.
+                const places = fixedOperator ? 2 : String(Economy.maxReadableGoal).length;
                 state.answer =
-                    (state.answer.length === 2 || state.answer === '0' ? '' : state.answer) + key;
+                    (state.answer.length === places || state.answer === '0' ? '' : state.answer) +
+                    key;
                 render();
                 return;
             }
@@ -295,7 +297,7 @@
             render();
         }
         function putOperator(id) {
-            if (fixedOperator) return;
+            if (fixedOperator || answering()) return;
             const path = rootPath() ?? '';
             const old = subtree(state.root, path);
             const swapping = state.selected !== null && old?.type === 'op';
@@ -451,6 +453,10 @@
                               : summonReceipt(outcome)) +
                           (outcome.elite ? ' · 정예!' : '') +
                           (outcome.overclock ? ' · 오버클럭!' : '');
+            } else if (name === 'answer-backspace') {
+                if (!answering() || !state.answer) return;
+                snapshot();
+                state.answer = state.answer.slice(0, -1);
             } else if (name === 'undo') {
                 if (!history.length) return;
                 state = history.pop();
@@ -729,15 +735,22 @@
         }
         function renderKeypad(inventory, used, free = false, blocked = false) {
             if (answering()) {
+                const digits = M.numbers
+                    .map(
+                        (key) =>
+                            `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b></button>`,
+                    )
+                    .join('');
                 write(
                     '.ne-numbers',
-                    [...M.numbers, '0']
-                        .map(
-                            (key) =>
-                                `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b></button>`,
-                        )
-                        .join(''),
+                    digits +
+                        '<button type="button" class="ne-key ne-answer-edit" data-action="clear" aria-label="답 전체 지우기" title="답 전체 지우기"><b aria-hidden="true">×</b></button>' +
+                        '<button type="button" class="ne-key" data-number="0" aria-keyshortcuts="0"><b>0</b></button>' +
+                        '<button type="button" class="ne-key ne-answer-edit" data-action="answer-backspace" aria-label="마지막 숫자 지우기" title="마지막 숫자 지우기"><b aria-hidden="true">⌫</b></button>',
                 );
+                for (const button of find('.ne-numbers').children)
+                    button.disabled =
+                        blocked || (!state.answer && button.matches('.ne-answer-edit'));
                 return;
             }
             updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked);

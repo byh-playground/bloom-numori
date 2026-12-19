@@ -143,6 +143,7 @@ def trial(browser, origin, view, output, baseline):
     press('[data-act="chooseAi"]')
     if page.locator('[data-ai-stage="free"]').count():
         page.locator('[data-ai-stage="free"]').click()
+        page.locator('[data-ai-way="expression"]:visible').click()
     page.evaluate(CLOCK)
     press('#difficulty [data-level="normal"]')
     page.wait_for_function("!!window.Numori?.world", polling=40)
