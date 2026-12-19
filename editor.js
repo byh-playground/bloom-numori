@@ -688,19 +688,36 @@
                 button.disabled = blocked;
             }
         }
-        function updateKeys(selector, keys, isOp, inventory, used, free = false, blocked = false) {
+        function updateKeys(
+            selector,
+            keys,
+            isOp,
+            inventory,
+            used,
+            free = false,
+            blocked = false,
+            editTools = [],
+        ) {
             const attr = isOp ? 'op' : 'number';
-            write(
-                selector,
-                keys
-                    .map(
-                        (key) =>
-                            `<button type="button" class="ne-key" data-${attr}="${key}">${keyFace(key, isOp)}</button>`,
-                    )
-                    .join(''),
-            );
+            const markup = keys
+                .map(
+                    (key) =>
+                        `<button type="button" class="ne-key" data-${attr}="${key}">${keyFace(key, isOp)}</button>`,
+                )
+                .join('');
+            const controls = editTools
+                .map(
+                    ([key, title]) =>
+                        `<button type="button" class="ne-key ne-expression-edit" data-edit-tool="${key}" aria-label="${title}" title="${title}">${toolIcon(key, title)}</button>`,
+                )
+                .join('');
+            write(selector, markup + controls);
             for (const keyButton of find(selector).children) {
                 const key = keyButton.dataset[attr];
+                if (!key) {
+                    keyButton.disabled = blocked || editTool(keyButton.dataset.editTool).disabled;
+                    continue;
+                }
                 const locked = !isOp && (research?.question.blockedDigits?.includes(key) ?? false);
                 const available = Math.max(0, (inventory[key] || 0) - (used[key] || 0));
                 const title = locked
@@ -733,6 +750,11 @@
                 }
             }
         }
+        function editTool(key) {
+            return find(
+                key === 'hint' ? '.ne-toolbar .ne-hint' : '.ne-toolbar [data-action="' + key + '"]',
+            );
+        }
         function renderKeypad(inventory, used, free = false, blocked = false) {
             if (answering()) {
                 const digits = M.numbers
@@ -753,7 +775,15 @@
                         blocked || (!state.answer && button.matches('.ne-answer-edit'));
                 return;
             }
-            updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked);
+            const editTools =
+                !research && options.freeUnits
+                    ? [
+                          ['clear', '지우기'],
+                          fixedOperator ? ['hint', '힌트'] : ['new', '담기'],
+                          ['undo', '되돌리기'],
+                      ]
+                    : [];
+            updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked, editTools);
             if (!fixedOperator)
                 updateKeys(
                     '.ne-basic-operators',
@@ -1688,6 +1718,10 @@
             )
                 return;
             const data = b.dataset;
+            if (data.editTool) {
+                editTool(data.editTool).click();
+                return;
+            }
             if (data.action === 'research') {
                 researchAction(data.action);
                 return;
