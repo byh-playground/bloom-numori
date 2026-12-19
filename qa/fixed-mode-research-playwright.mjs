@@ -1,3 +1,4 @@
+import { chooseAiStage } from './title-mode.mjs';
 // Run against a served build. Pass a v0.41.0 build as the optional second URL for comparison.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -92,7 +93,7 @@ async function visit(address, screen, level, reference, expectedLayout) {
         await page.waitForFunction(() => globalThis.Numori?.titleShowcase);
         await press('#titleScreen [data-act="gameStart"]');
         await press('[data-act="chooseAi"]');
-        await page.locator('#aiFormulaMode').selectOption(mode);
+        await chooseAiStage(page, mode);
         await press('#difficulty [data-level="normal"]');
         await page.waitForFunction(() => globalThis.Numori?.world);
         await page.evaluate((level) => {

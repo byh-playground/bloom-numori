@@ -31,8 +31,8 @@ def test_surface(browser, url, name, width, height, touch):
     else:
         act('gameStart')
         act('chooseAi')
-        if page.locator('#aiFormulaMode').count():
-            page.locator('#aiFormulaMode').select_option('free')
+        if page.locator('[data-ai-stage="free"]').count():
+            page.locator('[data-ai-stage="free"]').click()
         press('#difficulty [data-level="easy"]')
     if not touch:
         assert "32" in page.locator('#guideText').inner_text()

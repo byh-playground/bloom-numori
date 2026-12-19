@@ -1,7 +1,7 @@
 /* Repeatable browser review for Numori's main math/hold/tactical actions.
    Start a local server first; e.g. python3 -m http.server 8765 --bind 127.0.0.1
    Run: node qa/tactical-ux-playwright.mjs http://127.0.0.1:8765/ */
-import { openTitleModes } from './title-mode.mjs';
+import { chooseAiStage, openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -20,7 +20,7 @@ async function start(page) {
     await page.goto(new URL('?debug=1&seed=193', origin).href, { waitUntil: 'domcontentloaded' });
     await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
-    await page.locator('#aiFormulaMode').selectOption('free');
+    await chooseAiStage(page, 'free');
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,
@@ -275,7 +275,7 @@ async function view(page, label, type) {
 async function startFromTitle(page) {
     await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
-    await page.locator('#aiFormulaMode').selectOption('free');
+    await chooseAiStage(page, 'free');
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,

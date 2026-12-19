@@ -1,3 +1,4 @@
+import { chooseAiStage } from './title-mode.mjs';
 /* Verify that hints consume no battlefield space and leave the battle desk usable.
  * node qa/hint-desk-playwright.mjs http://127.0.0.1:8788/
  * Add --baseline to capture the previous overlay from a reference build.
@@ -102,7 +103,7 @@ async function check(screen) {
         await page.waitForFunction(() => globalThis.Numori?.titleShowcase);
         await page.locator('#titleScreen [data-act="gameStart"]').click();
         await page.locator('[data-act="chooseAi"]').click();
-        await page.locator('#aiFormulaMode').selectOption(mode);
+        await chooseAiStage(page, mode);
         await press('#difficulty [data-level="normal"]');
         await page.waitForFunction(() => globalThis.Numori?.world);
         const fixture = await page.evaluate((mode) => {

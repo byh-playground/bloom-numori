@@ -1,7 +1,7 @@
 /* Reusable title-screen onboarding regression. Serve the original source root:
    python3 -m http.server 8765 --bind 127.0.0.1
    node qa/title-showcase-playwright.mjs http://127.0.0.1:8765/ */
-import { openTitleModes } from './title-mode.mjs';
+import { chooseAiStage, openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -214,6 +214,7 @@ async function review(testCase) {
     // Real match must immediately release the title simulation and its WebGL surface.
     await openTitleModes(page);
     await page.locator('[data-act="chooseAi"]').click();
+    await chooseAiStage(page);
     await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
     await page.locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]').waitFor({
         timeout: 30000,

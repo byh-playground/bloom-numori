@@ -140,7 +140,9 @@ async def start_ai(browser, url, mode, output):
         page = await context.new_page()
         await initialize(page, url, errors)
         await press(page, '[data-act="chooseAi"]', True)
-        await choose_mode(page, "#aiFormulaMode", mode)
+        await press(page, f'[data-ai-stage="{mode}"]', True)
+        if mode != "free":
+            await press(page, '[data-ai-way="expression"]:visible', True)
         await screenshot(page, output, f"ai-{mode}-menu")
         await press(page, '#difficulty [data-level="normal"]', True)
         await wait_ready(page)
