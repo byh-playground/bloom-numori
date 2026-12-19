@@ -333,16 +333,21 @@
                 <button type="button" data-act="closeAi" aria-label="AI 대전 닫기">×</button>
             </header>
             <ol id="aiSetupSteps" aria-label="대전 준비 순서">
-                <li data-ai-step="stage">연산</li>
-                <li data-ai-step="way">풀이 방식</li>
-                <li data-ai-step="difficulty">난이도·시작</li>
+                <li data-ai-step="stage"><span>연산</span></li>
+                <li data-ai-step="way"><span>풀이 방식</span></li>
+                <li data-ai-step="difficulty"><span>난이도</span></li>
             </ol>
-            <p id="aiSetupStatus" role="status"></p>
             <ul id="aiStages" aria-label="연산 스테이지"></ul>
-            <div id="difficulty" role="group" aria-label="AI 난이도" hidden>
-                <button type="button" data-level="easy">쉬움</button>
-                <button type="button" data-level="normal">보통</button>
-                <button type="button" data-level="hard">어려움</button>
+            <div id="difficulty" role="group" aria-label="AI 난이도 선택 및 시작" hidden>
+                <button type="button" data-level="easy">
+                    <span aria-hidden="true">▶</span> 쉬움
+                </button>
+                <button type="button" data-level="normal">
+                    <span aria-hidden="true">▶</span> 보통
+                </button>
+                <button type="button" data-level="hard">
+                    <span aria-hidden="true">▶</span> 어려움
+                </button>
             </div>
         </dialog>
         <dialog id="lobby" aria-labelledby="lobbyTitle">

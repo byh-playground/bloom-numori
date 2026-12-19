@@ -17,7 +17,6 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
             ]),
         );
         this.steps = [...dialog.querySelectorAll('#aiSetupSteps [data-ai-step]')];
-        this.status = dialog.querySelector('#aiSetupStatus');
         this.cards = modes.map((mode) => this.#createCard(mode));
         dialog.querySelector('#aiStages').append(...this.cards.map(({ item }) => item));
         try {
@@ -148,10 +147,5 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
             if (index === active) step.setAttribute('aria-current', 'step');
             else step.removeAttribute('aria-current');
         }
-        this.status.textContent = {
-            stage: '3번 선택',
-            way: '2번 남음',
-            difficulty: '난이도를 누르면 시작',
-        }[current];
     }
 };
