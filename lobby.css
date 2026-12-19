@@ -1,5 +1,5 @@
 #lobby {
-    width: min(380px, calc(100vw - 28px));
+    width: min(460px, calc(100vw - 24px));
     padding: 16px 18px 20px;
     border: 3px solid #244a38;
     background: #fff9e7;
@@ -160,8 +160,7 @@
 #lobbyMessage.is-error {
     color: #953d30;
 }
-#lobby .formula-mode-picker,
-#aiDifficultyDialog .formula-mode-picker {
+#lobby .formula-mode-picker {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -221,11 +220,11 @@
         font-size: 13px;
     }
 }
-/* AI-only difficulty selection lives behind the title's AI battle choice. */
+/* AI setup reveals the choices needed for the selected stage only. */
 #aiDifficultyDialog {
     --cover-ink: #422f24;
     --cover-paper: #fff8df;
-    width: min(380px, calc(100vw - 28px));
+    width: min(460px, calc(100vw - 24px));
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
     box-sizing: border-box;
@@ -257,44 +256,142 @@
     border: 0;
     color: inherit;
 }
-#aiDifficultyDialog p {
-    margin: 12px 0 18px;
-    font-size: 14px;
+#aiSetupSteps {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 0 0 9px;
+    padding: 0;
+    list-style: none;
 }
-#aiDifficultyDialog #difficulty {
+#aiSetupSteps li {
+    position: relative;
+    width: 13px;
+    height: 5px;
+    border-radius: 8px;
+    background: #d1c3a9;
+}
+#aiSetupSteps li span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+#aiSetupSteps li[data-done='true'] {
+    background: #80a97d;
+}
+#aiSetupSteps li[aria-current='step'] {
+    width: 25px;
+    background: #2e6547;
+}
+#difficulty button span {
+    color: #286245;
+    font-size: 0.72em;
+}
+#aiStages {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 9px;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
+#aiStages li {
+    min-width: 0;
+}
+#aiStages button,
 #aiDifficultyDialog #difficulty button {
-    min-height: 52px;
-    font-size: 17px;
-    font-weight: 800;
+    min-width: 0;
+    min-height: 44px;
     border: 2px solid var(--cover-ink);
     border-radius: 10px;
     background: #fffdf4;
     color: var(--cover-ink);
+    font: inherit;
+    font-weight: 800;
 }
-#aiDifficultyDialog #difficulty button[data-level='normal'] {
-    background: #ffbe4e;
-}
+#aiStages button:focus-visible,
 #aiDifficultyDialog #difficulty button:focus-visible {
     outline: 3px solid #247e5b;
-    outline-offset: 3px;
+    outline-offset: 2px;
+}
+#aiStages small {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #506655;
+}
+#aiStages .ai-stage {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 5px 9px;
+    text-align: left;
+}
+.ai-stage-symbol {
+    display: grid;
+    place-items: center;
+    flex: 0 0 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: #e4eddb;
+    color: #23533d;
+    font-size: 20px;
+    line-height: 1;
+}
+.ai-stage-chevron {
+    width: 7px;
+    height: 7px;
+    margin-left: auto;
+    margin-right: 4px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.ai-stage[aria-expanded='true'] .ai-stage-chevron {
+    transform: rotate(225deg);
+}
+#aiStages button[data-selected='true'],
+#aiStages button[aria-pressed='true'] {
+    border-color: #23533d;
+    background: #d9edce;
+    box-shadow: inset 0 -3px #97be8a;
+}
+#aiStages .ai-ways,
+#aiDifficultyDialog #difficulty {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+#aiStages .ai-ways {
+    margin: 5px 0 1px;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid #97be8a;
+}
+#aiDifficultyDialog #difficulty {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 8px;
+}
+
+#aiStages .ai-ways[hidden],
+#aiDifficultyDialog #difficulty[hidden] {
+    display: none;
+}
+#aiDifficultyDialog #difficulty button[data-last='true'] {
+    background: #ffcf73;
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
     #aiDifficultyDialog {
-        padding: 10px 15px;
+        width: min(700px, calc(100vw - 24px));
+        padding: 8px 12px;
     }
-    #aiDifficultyDialog #difficulty {
-        grid-template-columns: repeat(3, 1fr);
+    #aiStages {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    #aiDifficultyDialog #difficulty button {
-        min-height: 41px;
-        font-size: 14px;
-    }
-    #aiDifficultyDialog p {
-        margin: 6px 0;
+    #aiStages .ai-ways {
+        padding-inline-start: 4px;
     }
 }

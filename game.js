@@ -6,19 +6,17 @@
         modal = $('#modal'),
         params = new URLSearchParams(location.search);
     const mines = { mineral: '미네랄', gas: '가스' };
-    const aiFormulaMode = $('#aiFormulaMode');
-    for (const picker of [aiFormulaMode, $('#roomFormulaMode')]) {
-        for (const { id, label } of NumoriFormulaModes.all) picker.add(new Option(label, id));
-        picker.value = NumoriFormulaModes.versusDefaultId;
-    }
-    // Answer entry changes the local desk only. The match still uses the original preset.
-    const answerPresets = new Map();
-    for (const { id, label, operator } of NumoriFormulaModes.all) {
-        if (!operator) continue;
-        const choice = 'answer-' + id;
-        answerPresets.set(choice, id);
-        aiFormulaMode.add(new Option(label + ' · 답 풀기', choice));
-    }
+    const roomFormulaMode = $('#roomFormulaMode');
+    for (const { id, label } of NumoriFormulaModes.all) roomFormulaMode.add(new Option(label, id));
+    roomFormulaMode.value = NumoriFormulaModes.versusDefaultId;
+    const aiStagePicker = new globalThis.NumoriAiStagePicker(
+        $('#aiDifficultyDialog'),
+        NumoriFormulaModes.all,
+        ({ level: difficulty, formulaMode, answerMode }) => {
+            level = difficulty;
+            start(false, false, 1, formulaMode, null, answerMode);
+        },
+    );
     const Learning = globalThis.NumoriLearningProgress;
     let campaignProfile = null;
     const learningStore = (() => {
@@ -378,7 +376,7 @@
                     : '<p><b>② 출격하기</b><span>정답이면 병사가 더 많이 나와요. 전투는 자동!</span></p>' +
                       '<p><b>③ 전선 고르기</b><span>출격 버튼을 왼쪽으로 밀면 상단, 오른쪽은 하단. 누르면 중앙.</span></p>') +
                 '<details class="help-more"><summary>다른 버튼</summary>' +
-                (fixed ? '' : '<p><b>식 담기</b> · 만든 식 보관</p>') +
+                (fixed || answering ? '' : '<p><b>식 담기</b> · 만든 식 보관</p>') +
                 (strategy
                     ? '<p><b>조합 준비</b> · 출격을 위로 밀면 등호 없이 준비. 대기 슬롯은 단독 출격.</p>'
                     : '<p><b>병력 준비</b> · 등호 없이 미리 준비, 출격 시 등호 사용</p>') +
@@ -769,16 +767,11 @@
         stage = 1,
         formulaMode,
         goalRoute = null,
+        answerMode = false,
     ) {
         const seed = params.has('seed')
             ? Number(params.get('seed')) >>> 0
             : crypto.getRandomValues(new Uint32Array(1))[0];
-        const answerMode =
-            role === 'solo' &&
-            !tutorial &&
-            !kids &&
-            answerPresets.has(aiFormulaMode.value) &&
-            answerPresets.get(aiFormulaMode.value) === formulaMode;
         const instance = globalThis.NumoriSimulation({
             init: {
                 role,
@@ -821,10 +814,26 @@
         match = instance;
         return instance;
     }
-    function start(tutorial = false, kids = false, stage = 1, formulaMode, goalRoute = null) {
+    function start(
+        tutorial = false,
+        kids = false,
+        stage = 1,
+        formulaMode,
+        goalRoute = null,
+        answerMode = false,
+    ) {
         if (kids && !Learning.canPlay(learningProfile(), stage)) return;
         cleanup();
-        makeMatch('solo', undefined, tutorial, kids, stage, formulaMode, goalRoute).open();
+        makeMatch(
+            'solo',
+            undefined,
+            tutorial,
+            kids,
+            stage,
+            formulaMode,
+            goalRoute,
+            answerMode,
+        ).open();
     }
     function enterMatch(instance, tutorial, kids, goalRoute, answerMode) {
         titleShowcase.stop();
@@ -1616,13 +1625,6 @@
         const b = e.target.closest('button');
         if (!b) return;
         audio.unlock();
-        if (b.dataset.level && $('#aiDifficultyDialog').open) {
-            level = b.dataset.level;
-            const formulaMode = answerPresets.get(aiFormulaMode.value) ?? aiFormulaMode.value;
-            $('#aiDifficultyDialog').close();
-            start(false, false, 1, formulaMode);
-            return;
-        }
         if (b.dataset.delta && active()) {
             Promise.resolve(
                 match.assign(b.closest('[data-mine]').dataset.mine, Number(b.dataset.delta)),
@@ -1651,14 +1653,14 @@
                 setTitleModeSelection(false);
                 break;
             case 'chooseAi':
-                $('#aiDifficultyDialog').showModal();
+                aiStagePicker.open();
                 break;
             case 'closeAi':
-                $('#aiDifficultyDialog').close();
+                aiStagePicker.close();
                 break;
             case 'goalRematch': {
                 const goal = modalPage === 'result' ? nextTowerGoal() : null;
-                if (goal) start(false, false, 1, match.formulaMode, goal.route);
+                if (goal) start(false, false, 1, match.formulaMode, goal.route, editor?.answerMode);
                 break;
             }
             case 'start':
@@ -1668,6 +1670,8 @@
                     adultMode ? 'adult' : kidsMode,
                     match?.learning?.stage ?? 1,
                     match?.formulaMode,
+                    null,
+                    editor?.answerMode,
                 );
                 break;
             case 'hint':
@@ -1832,7 +1836,6 @@
         onPractice(mode) {
             audio.unlock();
             level = 'normal';
-            aiFormulaMode.value = mode;
             start(false, false, 1, mode);
         },
         onRoom(link, formulaMode) {

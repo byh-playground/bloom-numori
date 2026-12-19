@@ -80,7 +80,7 @@
 
     const iconPaths = Object.freeze({
         new: '<path d="M4 4h16v11H4zM8 18h8M12 15v3M12 7v5m-3-2h6"/>',
-        undo: '<path d="M8 6 3 11l5 5M3 11h10a5 5 0 0 1 0 10"/>',
+        undo: '<path d="M3 12l6-6h12v12H9zM12 9l5 6m0-6-5 6"/>',
         clear: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>',
         research: '<path d="M9 3h6m-5 0v7L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 14h8"/>',
         hint: '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 3H9c0-1 0-2-1-3z"/>',
@@ -90,13 +90,12 @@
         split: '<path d="M5 4v5c0 3 3 3 7 3h3m-3-4 4 4-4 4M5 20v-5c0-3 3-3 7-3"/>',
         cancelEdit: '<path d="m5 12 4 4L19 6"/>',
     });
-    function toolIcon(name, label) {
+    function toolIcon(name, label = '') {
         return (
             '<svg class="ne-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
             iconPaths[name] +
-            '</svg><span class="ne-tool-label">' +
-            escapeHtml(label) +
-            '</span>'
+            '</svg>' +
+            (label ? '<span class="ne-tool-label">' + escapeHtml(label) + '</span>' : '')
         );
     }
 
@@ -196,7 +195,7 @@
         </div>
       </div>
       <div class="ne-work">
-        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작"${fixedOperator ? ' hidden' : ''}>${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="실행 취소" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집을 실행 취소해요. (Backspace / Ctrl+Z)">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="${clearTitle}" aria-label="${clearLabel}">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누른 채 위아래로 밀어 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
+        <div class="ne-kicker"><span>식</span><div class="ne-toolbar"><button type="button" data-action="new" title="현재 수식을 보관하고 새 식을 시작합니다. 숫자 한 개는 보관할 수 없어요." aria-label="식 담기, 현재 수식을 보관하고 새 식 시작"${fixedOperator ? ' hidden' : ''}>${toolIcon('new', '담기')}</button><button type="button" data-action="undo" aria-label="마지막 식 편집 되돌리기" aria-keyshortcuts="Backspace Control+Z" title="마지막 식 편집 되돌리기">${toolIcon('undo', '되돌리기')}</button><button type="button" data-action="clear" title="${clearTitle}" aria-label="${clearLabel}">${toolIcon('clear', '지우기')}</button><button type="button" id="researchOpen" data-action="research" aria-expanded="false" aria-label="연구" title="연구 · 누른 채 위아래로 밀어 병종 선택" hidden>${toolIcon('research', '연구')}</button><button type="button" class="ne-hint" data-act="hint" aria-label="식 힌트" aria-controls="targetHint" aria-expanded="false" title="식 힌트">${toolIcon('hint', '힌트')}</button></div></div>
       </div>
       <div class="ne-keyboard"><div class="ne-palette">
         <div class="ne-section"><div class="ne-heading"><span class="ne-group">숫자 블록</span></div><div class="ne-numbers" role="group" aria-label="숫자 블록"></div></div>
@@ -273,9 +272,11 @@
             if (answering()) {
                 if (!options.answerQuestion()) return;
                 snapshot();
-                // The largest pair is 9 × 9. Start over after two places or a leading zero.
+                // Free goals can have three digits; fixed pairs have at most two.
+                const places = fixedOperator ? 2 : String(Economy.maxReadableGoal).length;
                 state.answer =
-                    (state.answer.length === 2 || state.answer === '0' ? '' : state.answer) + key;
+                    (state.answer.length === places || state.answer === '0' ? '' : state.answer) +
+                    key;
                 render();
                 return;
             }
@@ -295,7 +296,7 @@
             render();
         }
         function putOperator(id) {
-            if (fixedOperator) return;
+            if (fixedOperator || answering()) return;
             const path = rootPath() ?? '';
             const old = subtree(state.root, path);
             const swapping = state.selected !== null && old?.type === 'op';
@@ -451,6 +452,10 @@
                               : summonReceipt(outcome)) +
                           (outcome.elite ? ' · 정예!' : '') +
                           (outcome.overclock ? ' · 오버클럭!' : '');
+            } else if (name === 'answer-backspace') {
+                if (!answering() || !state.answer) return;
+                snapshot();
+                state.answer = state.answer.slice(0, -1);
             } else if (name === 'undo') {
                 if (!history.length) return;
                 state = history.pop();
@@ -682,19 +687,36 @@
                 button.disabled = blocked;
             }
         }
-        function updateKeys(selector, keys, isOp, inventory, used, free = false, blocked = false) {
+        function updateKeys(
+            selector,
+            keys,
+            isOp,
+            inventory,
+            used,
+            free = false,
+            blocked = false,
+            editTools = [],
+        ) {
             const attr = isOp ? 'op' : 'number';
-            write(
-                selector,
-                keys
-                    .map(
-                        (key) =>
-                            `<button type="button" class="ne-key" data-${attr}="${key}">${keyFace(key, isOp)}</button>`,
-                    )
-                    .join(''),
-            );
+            const markup = keys
+                .map(
+                    (key) =>
+                        `<button type="button" class="ne-key" data-${attr}="${key}">${keyFace(key, isOp)}</button>`,
+                )
+                .join('');
+            const controls = editTools
+                .map(
+                    ([key, title]) =>
+                        `<button type="button" class="ne-key ne-expression-edit" data-edit-tool="${key}" aria-label="${title}" title="${title}">${toolIcon(key)}</button>`,
+                )
+                .join('');
+            write(selector, markup + controls);
             for (const keyButton of find(selector).children) {
                 const key = keyButton.dataset[attr];
+                if (!key) {
+                    keyButton.disabled = blocked || editTool(keyButton.dataset.editTool).disabled;
+                    continue;
+                }
                 const locked = !isOp && (research?.question.blockedDigits?.includes(key) ?? false);
                 const available = Math.max(0, (inventory[key] || 0) - (used[key] || 0));
                 const title = locked
@@ -727,20 +749,44 @@
                 }
             }
         }
+        function editTool(key) {
+            return find(
+                key === 'hint' ? '.ne-toolbar .ne-hint' : '.ne-toolbar [data-action="' + key + '"]',
+            );
+        }
         function renderKeypad(inventory, used, free = false, blocked = false) {
             if (answering()) {
+                const digits = M.numbers
+                    .map(
+                        (key) =>
+                            `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b></button>`,
+                    )
+                    .join('');
                 write(
                     '.ne-numbers',
-                    [...M.numbers, '0']
-                        .map(
-                            (key) =>
-                                `<button type="button" class="ne-key" data-number="${key}" aria-keyshortcuts="${key}"><b>${key}</b></button>`,
-                        )
-                        .join(''),
+                    digits +
+                        '<button type="button" class="ne-key ne-answer-edit ne-clear-key" data-action="clear" aria-label="답 전체 지우기">' +
+                        toolIcon('clear') +
+                        '</button>' +
+                        '<button type="button" class="ne-key" data-number="0" aria-keyshortcuts="0"><b>0</b></button>' +
+                        '<button type="button" class="ne-key ne-answer-edit" data-action="answer-backspace" aria-label="마지막 숫자 지우기">' +
+                        toolIcon('undo') +
+                        '</button>',
                 );
+                for (const button of find('.ne-numbers').children)
+                    button.disabled =
+                        blocked || (!state.answer && button.matches('.ne-answer-edit'));
                 return;
             }
-            updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked);
+            const editTools =
+                !research && options.freeUnits
+                    ? [
+                          ['clear', '지우기'],
+                          fixedOperator ? ['hint', '힌트'] : ['new', '담기'],
+                          ['undo', '되돌리기'],
+                      ]
+                    : [];
+            updateKeys('.ne-numbers', M.numbers, false, inventory, used, free, blocked, editTools);
             if (!fixedOperator)
                 updateKeys(
                     '.ne-basic-operators',
@@ -882,8 +928,8 @@
                     answering() ? '답 입력' : '숫자 블록',
                 );
                 const clear = find('[data-action="clear"]');
-                clear.title = answering() ? '답 지우기' : clearTitle;
-                clear.setAttribute('aria-label', answering() ? '답 지우기' : clearLabel);
+                clear.title = answering() ? '답 전체 지우기' : clearTitle;
+                clear.setAttribute('aria-label', answering() ? '답 전체 지우기' : clearLabel);
             }
             toggle.setAttribute(
                 'aria-expanded',
@@ -1005,32 +1051,28 @@
             }
             const destination = routeName(route);
             const rule =
-                answering() && hasTarget
-                    ? state.answer && holdValid
-                        ? '탭 출격 · ↑ 조합 준비'
-                        : '답을 입력하고 출격하세요'
-                    : hasTarget
-                      ? '<span class="ne-range" title="' +
-                        escapeHtml(band) +
-                        '">정답 <b>' +
-                        decimalText(multiplier) +
-                        '배</b> · ±1 ' +
-                        decimalText(near) +
-                        '배 · ±2 기본</span>'
-                      : '다음 목표를 기다리는 중';
+                hasTarget && !answering()
+                    ? '<span class="ne-range" title="' +
+                      escapeHtml(band) +
+                      '">정답 <b>' +
+                      decimalText(multiplier) +
+                      '배</b> · ±1 ' +
+                      decimalText(near) +
+                      '배 · ±2 기본</span>'
+                    : '';
             let difference = '';
             if (state.root && !complete)
-                difference = nextHole(state.root) === null ? result.error : '□ 빈칸에 숫자 입력';
+                difference = nextHole(state.root) === null ? result.error : '';
             else if (complete && hasTarget) {
                 if (valid) {
                     difference = preview.combination
-                        ? '✓ 두 병력을 조합할 수 있어요'
+                        ? '✓ 조합'
                         : preview.waste
-                          ? `✓ 상한으로 ${decimalText(actual)}마리만 출격`
+                          ? `✓ 상한 ${decimalText(actual)}마리`
                           : qualified
-                            ? `✓ 정답! ${multiplier}배 출격 가능`
-                            : `✓ ${Math.abs(delta)} 차이 · 출격 가능`;
-                } else if (holdValid) difference = '✓ 병력 준비 가능 · 등호는 출격 시 사용';
+                            ? `✓ ×${multiplier}`
+                            : `✓ ${delta > 0 ? '+' : '−'}${Math.abs(delta)}`;
+                } else if (holdValid) difference = '↑ 조합 준비';
                 else if (!preview?.unitType) difference = '1 이상의 자연수로 만드세요';
                 else if (result.value < range.min || result.value > range.max) {
                     const lower = result.value < range.min;
@@ -1077,7 +1119,7 @@
                 write('.ne-unit-name', escapeHtml(Battle.types[type].name));
                 const matchup = options.unitMatchup?.(type) || '';
                 const context = find('.ne-unit-reason');
-                const reason = matchup || (options.freeUnits ? '병종 변경' : preview.unitReason);
+                const reason = matchup || (options.freeUnits ? '' : preview.unitReason);
                 context.title = reason;
                 write('.ne-unit-reason', escapeHtml(reason));
             }
@@ -1112,7 +1154,7 @@
                         charge.count +
                         '/' +
                         charge.cap +
-                        (full ? ' · 최대' : ' · +1 ' + Math.ceil(charge.remainingMs / 1000) + '초'),
+                        (full ? '' : ' · +1 ' + Math.ceil(charge.remainingMs / 1000) + '초'),
                 );
                 meter.querySelector('i').style.width = (full ? 100 : charge.progress * 100) + '%';
                 launch.dataset.charging = charge.count === 0 ? 'true' : 'false';
@@ -1139,9 +1181,7 @@
                         ? answering() && preview.combination
                             ? '조합 출격'
                             : `${preview.combination ? '조합 출격' : '출격'} · ${escapeHtml(destination)}`
-                        : complete && hasTarget
-                          ? '조건 미달'
-                          : '출격',
+                        : '출격',
             );
             write(
                 '.ne-produce-detail',
@@ -1155,23 +1195,14 @@
                             : '등호 충전 대기'
                         : valid
                           ? answering()
-                              ? '정답 시 ' +
-                                (preview.combination ? combinationCount : decimalText(actual)) +
+                              ? (preview.combination ? combinationCount : decimalText(actual)) +
                                 '마리'
                               : preview.combination
                                 ? '특수 병력 ' +
                                   combinationCount +
                                   '마리<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'
                                 : `${options.freeUnits ? escapeHtml(Battle.types[selectedType].name) + ' ' : ''}<span class="ne-dispatch-count">${decimalText(actual)}마리</span>${options.freeUnits && holdValid ? '<span class="ne-prep-hint" aria-hidden="true"> · ↑조합</span>' : '<span class="ne-route-hint" aria-hidden="true"> · ←상·하→</span>'}`
-                          : answering()
-                            ? '답 입력'
-                            : !state.root
-                              ? '숫자로 시작'
-                              : !complete
-                                ? '식 완성하기'
-                                : !valid && hasTarget
-                                  ? '목표 숫자 맞히기'
-                                  : `등호: ${decimalText(inventory['='] || 0)}`,
+                          : '',
             );
             if (selection) {
                 launch.setAttribute(
@@ -1675,6 +1706,10 @@
             )
                 return;
             const data = b.dataset;
+            if (data.editTool) {
+                editTool(data.editTool).click();
+                return;
+            }
             if (data.action === 'research') {
                 researchAction(data.action);
                 return;

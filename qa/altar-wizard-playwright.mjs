@@ -1,3 +1,4 @@
+import { chooseAiStage } from './title-mode.mjs';
 /* Capture the actual upper altar in a normal match with a fixed seed and stationary troops. */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -35,6 +36,7 @@ try {
             await page.waitForFunction(() => globalThis.Numori?.titleShowcase);
             await page.locator('#titleScreen [data-act="gameStart"]').click();
             await page.locator('[data-act="chooseAi"]').click();
+            await chooseAiStage(page);
             await page.locator('#difficulty [data-level="normal"]').click();
             await page.waitForFunction(() => globalThis.Numori?.world);
             const initial = await page.evaluate(() => {

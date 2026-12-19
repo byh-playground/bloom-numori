@@ -1,6 +1,6 @@
 /* Menu acceptance: consistent title alignment, primary actions and optional disclosure. */
 import assert from 'node:assert/strict';
-import { openTitleModes } from './title-mode.mjs';
+import { chooseAiStage, openTitleModes } from './title-mode.mjs';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
@@ -10,6 +10,7 @@ const capture = process.env.NUMORI_MENU_CAPTURES ?? 'qa-out/menu';
 await mkdir(capture, { recursive: true });
 const browser = await chromium.launch({
     headless: true,
+    executablePath: process.env.NUMORI_QA_BROWSER,
     args: ['--no-sandbox', '--disable-gpu-sandbox', '--enable-unsafe-swiftshader'],
 });
 const screens = [
@@ -77,6 +78,7 @@ async function openAi(page) {
     await page.locator('#titleScreen [data-act="chooseAi"]').click();
 }
 async function enterAi(page) {
+    await chooseAiStage(page);
     await page.locator('#difficulty [data-level="normal"]').click();
     await page
         .locator('#gameScreen:not([hidden]) .ne-key[data-number="8"]')
@@ -94,8 +96,36 @@ async function checkAiMenu(page, viewport) {
         return [style.backgroundColor, style.borderTopColor, style.color];
     });
     assert.deepEqual(palette, ['rgb(255, 248, 223)', 'rgb(66, 47, 36)', 'rgb(66, 47, 36)']);
-    assert.equal(await page.locator('#aiFormulaMode').isVisible(), true);
+    assert.equal(await dialog.locator('select').count(), 0);
+    assert.doesNotMatch(await dialog.innerText(), /번 남음|누르면 시작|3번 선택/);
+    assert.equal(await dialog.locator('[data-ai-stage]:visible').count(), 3);
+    const multiplication = dialog.locator('[data-ai-stage="multiplication"]');
+    assert.doesNotMatch(await multiplication.innerText(), /답 맞히기|식 만들기|6 × 7/);
+    assert.equal(await dialog.locator('[data-ai-way]:visible').count(), 0);
+    assert.equal(await dialog.locator('#difficulty').isVisible(), false);
+    assert.equal(
+        await dialog.locator('[aria-current="step"]').getAttribute('data-ai-step'),
+        'stage',
+    );
+    await dialog.locator('[data-ai-stage="multiplication"]').click();
+    assert.equal(await dialog.locator('[data-ai-way]:visible').count(), 2);
+    assert.equal(await dialog.locator('[aria-current="step"]').getAttribute('data-ai-step'), 'way');
+    assert.equal(await dialog.locator('#difficulty').isVisible(), false);
+    await dialog.locator('[data-ai-way="answer"]:visible').click();
     assert.equal(await dialog.locator('#difficulty [data-level]:visible').count(), 3);
+    assert.equal(
+        await dialog.locator('[aria-current="step"]').getAttribute('data-ai-step'),
+        'difficulty',
+    );
+    assert.equal(await dialog.evaluate((node) => node.scrollHeight <= node.clientHeight + 1), true);
+    await dialog.locator('[data-ai-stage="free"]').click();
+    assert.equal(await dialog.locator('[data-ai-way]:visible').count(), 2);
+    assert.equal(await dialog.locator('[data-ai-step="way"]').isVisible(), true);
+    assert.equal(await dialog.locator('#difficulty').isVisible(), false);
+    await dialog.locator('[data-ai-way="expression"]:visible').click();
+    assert.equal(await dialog.locator('#difficulty').isVisible(), true);
+    await dialog.locator('[data-ai-stage="multiplication"]').click();
+    assert.equal(await dialog.locator('#difficulty').isVisible(), false);
     assert.equal(await dialog.locator('#perkCollection, [data-perk]').count(), 0);
     assert.doesNotMatch(await dialog.innerText(), /퍽/);
 }
@@ -114,7 +144,6 @@ async function checkAiResult(address) {
         },
     );
     await openAi(page);
-    assert.equal(await page.locator('#aiFormulaMode').inputValue(), 'multiplication');
     await enterAi(page);
     assert.equal(await page.locator('#frontRoutes').count(), 0);
     assert.equal((await page.locator('.ne-goal').textContent())?.trim(), '32');
@@ -123,22 +152,13 @@ async function checkAiResult(address) {
     assert.equal(await page.evaluate(() => globalThis.Numori.routeCue), null);
     assert.equal((await page.locator('.ne-dispatch-count').textContent())?.trim(), '24마리');
     await page.locator('.ne-produce').tap();
-    assert.equal(await page.evaluate(() => globalThis.Numori.economy.sides[0].stats.produced), 24);
+    await page.waitForFunction(() => globalThis.Numori.economy.sides[0].stats.produced === 24);
 
-    // End the arena through combat damage to exercise the normal victory callback and rendering.
-    await page.evaluate(() => {
-        const { battle } = globalThis.Numori;
-        const step = battle.step.bind(battle);
-        battle.step = (dt) => {
-            step(dt);
-            if (battle.winner !== -1) return;
-            const base = battle.bases[1];
-            battle.damage(base, { id: 999, x: base.x - 5, y: base.y, side: 0 }, 100000, 0);
-        };
-    });
+    // The worker owns the battle; end it through the shared match command.
+    await page.evaluate(() => globalThis.Numori.match.surrender());
     const result = page.locator('#modal[open] .result-stats');
     await result.waitFor({ timeout: 12000 });
-    assert.match(await page.locator('#modalTitle').innerText(), /승리/);
+    assert.match(await page.locator('#modalTitle').innerText(), /패배/);
     assert.equal(await result.locator('dt:text-is("총 출격 병력") + dd').innerText(), '24');
     assert.equal(await act(page, 'restart').isVisible(), true);
     assert.equal(await act(page, 'leave').isVisible(), true);
@@ -150,7 +170,7 @@ async function checkAiResult(address) {
     assert.deepEqual(errors, []);
     await shot(page, '390x844-result-after');
     await context.close();
-    console.log('MENU_PASS standard AI victory and legacy saved preferences');
+    console.log('MENU_PASS standard AI result after surrender and legacy saved preferences');
 }
 
 try {

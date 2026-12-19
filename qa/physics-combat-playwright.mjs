@@ -1,5 +1,5 @@
 /* In-game physics acceptance using the shipped rig, renderer and combat engine. */
-import { openTitleModes } from './title-mode.mjs';
+import { chooseAiStage, openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -39,6 +39,7 @@ try {
         );
         await openTitleModes(page);
         await page.locator('[data-act="chooseAi"]').click();
+        await chooseAiStage(page);
         await page.locator('#aiDifficultyDialog #difficulty [data-level="normal"]').click();
         await page.waitForFunction(() => globalThis.Numori?.world && globalThis.Numori?.loop);
         const sample = await page.evaluate(() => {

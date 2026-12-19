@@ -2,6 +2,7 @@
     'use strict';
     const FormulaModes = globalThis.NumoriFormulaModes;
     const TYPES = Object.keys(Battle.types);
+    const MAX_READABLE_GOAL = 999;
     const ACTIONS = ['summon'];
     const MINE_KEYS = ['mineral', 'gas'];
     const BASIC = ['add', 'sub', 'mul', 'div'];
@@ -316,7 +317,7 @@
     // Three-digit goals must have a recognizable mental-arithmetic shortcut
     // using the actual three stocked digits, not just an arbitrary factorization.
     function largeGoalPattern(ast, target) {
-        if (target < 100 || target > 999 || ast?.id !== 'mul') return null;
+        if (target < 100 || target > MAX_READABLE_GOAL || ast?.id !== 'mul') return null;
         const branch = ast.args.find((node) => node?.type === 'op');
         const leaf = ast.args.find((node) => node?.type === 'num');
         if (branch?.id !== 'mul' || !leaf || !branch.args.every((node) => node?.type === 'num'))
@@ -1940,5 +1941,6 @@
     Economy.actions = ACTIONS;
     Economy.classify = classify;
     Economy.summonRange = summonRange;
+    Economy.maxReadableGoal = MAX_READABLE_GOAL;
     globalThis.Economy = Economy;
 })();

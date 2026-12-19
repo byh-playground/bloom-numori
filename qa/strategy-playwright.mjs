@@ -1,5 +1,5 @@
 /* Reusable strategy workbench flow on desktop and mobile. */
-import { openTitleModes } from './title-mode.mjs';
+import { chooseAiStage, openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -31,7 +31,7 @@ try {
         });
         await openTitleModes(page);
         await page.locator('[data-act="chooseAi"]').click();
-        await page.locator('#aiFormulaMode').selectOption('free');
+        await chooseAiStage(page, 'free');
         await page.locator('#aiDifficultyDialog [data-level="normal"]').click();
         await page.waitForFunction(() => globalThis.Numori?.world && globalThis.Numori?.loop);
         await page.evaluate(() => {

@@ -330,17 +330,24 @@
         <dialog id="aiDifficultyDialog" aria-labelledby="aiDifficultyTitle">
             <header>
                 <h2 id="aiDifficultyTitle">AI 대전</h2>
-                <button type="button" data-act="closeAi" aria-label="난이도 선택 닫기">×</button>
+                <button type="button" data-act="closeAi" aria-label="AI 대전 닫기">×</button>
             </header>
-            <label class="formula-mode-picker" for="aiFormulaMode">
-                <span>수식 모드</span>
-                <select id="aiFormulaMode"></select>
-            </label>
-            <p>처음이라면 쉬움을 추천해요. 난이도를 누르면 시작합니다.</p>
-            <div id="difficulty" role="group" aria-label="AI 난이도">
-                <button type="button" data-level="easy">쉬움</button>
-                <button type="button" data-level="normal">보통</button>
-                <button type="button" data-level="hard">어려움</button>
+            <ol id="aiSetupSteps" aria-label="대전 준비 순서">
+                <li data-ai-step="stage"><span>연산</span></li>
+                <li data-ai-step="way"><span>풀이 방식</span></li>
+                <li data-ai-step="difficulty"><span>난이도</span></li>
+            </ol>
+            <ul id="aiStages" aria-label="연산 스테이지"></ul>
+            <div id="difficulty" role="group" aria-label="AI 난이도 선택 및 시작" hidden>
+                <button type="button" data-level="easy">
+                    <span aria-hidden="true">▶</span> 쉬움
+                </button>
+                <button type="button" data-level="normal">
+                    <span aria-hidden="true">▶</span> 보통
+                </button>
+                <button type="button" data-level="hard">
+                    <span aria-hidden="true">▶</span> 어려움
+                </button>
             </div>
         </dialog>
         <dialog id="lobby" aria-labelledby="lobbyTitle">
@@ -461,6 +468,7 @@
         <script src="kids-editor.js"></script>
         <script src="audio.js"></script>
         <script src="lobby.js"></script>
+        <script src="ai-stage-picker.js"></script>
         <script src="title-showcase.js"></script>
         <script src="pvp-opening-stage.js"></script>
         <script src="pvp-opening.js"></script>

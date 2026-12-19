@@ -1,5 +1,5 @@
 /* State-based selection: choose a type without cost, then solve and select only a lane. */
-import { openTitleModes } from './title-mode.mjs';
+import { chooseAiStage, openTitleModes } from './title-mode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -38,7 +38,7 @@ try {
         });
         await openTitleModes(page);
         await page.locator('[data-act="chooseAi"]').click();
-        await page.locator('#aiFormulaMode').selectOption('free');
+        await chooseAiStage(page, 'free');
         await page.locator('#aiDifficultyDialog [data-level="normal"]').click();
         await page.locator('.ne-key[data-number="8"]').waitFor();
         await page.waitForFunction(() => globalThis.Numori?.loop);
