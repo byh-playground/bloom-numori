@@ -9,10 +9,6 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
     constructor(dialog, modes, onStart) {
         this.dialog = dialog;
         this.onStart = onStart;
-        this.setup = dialog.querySelector('#aiSetup');
-        this.repeat = dialog.querySelector('#aiRepeat');
-        this.summary = dialog.querySelector('#aiRepeatSummary');
-        this.playAgain = dialog.querySelector('#aiPlayAgain');
         this.difficulty = dialog.querySelector('#difficulty');
         this.levels = new Map(
             [...this.difficulty.querySelectorAll('[data-level]')].map((button) => [
@@ -42,13 +38,6 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
             if (!this.levels.has(level) || !this.#stage || this.#answerMode === null) return;
             this.#launch({ stage: this.#stage, answerMode: this.#answerMode, level });
         });
-        this.playAgain.addEventListener('click', () => {
-            if (this.#last) this.#launch(this.#last);
-        });
-        dialog.querySelector('#aiChangeSetup').addEventListener('click', () => {
-            this.#showRepeat(false);
-            this.cards.find(({ mode }) => mode === this.#stage)?.button.focus();
-        });
         this.#render();
     }
 
@@ -56,23 +45,8 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         this.#stage = this.#last?.stage ?? null;
         this.#answerMode = this.#last?.answerMode ?? null;
         this.#render();
-        this.#showRepeat(Boolean(this.#last));
         this.dialog.showModal();
-        if (this.#last) this.playAgain.focus();
-    }
-
-    #showRepeat(show) {
-        this.setup.hidden = show;
-        this.repeat.hidden = !show;
-        if (!show) return;
-        const { stage, answerMode, level } = this.#last;
-        this.summary.textContent = [
-            stage.label,
-            stage.operator ? (answerMode ? '답 맞히기' : '식 만들기') : null,
-            this.levels.get(level),
-        ]
-            .filter(Boolean)
-            .join(' · ');
+        if (this.#last) this.difficulty.querySelector('[data-last="true"]')?.focus();
     }
 
     #launch({ stage, answerMode, level }) {
@@ -95,10 +69,10 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
     }
 
     #createCard(mode) {
-        const examples = {
-            multiplication: ['6 × 7 = □', '□ × □ = 42'],
-            addition: ['3 + 5 = □', '□ + □ = 8'],
-            free: ['(2 + 3) × 4 = 20'],
+        const { glyph, examples } = {
+            multiplication: { glyph: '×', examples: ['6 × 7 = □', '□ × □ = 42'] },
+            addition: { glyph: '+', examples: ['3 + 5 = □', '□ + □ = 8'] },
+            free: { glyph: '±', examples: [] },
         }[mode.id];
         const item = document.createElement('li');
         const button = document.createElement('button');
@@ -107,11 +81,11 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         button.dataset.aiStage = mode.id;
         const label = document.createElement('strong');
         label.textContent = mode.label;
-        const preview = document.createElement('small');
-        preview.textContent = mode.operator
-            ? '답 맞히기 ' + examples[0] + ' / 식 만들기 ' + examples[1]
-            : examples[0];
-        button.append(label, preview);
+        const symbol = document.createElement('span');
+        symbol.className = 'ai-stage-symbol';
+        symbol.setAttribute('aria-hidden', 'true');
+        symbol.textContent = glyph;
+        button.append(symbol, label);
         item.append(button);
 
         const choices = document.createElement('div');
@@ -122,6 +96,10 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
         const ways = [];
         if (mode.operator) {
             button.setAttribute('aria-controls', choices.id);
+            const chevron = document.createElement('span');
+            chevron.className = 'ai-stage-chevron';
+            chevron.setAttribute('aria-hidden', 'true');
+            button.append(chevron);
             for (const [i, name] of ['답 맞히기', '식 만들기'].entries()) {
                 const way = document.createElement('button');
                 way.type = 'button';
@@ -163,6 +141,10 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
                 );
         }
         this.difficulty.hidden = this.#answerMode === null;
+        const sameSetup =
+            this.#last?.stage === this.#stage && this.#last?.answerMode === this.#answerMode;
+        for (const button of this.difficulty.querySelectorAll('[data-level]'))
+            button.dataset.last = String(sameSetup && this.#last?.level === button.dataset.level);
         this.#renderProgress();
     }
 
@@ -176,9 +158,9 @@ globalThis.NumoriAiStagePicker = class NumoriAiStagePicker {
             else step.removeAttribute('aria-current');
         }
         this.status.textContent = {
-            stage: '연산에 따라 2~3번 선택하면 시작해요.',
-            way: '2번 남았어요. 풀이 방식을 골라요.',
-            difficulty: '마지막 선택이에요. 난이도를 누르면 바로 시작해요.',
+            stage: '2~3번 선택',
+            way: '2번 남음',
+            difficulty: '난이도를 누르면 시작',
         }[current];
     }
 };

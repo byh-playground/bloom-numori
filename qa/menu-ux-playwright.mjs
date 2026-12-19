@@ -98,20 +98,18 @@ async function checkAiMenu(page, viewport) {
     assert.deepEqual(palette, ['rgb(255, 248, 223)', 'rgb(66, 47, 36)', 'rgb(66, 47, 36)']);
     assert.equal(await dialog.locator('select').count(), 0);
     assert.equal(await dialog.locator('[data-ai-stage]:visible').count(), 3);
-    assert.match(
-        await dialog.locator('[data-ai-stage="multiplication"]').innerText(),
-        /답 맞히기.*식 만들기/s,
-    );
+    const multiplication = dialog.locator('[data-ai-stage="multiplication"]');
+    assert.doesNotMatch(await multiplication.innerText(), /답 맞히기|식 만들기|6 × 7/);
     assert.equal(await dialog.locator('[data-ai-way]:visible').count(), 0);
     assert.equal(await dialog.locator('#difficulty').isVisible(), false);
     assert.match(await dialog.locator('#aiSetupStatus').innerText(), /2~3번/);
     await dialog.locator('[data-ai-stage="multiplication"]').click();
     assert.equal(await dialog.locator('[data-ai-way]:visible').count(), 2);
-    assert.match(await dialog.locator('#aiSetupStatus').innerText(), /2번 남았어요/);
+    assert.match(await dialog.locator('#aiSetupStatus').innerText(), /2번 남음/);
     assert.equal(await dialog.locator('#difficulty').isVisible(), false);
     await dialog.locator('[data-ai-way="answer"]:visible').click();
     assert.equal(await dialog.locator('#difficulty [data-level]:visible').count(), 3);
-    assert.match(await dialog.locator('#aiSetupStatus').innerText(), /마지막 선택/);
+    assert.match(await dialog.locator('#aiSetupStatus').innerText(), /난이도를 누르면 시작/);
     assert.equal(await dialog.evaluate((node) => node.scrollHeight <= node.clientHeight + 1), true);
     await dialog.locator('[data-ai-stage="free"]').click();
     assert.equal(await dialog.locator('[data-ai-way]:visible').count(), 0);
