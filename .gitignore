@@ -22,3 +22,4 @@ node_modules/
 
 # Transient Playwright screenshots from tactical UX review.
 /qa-out/
+/.browser-kit/
