@@ -1,4 +1,4 @@
-"""Stage the original browser runtime and BLOOM PLAYGROUND metadata for Pages."""
+"""Stage the verified GameKit browser runtime and BLOOM PLAYGROUND metadata for Pages."""
 
 import argparse
 from datetime import datetime, timezone
@@ -100,7 +100,7 @@ def stage(destination):
     (destination / "bloom-game.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=4) + "\n", encoding="utf-8"
     )
-    print(f"Staged {len(files)} original runtime files for {manifest['nightly']}")
+    print(f"Staged {len(files)} runtime inputs for {manifest['nightly']}")
 
 
 if __name__ == "__main__":

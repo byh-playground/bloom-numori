@@ -47,12 +47,20 @@ if (process.argv[2] === '--stage') {
         host: await pinned('simulation-host.js'),
         worker: await pinned('simulation-host-worker.js'),
     });
+    const { buildBrowserRelease, verifyBrowserRelease } =
+        await import('../.browser-kit/browser-build.mjs');
+    const loader = await readFile(
+        new URL('../.browser-kit/browser-loader.js', import.meta.url),
+        'utf8',
+    );
+    await buildBrowserRelease({ outDir: out, build, loader, classic: true });
     await buildPwaRelease({
         html: join(out, 'index.html'),
         out,
         assetDirectories: [],
         check: false,
     });
+    await verifyBrowserRelease({ outDir: out });
 } else {
     await generatePwaArt();
 }

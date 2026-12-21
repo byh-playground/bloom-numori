@@ -27,7 +27,18 @@ jobs:
                   check-latest: true
             - name: Install pinned staging tools
               run: npm ci --no-audit --no-fund
-            - name: Verify and stage source references
+            - name: Install GameKit browser release tools
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: v0.69.13
+                  persist-credentials: false
+                  path: .browser-kit
+                  sparse-checkout-cone-mode: false
+                  sparse-checkout: |
+                      /browser-build.mjs
+                      /browser-loader.js
+            - name: Stage and verify browser release
               run: python3 tools/pages-source.py "$RUNNER_TEMP/numori-pages"
             - name: Validate BLOOM PLAYGROUND manifests
               run: |
