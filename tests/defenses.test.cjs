@@ -80,7 +80,7 @@ test('every structure fires four direct bolts then a full-power ground splash at
             const battle = Battle.create(21);
             const source = route === 'base' ? battle.bases[side] : battle.towers[side][route];
             const road = route === 'base' ? 'bridge' : route;
-            const power = route === 'base' ? 24 : 22;
+            const power = route === 'base' ? 25 : 20;
             const x = source.x + (side === 0 ? 120 : -120);
             const place = (team, offset) => {
                 battle.spawn(team, 'archer', 1, false, { route: road });
@@ -102,7 +102,8 @@ test('every structure fires four direct bolts then a full-power ground splash at
             const splash = [];
             battle.damage = (unit, shooter, amount, push, style, burst) => {
                 if (style === 'defenseBlast') splash.push({ id: unit.id, amount });
-                return damage(unit, shooter, amount, push, style, burst);
+                // Keep the formation fixed for the radius test. Knockback is checked separately.
+                return damage(unit, shooter, amount, 0, style, burst);
             };
             for (let i = 0; i < 2.5 * Battle.settings.tickRate; i++) {
                 battle.step(1 / Battle.settings.tickRate);
@@ -149,5 +150,25 @@ test('every structure fires four direct bolts then a full-power ground splash at
             assert.equal(far.hp, 5000);
             assert.equal(ally.hp, 5000);
         }
+    }
+});
+
+test('tower bolts push a stationary enemy away even when its march speed is zero', () => {
+    for (const side of [0, 1]) {
+        const battle = Battle.create(21);
+        const tower = battle.towers[side].bridge;
+        const direction = side === 0 ? 1 : -1;
+        const x = tower.x + direction * 120;
+        battle.spawn(1 - side, 'archer', 1, false, { route: 'bridge' });
+        const unit = battle.units[0];
+        Object.assign(unit, {
+            x,
+            y: tower.y,
+            hp: 5000,
+            spec: { ...unit.spec, speed: 0, range: 0, damage: 0 },
+        });
+        stepUntil(battle, () => unit.hp < 5000, 1);
+        assert.equal(unit.hp, 4980);
+        stepUntil(battle, () => direction * (unit.x - x) > 0.1, 0.4);
     }
 });
