@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `createLoop` | 게임 화면 | 10TPS 고정 시뮬레이션, 60FPS 계열 RAF, 대기와 따라잡기 |
 | `PresentationRuntime`, `RenderObject` | `presentation.js` | 표시 시계, 필드별 보간, 지연된 생성·제거 수명 |
+| `angleDelta` | `battle.js` | 화염 조준의 최단 회전각과 양방향 휩쓸기 판정의 각도 차이 |
 | `tickTime` | 전투·매치 | ms 주기의 정수 누적, 공격 나머지 이월, 프로토콜 틱 경계 환산 |
 | `UniformGrid` | 전장 시뮬레이션 | 적 탐색·충돌 후보의 결정적 공간 질의 |
 | `statelessRandom` | 전장 시뮬레이션 | 전투 시드와 개체 ID로부터 재현 가능한 값 산출 |
@@ -23,9 +24,9 @@
 
 ## 코어 번들 재현
 
-기준은 GameKit 0.69.3의 [소스 `92f8d790`](https://github.com/byh-playground/bloom-gamekit/tree/92f8d7907baf11fd66f280fa56eb73f1ec9c5617)와 [배포 커밋 `2e01f216`](https://github.com/byh-playground/bloom-gamekit/tree/2e01f216b3bfac6ccd545fba0064d79e7280635e)이다. 소스·배포 커밋과 배포 매니페스트 해시는 [tools/gamekit-release.mjs](../tools/gamekit-release.mjs) 한 곳에서 관리한다.
+코어와 Pages 빌드는 [tools/gamekit-release.mjs](../tools/gamekit-release.mjs)의 같은 버전을 사용한다. 소스·배포 커밋과 배포 매니페스트 해시로 릴리스를 검증한다.
 
-두 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 잠긴 esbuild를 설치한 뒤 넘모리 폴더에서 실행한다.
+배포 태그와 소스 커밋을 보유한 GameKit 체크아웃에 `npm ci`로 잠긴 esbuild를 설치한 뒤 넘모리 폴더에서 실행한다.
 
 ```sh
 node tools/vendor-gamekit-core.mjs ../bloom-gamekit --check

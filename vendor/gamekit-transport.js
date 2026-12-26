@@ -1,4 +1,4 @@
-// Generated from GameKit dist 2e01f216b3bfac6ccd545fba0064d79e7280635e. See vendor/README.md.
+// Generated from GameKit dist 3f44007cd696ad207b4f31e05f2bb0e53efbe5a3. See vendor/README.md.
 var NumoriGameKitTransport = (() => {
   var __defProp = Object.defineProperty;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -2453,11 +2453,11 @@ var NumoriGameKitTransport = (() => {
     if (typeof value !== "string" || value.length > 64) {
       return null;
     }
-    const TEXT = value.normalize("NFC");
-    if (!NICKNAME_CHARS.test(TEXT) || /[\r\n\u2028\u2029]/u.test(TEXT)) {
+    const TEXT2 = value.normalize("NFC");
+    if (!NICKNAME_CHARS.test(TEXT2) || /[\r\n\u2028\u2029]/u.test(TEXT2)) {
       return null;
     }
-    const NICKNAME = TEXT.trim().replace(/ +/g, " ");
+    const NICKNAME = TEXT2.trim().replace(/ +/g, " ");
     if ([...NICKNAME].length > NICKNAME_MAX || NICKNAME && !/[\p{L}\p{N}]/u.test(NICKNAME)) {
       return null;
     }
@@ -2647,5 +2647,8 @@ var NumoriGameKitTransport = (() => {
       }
     });
   }
+  var CHUNK_BYTES = 12 * 1024;
+  var ENCODER2 = new TextEncoder();
+  var DECODER2 = new TextDecoder("utf-8", { fatal: true });
   return __toCommonJS(numori_gamekit_transport_exports);
 })();
