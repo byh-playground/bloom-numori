@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { sourceCommit, distCommit, manifestSHA256 } from './gamekit-release.mjs';
+import { distTag, sourceCommit, distCommit, manifestSHA256 } from './gamekit-release.mjs';
 const checkout = process.argv[2];
 const checkOnly = process.argv[3] === '--check';
 if (!checkout || (process.argv[3] && !checkOnly) || process.argv.length > 4) {
@@ -17,8 +17,14 @@ function readPinned(file) {
         encoding: 'utf8',
     });
 }
+const tag = 'refs/tags/' + distTag;
+const taggedCommit = execFileSync('git', ['-C', checkout, 'rev-parse', tag + '^{commit}'], {
+    encoding: 'utf8',
+}).trim();
+if (taggedCommit !== distCommit)
+    throw new Error('Unexpected GameKit distribution commit for ' + distTag);
 function readDist(file) {
-    return execFileSync('git', ['-C', checkout, 'show', distCommit + ':' + file]);
+    return execFileSync('git', ['-C', checkout, 'show', tag + ':' + file]);
 }
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const manifestBytes = readDist('manifest.json');
@@ -41,6 +47,7 @@ if (esbuild.version !== lock.packages['node_modules/esbuild'].version) {
 }
 const entry = `
 import { createLoop, FramePacer } from './modules/simloop/index.js';
+import { angleDelta } from './modules/input/index.js';
 import { UniformGrid } from './modules/spatial/index.js';
 import { ByteBuffer, SeededPRNG, statelessRandom } from './modules/deterministic/utilities.js';
 import { tickTime } from './modules/deterministic/tick-time.js';
@@ -50,7 +57,7 @@ import { CameraViewport, OrthographicProjection } from './modules/camera/index.j
 import { WebGLDevice, VectorContext, TextureAtlasArray } from './modules/rendering/index.js';
 
 globalThis.NumoriGameKit = Object.freeze({
-    createLoop, FramePacer, UniformGrid, ByteBuffer, createValueCodec, SeededPRNG, statelessRandom, tickTime, PresentationRuntime, RenderObject,
+    createLoop, FramePacer, angleDelta, UniformGrid, ByteBuffer, createValueCodec, SeededPRNG, statelessRandom, tickTime, PresentationRuntime, RenderObject,
     CameraViewport, OrthographicProjection, WebGLDevice, VectorContext, TextureAtlasArray,
 });
 `;

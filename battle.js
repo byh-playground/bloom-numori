@@ -814,7 +814,7 @@ globalThis.Battle = (() => {
             return;
         }
         const old = Math.atan2(a.aimY, a.aimX),
-            delta = Math.atan2(Math.sin(angle - old), Math.cos(angle - old)),
+            delta = NumoriGameKit.angleDelta(angle, old),
             step = (turnDegrees * Math.PI) / 180 / settings.tickRate;
         const next = old + clamp(delta, -step, step);
         a.aimX = Math.round(Math.cos(next) * 10000) / 10000;
@@ -1133,7 +1133,7 @@ globalThis.Battle = (() => {
                         padding =
                             d <= (v.radius ?? 6.5) ? Math.PI : Math.asin((v.radius ?? 6.5) / d),
                         angle = Math.atan2(dy, dx) - mid,
-                        offset = Math.abs(Math.atan2(Math.sin(2 * angle), Math.cos(2 * angle))) / 2;
+                        offset = Math.abs(NumoriGameKit.angleDelta(2 * angle, 0)) / 2;
                     if (offset > half + padding) continue;
                     a.hits.push(v.id);
                     f.damage(v, u, u.spec.damage, s.push, 'giantBlast', center);

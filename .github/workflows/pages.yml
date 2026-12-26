@@ -27,11 +27,14 @@ jobs:
                   check-latest: true
             - name: Install pinned staging tools
               run: npm ci --no-audit --no-fund
+            - name: Resolve the vendored GameKit release
+              id: gamekit
+              run: node --input-type=module -e "import { distTag } from './tools/gamekit-release.mjs'; console.log('tag=' + distTag)" >> "$GITHUB_OUTPUT"
             - name: Install GameKit browser release tools
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: v0.69.13
+                  ref: ${{ steps.gamekit.outputs.tag }}
                   persist-credentials: false
                   path: .browser-kit
                   sparse-checkout-cone-mode: false

@@ -1,4 +1,4 @@
-// Generated from byh-playground/bloom-gamekit @ 92f8d7907baf11fd66f280fa56eb73f1ec9c5617. See vendor/README.md.
+// Generated from byh-playground/bloom-gamekit @ cd5e14a04cde77d4adb49ee746455aab949da198. See vendor/README.md.
 (() => {
   // gamekit:modules/simloop/rates.js
   var RATE_NAMES = ["baseHz", "tickRate", "inputHz"];
@@ -592,6 +592,12 @@
         return running;
       }
     };
+  }
+
+  // gamekit:modules/input/gestures.js
+  function angleDelta(current, previous) {
+    const DIFFERENCE = current - previous;
+    return Math.atan2(Math.sin(DIFFERENCE), Math.cos(DIFFERENCE));
   }
 
   // gamekit:modules/spatial/index.js
@@ -4793,6 +4799,63 @@
     }
   };
 
+  // gamekit:modules/rendering/alpha-contract.js
+  var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]", "::1", ""]);
+  var strict = false;
+  var dev = typeof location === "object" && location !== null && (location.protocol === "file:" || LOCAL_HOSTS.has(location.hostname));
+  var COUNTERS = {
+    alphaClamps: 0,
+    frameRecoveries: 0
+  };
+  var WARNED = /* @__PURE__ */ new Set();
+  function warnOnce(key, message) {
+    if (!dev || WARNED.has(key)) {
+      return;
+    }
+    WARNED.add(key);
+    console.warn(`[GameKit rendering] ${message}`, new Error().stack);
+  }
+  function clampAlpha(value, site) {
+    if (!Number.isFinite(value)) {
+      throw new TypeError(`${site} alpha must be finite`);
+    }
+    if (value >= 0 && value <= 1) {
+      return value;
+    }
+    if (strict) {
+      throw new RangeError(`${site} alpha must be in [0,1] (strict rendering contract)`);
+    }
+    COUNTERS.alphaClamps++;
+    const CLAMPED = value < 0 ? 0 : 1;
+    warnOnce(
+      `alpha:${site}`,
+      `${site} alpha ${value} is outside [0,1] and was clamped to ${CLAMPED}. Fix the caller math; enable strict mode with configureRenderingContract({ strict: true }) to throw instead.`
+    );
+    return CLAMPED;
+  }
+  function clampRgba(value, site) {
+    if (!value || value.length !== 4) {
+      throw new TypeError(`${site} requires finite RGB >= 0 and a finite alpha`);
+    }
+    for (let i = 0; i < 3; i++) {
+      if (!Number.isFinite(value[i]) || value[i] < 0) {
+        throw new TypeError(`${site} requires finite RGB >= 0 and a finite alpha`);
+      }
+    }
+    const ALPHA = clampAlpha(value[3], site);
+    return ALPHA === value[3] ? value : [value[0], value[1], value[2], ALPHA];
+  }
+  function noteFrameRecovery(site) {
+    if (strict) {
+      throw new Error("endFrame is required before beginFrame (strict rendering contract)");
+    }
+    COUNTERS.frameRecoveries++;
+    warnOnce(
+      `frame:${site}`,
+      `${site} beginFrame recovered a frame left open by an earlier drawing error. The frame that threw was discarded; fix the drawing error. Enable strict mode with configureRenderingContract({ strict: true }) to throw instead.`
+    );
+  }
+
   // gamekit:modules/rendering/device.js
   var FUNCTIONS = Object.freeze({
     never: "NEVER",
@@ -6382,7 +6445,10 @@ ${converted}`;
       }
       this._ready();
       if (this.active) {
-        throw new Error("endFrame required");
+        noteFrameRecovery("WebGLDevice");
+        this.active = false;
+        this.renderTargetStack.length = 0;
+        this.activeRenderTarget = null;
       }
       integer2(width, "width", 1);
       integer2(height, "height", 1);
@@ -6810,23 +6876,16 @@ vec4 texel=texture2D(u_texture,vec3(uv,floor(v_paint.x+0.5)));${VECTOR_FRAGMENT_
     allFinite(uvRects);
     allFinite(localRects);
     allFinite(matrix);
-    if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) {
-      throw new RangeError("alpha must be in [0,1]");
-    }
     if (!Number.isFinite(depthWriteAlphaThreshold) || depthWriteAlphaThreshold < 0 || depthWriteAlphaThreshold > 1) {
       throw new RangeError("depthWriteAlphaThreshold must be in [0,1]");
-    }
-    if (!color || color.length !== 4) {
-      throw new TypeError("RGBA channels must be in [0,1]");
-    }
-    for (let i = 0; i < 4; i++) {
-      if (!Number.isFinite(color[i]) || color[i] < 0 || color[i] > 1) {
-        throw new TypeError("RGBA channels must be in [0,1]");
-      }
     }
     if (parts !== null && pose === null) {
       throw new TypeError("parts require a pose");
     }
+    return {
+      alpha: clampAlpha(alpha, "drawQuads alpha"),
+      color: clampRgba(color, "drawQuads color")
+    };
   }
   function allFinite(list) {
     for (let i = 0; i < list.length; i++) {
@@ -7911,16 +7970,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
     }
   };
   function rgba(value) {
-    if (!value || value.length !== 4) {
-      throw new TypeError("RGBA channels must be in [0,1]");
-    }
-    for (let i = 0; i < 4; i++) {
-      const N = value[i];
-      if (!Number.isFinite(N) || N < 0 || N > 1) {
-        throw new TypeError("RGBA channels must be in [0,1]");
-      }
-    }
-    return value;
+    return clampRgba(value, "VectorRenderer paint");
   }
   function point(m, x, y) {
     return {
@@ -8959,8 +9009,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       return clipPlanes(this.clips, this.maxClipPlanes).key === BATCH.planeKey;
     }
     _emitTriangle(a, b, c, color, uv = null) {
-      rgba(color);
-      this._emit(a, b, c, color, uv);
+      this._emit(a, b, c, rgba(color), uv);
     }
     /**
      * Emits one triangle; the caller has validated `color`. Without a clip, uv or gradient (the common case of every
@@ -9180,9 +9229,9 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
      * Fills or strokes one analytic primitive: `matrix` maps the local square [-1,1]^2 to screen space (the caller
      * has applied the current transform) and `params` is [kind (0 ellipse, 1 rectangle, 2 line), stroke, width, option].
      */
-    drawPrimitive({ matrix, color, params }) {
+    drawPrimitive({ matrix, color: colorValue, params }) {
       this._frame();
-      rgba(color);
+      const COLOR = rgba(colorValue);
       if (matrix?.length !== 6 || params?.length !== 4) {
         throw new TypeError("drawPrimitive requires a 6-value matrix and 4 parameters");
       }
@@ -9214,7 +9263,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
           this._reserve(3);
           for (let corner = 0; corner < 3; corner++) {
             const AT = (corner === 0 ? 0 : corner + triangle) * 2, X = PRIMITIVE_CORNERS[AT], Y = PRIMITIVE_CORNERS[AT + 1];
-            this._writeVertex(M[0] * X + M[2] * Y + M[4], M[1] * X + M[3] * Y + M[5], X, Y, color);
+            this._writeVertex(M[0] * X + M[2] * Y + M[4], M[1] * X + M[3] * Y + M[5], X, Y, COLOR);
           }
         }
         return;
@@ -9226,8 +9275,8 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
         [-1, 1]
       ];
       const WORLD = CORNERS3.map((corner) => point(M, corner[0], corner[1]));
-      this._emitTriangle(WORLD[0], WORLD[1], WORLD[2], color, [CORNERS3[0], CORNERS3[1], CORNERS3[2]]);
-      this._emitTriangle(WORLD[0], WORLD[2], WORLD[3], color, [CORNERS3[0], CORNERS3[2], CORNERS3[3]]);
+      this._emitTriangle(WORLD[0], WORLD[1], WORLD[2], COLOR, [CORNERS3[0], CORNERS3[1], CORNERS3[2]]);
+      this._emitTriangle(WORLD[0], WORLD[2], WORLD[3], COLOR, [CORNERS3[0], CORNERS3[2], CORNERS3[3]]);
     }
     /**
      * Draws atlas rectangles in painter order. Run i places `localRects[i]` (x, y, width, height) on the current
@@ -9263,16 +9312,17 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       CHECK.parts = parts;
       CHECK.pose = pose;
       CHECK.depthWriteAlphaThreshold = depthWriteAlphaThreshold;
+      let normalized;
       try {
-        validateQuads(CHECK);
+        normalized = validateQuads(CHECK);
       } finally {
         CHECK.uvRects = CHECK.localRects = CHECK.matrix = CHECK.color = CHECK.parts = CHECK.pose = null;
       }
       const TINT = this.quadTint, M = composeInto(this.matrix, matrix, this.quadMatrix), TEMPLATE = this.paintTemplate;
-      TINT[0] = color[0];
-      TINT[1] = color[1];
-      TINT[2] = color[2];
-      TINT[3] = color[3] * alpha;
+      TINT[0] = normalized.color[0];
+      TINT[1] = normalized.color[1];
+      TINT[2] = normalized.color[2];
+      TINT[3] = normalized.color[3] * normalized.alpha;
       this._beginVertexPaint(whiteFlash);
       TEMPLATE.fill(0);
       TEMPLATE[0] = layer + depthWriteAlphaThreshold * 0.49;
@@ -9431,10 +9481,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       });
       this.device.stats.pathTessellations++;
       const VERTEX_COUNT = tessellate(this.path, gradient.rule ?? "nonzero");
-      if (VERTEX_COUNT) {
-        rgba(gradient.color);
-      }
-      this._emitTessellation(VERTEX_COUNT, gradient.color);
+      this._emitTessellation(VERTEX_COUNT, VERTEX_COUNT ? rgba(gradient.color) : gradient.color);
     }
     fillLinearGradient(gradient) {
       this._frame();
@@ -9446,10 +9493,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
         gradient
       });
       const VERTEX_COUNT = tessellate(this.path, gradient.rule ?? "nonzero");
-      if (VERTEX_COUNT) {
-        rgba(gradient.color);
-      }
-      this._emitTessellation(VERTEX_COUNT, gradient.color);
+      this._emitTessellation(VERTEX_COUNT, VERTEX_COUNT ? rgba(gradient.color) : gradient.color);
     }
     /** Emits the triangles the last tessellate() call left in its output buffer. */
     _emitTessellation(vertexCount, color) {
@@ -9483,7 +9527,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
       });
       this.device.stats.pathStrokeBuilds++;
       const TRIANGLE = this.triangle;
-      rgba(colorValue);
+      colorValue = rgba(colorValue);
       if (!Number.isFinite(width) || width <= 0) {
         throw new RangeError("line width must be positive");
       }
@@ -9655,20 +9699,26 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
     fillText(text, x, y, options = {}) {
       this._frame();
       if (!this.glyphAtlas) {
-        throw new Error("GlyphAtlas is not configured");
+        throw new Error(
+          "GlyphAtlas is not configured: pass glyphAtlas to new VectorRenderer(device, { glyphAtlas }) before using text APIs (see the rendering README GlyphAtlas section)"
+        );
       }
       return this.glyphAtlas.fillText(this, text, x, y, options);
     }
     strokeText(text, x, y, options = {}) {
       this._frame();
       if (!this.glyphAtlas) {
-        throw new Error("GlyphAtlas is not configured");
+        throw new Error(
+          "GlyphAtlas is not configured: pass glyphAtlas to new VectorRenderer(device, { glyphAtlas }) before using text APIs (see the rendering README GlyphAtlas section)"
+        );
       }
       return this.glyphAtlas.strokeText(this, text, x, y, options);
     }
     measureText(text, options = {}) {
       if (!this.glyphAtlas) {
-        throw new Error("GlyphAtlas is not configured");
+        throw new Error(
+          "GlyphAtlas is not configured: pass glyphAtlas to new VectorRenderer(device, { glyphAtlas }) before using text APIs (see the rendering README GlyphAtlas section)"
+        );
       }
       return this.glyphAtlas.measureText(text, options);
     }
@@ -9703,9 +9753,7 @@ void main(){vec4 texel=texture2D(u_texture,v_uv);${VECTOR_FRAGMENT_FINISH}}`;
     }
     beginGroup(opacity = 1, bounds = null) {
       this._frame();
-      if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
-        throw new RangeError("group opacity must be in [0,1]");
-      }
+      opacity = clampAlpha(opacity, "group opacity");
       this._submit();
       if (opacity === 1) {
         this.groups.push({
@@ -9944,8 +9992,8 @@ vec4 shadeMeshDetail(vec4 color){
       if (INDEX < 0) {
         throw new TypeError("Unknown paint region: " + NAME);
       }
-      if (!(Array.isArray(RGB) || RGB instanceof Float32Array) || RGB.length !== 3 || !Number.isFinite(RGB[0]) || RGB[0] < 0 || RGB[0] > 1 || !Number.isFinite(RGB[1]) || RGB[1] < 0 || RGB[1] > 1 || !Number.isFinite(RGB[2]) || RGB[2] < 0 || RGB[2] > 1) {
-        throw new RangeError("Paint region RGB must contain three finite channels in [0,1]");
+      if (!(Array.isArray(RGB) || RGB instanceof Float32Array) || RGB.length !== 3 || !Number.isFinite(RGB[0]) || RGB[0] < 0 || !Number.isFinite(RGB[1]) || RGB[1] < 0 || !Number.isFinite(RGB[2]) || RGB[2] < 0) {
+        throw new RangeError("Paint region RGB must contain three finite channels >= 0");
       }
       const AT = (INDEX + 1) * 4;
       output.set(RGB, AT);
@@ -9955,7 +10003,6 @@ vec4 shadeMeshDetail(vec4 color){
   }
 
   // gamekit:modules/rendering/ordered-triangles.js
-  var WHITE2 = Object.freeze([1, 1, 1, 1]);
   var NO_MORPH = Object.freeze([0, 0]);
   var NO_CLIPS = Object.freeze([]);
   var IDENTITY_AFFINE = Object.freeze([1, 0, 0, 1, 0, 0]);
@@ -10383,7 +10430,7 @@ float w=meta.x<0.5?projected.z:1.0;gl_Position=vec4(projected.xy,(params.w+partD
       }
     }
     drawQuads(options, state, matrix) {
-      validateQuads(options);
+      const NORMALIZED = validateQuads(options);
       const COUNT = options.uvRects.length / 4;
       for (let i = 0; i < COUNT; i++) {
         this._reserve(4, 6, 32);
@@ -10391,9 +10438,9 @@ float w=meta.x<0.5?projected.z:1.0;gl_Position=vec4(projected.xy,(params.w+partD
         const AT = this._command(
           matrix,
           0,
-          options.color ?? WHITE2,
+          NORMALIZED.color,
           NO_MORPH,
-          options.alpha ?? 1,
+          NORMALIZED.alpha,
           null,
           options.forceColor,
           options.whiteFlash,
@@ -10927,7 +10974,7 @@ void main() {
   // gamekit:modules/rendering/mesh-renderer.js
   var IDENTITY3 = Object.freeze([1, 0, 0, 1, 0, 0]);
   var ZERO_MORPH = Object.freeze([0, 0]);
-  var WHITE3 = Object.freeze([1, 1, 1, 1]);
+  var WHITE2 = Object.freeze([1, 1, 1, 1]);
   var ATTRIBUTES = [
     {
       name: "a_position",
@@ -10973,13 +11020,8 @@ void main() {
   var WORLD_INSTANCE_UNIFORMS = Object.freeze(["i_row0", "i_row1", "i_row2", "i_params"]);
   var PLAIN_MATERIAL_INSTANCE_UNIFORMS = Object.freeze([...PLAIN_INSTANCE_UNIFORMS, "i_extra"]);
   var WORLD_MATERIAL_INSTANCE_UNIFORMS = Object.freeze([...WORLD_INSTANCE_UNIFORMS, "i_extra"]);
-  function unitChannels(rgba2) {
-    for (let i = 0; i < rgba2.length; i++) {
-      if (rgba2[i] < 0 || rgba2[i] > 1) {
-        return false;
-      }
-    }
-    return true;
+  function radianceChannels(rgba2, site) {
+    return clampRgba(rgba2, site);
   }
   function shader(instanced, partCount, morphCount, clipped, nonScalingStroke, worldMode = false, poseTexture = false, paintRegionCount = 0, materials = false, meshDetail = false) {
     const MATERIAL_INPUT = materials ? `attribute vec4 a_material; ${instanced ? "attribute" : "uniform"} vec4 i_extra;
@@ -11167,10 +11209,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       const PART = parts?.[i], M = PART?.transform ?? IDENTITY3, MORPH = PART?.morph ?? ZERO_MORPH;
       finiteArray2(M, 6, "part transform");
       finiteArray2(MORPH, 2, "part morph");
-      const OPACITY = PART?.opacity ?? 1;
-      if (!Number.isFinite(OPACITY) || OPACITY < 0 || OPACITY > 1) {
-        throw new RangeError("part opacity must be in [0,1]");
-      }
+      const OPACITY = clampAlpha(PART?.opacity ?? 1, "mesh part opacity");
       const AT = i * 12;
       output[AT] = M[0];
       output[AT + 1] = M[2];
@@ -11552,8 +11591,8 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         throw new TypeError("Mesh values must be finite");
       }
       for (let i = 0; i < data.vertices.length; i++) {
-        if (i % 11 >= 2 && i % 11 < 6 && (data.vertices[i] < 0 || data.vertices[i] > 1)) {
-          throw new RangeError("Mesh RGBA channels must be in [0,1]");
+        if (i % 11 >= 2 && i % 11 < 5 && data.vertices[i] < 0) {
+          throw new RangeError("Mesh RGBA requires finite RGB >= 0 and a finite alpha");
         }
         if (i % 11 === 10 && (!Number.isSafeInteger(data.vertices[i]) || data.vertices[i] < 0 || data.vertices[i] >= data.partCount)) {
           throw new RangeError("Mesh part index outside partCount");
@@ -11601,7 +11640,11 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       if (this.meshes.size >= this.maxMeshes || this.bytes + BYTE_LENGTH > this.maxMeshBytes) {
         throw new RangeError("Retained mesh budget exceeded");
       }
-      const VERTICES = data.vertices.slice(), GPU_VERTICES = gpuVertexStream(VERTICES, PAINT_INDICES, ownedMaterials?.vertices), OWNED_INDICES = INDICES?.slice(), BUFFER = this.device.createVertexBuffer({
+      const VERTICES = data.vertices.slice();
+      for (let i = 5; i < VERTICES.length; i += 11) {
+        VERTICES[i] = clampAlpha(VERTICES[i], "mesh vertex alpha");
+      }
+      const GPU_VERTICES = gpuVertexStream(VERTICES, PAINT_INDICES, ownedMaterials?.vertices), OWNED_INDICES = INDICES?.slice(), BUFFER = this.device.createVertexBuffer({
         capacityBytes: GPU_VERTICES.byteLength
       });
       let indexBuffer;
@@ -12007,7 +12050,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       morph = ZERO_MORPH,
       parts = null,
       pose = null,
-      color = WHITE3,
+      color = WHITE2,
       paintRegions = null,
       forceColor = false,
       alpha = 1,
@@ -12090,9 +12133,8 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           inverseViewProjection = invertMatrix4(viewProjection);
         }
       }
-      if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1 || !unitChannels(color)) {
-        throw new RangeError("RGBA/alpha in [0,1] required");
-      }
+      alpha = clampAlpha(alpha, "mesh draw alpha");
+      color = radianceChannels(color, "mesh draw color");
       if (!Number.isFinite(depth) || depth < -1 || depth > 1) {
         throw new RangeError("depth must be in [-1,1]");
       }
@@ -12119,9 +12161,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       }
       if (prefixColor !== null) {
         finiteArray2(prefixColor, 4, "prefix color");
-        if (!unitChannels(prefixColor)) {
-          throw new RangeError("RGBA channels must be in [0,1]");
-        }
+        prefixColor = radianceChannels(prefixColor, "mesh prefix color");
       }
       if (WORLD_MODE && (prefixCount || forceColorPrefixCount)) {
         throw new TypeError("Per-instance color prefixes are not supported for 3D mesh draws");
@@ -12973,7 +13013,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     )
   );
   var IDENTITY4 = Object.freeze([1, 0, 0, 1, 0, 0]);
-  var WHITE4 = Object.freeze([1, 1, 1, 1]);
+  var WHITE3 = Object.freeze([1, 1, 1, 1]);
   var EMPTY_OPTIONS3 = Object.freeze({});
   var EMPTY_PRIMITIVE = Object.freeze({ type: "empty" });
   function composeTransform(a, b) {
@@ -13068,9 +13108,12 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         throw new TypeError("RGBA paint must have four channels");
       }
       const OUT = Array.from(value);
-      if (OUT.some((v) => !Number.isFinite(v) || v < 0 || v > 1)) {
-        throw new RangeError("RGBA channels must be in [0,1]");
+      if (OUT.slice(0, 3).some((v) => !Number.isFinite(v) || v < 0)) {
+        throw new RangeError(
+          "RGBA paint requires finite RGB >= 0 (linear radiance, may exceed 1) and a finite alpha"
+        );
       }
+      OUT[3] = clampAlpha(OUT[3], "normalizeColor");
       return OUT;
     }
     let text = String(value ?? "black").trim().toLowerCase();
@@ -13238,7 +13281,10 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         }
         const Q = clamp((T - lo.offset) / (hi.offset - lo.offset || 1)), ALPHA = lo.color[3] + (hi.color[3] - lo.color[3]) * Q;
         for (let k = 0; k < 3; k++) {
-          DATA[i * 4 + k] = Math.round((lo.color[k] + (hi.color[k] - lo.color[k]) * Q) * ALPHA * 255);
+          DATA[i * 4 + k] = Math.min(
+            255,
+            Math.round((lo.color[k] + (hi.color[k] - lo.color[k]) * Q) * ALPHA * 255)
+          );
         }
         DATA[i * 4 + 3] = Math.round(ALPHA * 255);
       }
@@ -13316,7 +13362,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         }
         const ALPHA = lo.color[3] + (hi.color[3] - lo.color[3]) * q, AT = i * 4;
         for (let k = 0; k < 3; k++) {
-          DATA[AT + k] = Math.round((lo.color[k] + (hi.color[k] - lo.color[k]) * q) * ALPHA * 255);
+          DATA[AT + k] = Math.min(255, Math.round((lo.color[k] + (hi.color[k] - lo.color[k]) * q) * ALPHA * 255));
         }
         DATA[AT + 3] = Math.round(ALPHA * 255);
       }
@@ -13455,8 +13501,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       return this._globalAlpha;
     }
     set globalAlpha(v) {
-      finite2(v, "globalAlpha");
-      this._globalAlpha = clamp(v);
+      this._globalAlpha = clampAlpha(v, "globalAlpha");
     }
     get fillStyle() {
       return this._fillStyle;
@@ -13555,6 +13600,17 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         throw new RangeError("VectorContext supports only none and brightness(0) invert(1) filters");
       }
       this._filter = v;
+    }
+    // Hit flash의 명시 API. CSS filter 문자열을 직접 만지는 대신 이걸 쓴다.
+    // 기존 filter 경로는 호환을 위해 그대로 둔다. save/restore에 포함된다.
+    get whiteFlash() {
+      return this._filter === "brightness(0) invert(1)";
+    }
+    set whiteFlash(v) {
+      if (typeof v !== "boolean") {
+        throw new TypeError("whiteFlash must be boolean");
+      }
+      this._filter = v ? "brightness(0) invert(1)" : "none";
     }
     get globalCompositeOperation() {
       return this._composite;
@@ -13693,7 +13749,13 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     }
     beginFrame({ width = this.canvas.width, height = this.canvas.height, clearColor = [0, 0, 0, 0] } = {}) {
       if (this.active) {
-        throw new Error("endFrame is required before beginFrame");
+        noteFrameRecovery("VectorContext");
+        this.active = false;
+        this.vector.count = 0;
+        try {
+          this.device.endFrame();
+        } catch {
+        }
       }
       if (this.state === "lost" || this.device.state === "lost") {
         return false;
@@ -14359,7 +14421,9 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
     }
     measureText(text) {
       if (!this.glyphAtlas) {
-        throw new Error("GlyphAtlas is not configured");
+        throw new Error(
+          "GlyphAtlas is not configured: pass glyphAtlas to new VectorContext(device, { glyphAtlas }) before using text APIs (see the rendering README GlyphAtlas section)"
+        );
       }
       return this.glyphAtlas.measureText(String(text), {
         fontSize: this._fontSize(),
@@ -14370,7 +14434,9 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       this._frame();
       this.meshRenderer?.paintBoundary("vectorBoundary");
       if (!this.glyphAtlas) {
-        throw new Error("GlyphAtlas is not configured");
+        throw new Error(
+          "GlyphAtlas is not configured: pass glyphAtlas to new VectorContext(device, { glyphAtlas }) before using text APIs (see the rendering README GlyphAtlas section)"
+        );
       }
       const COLOR = this._paint(this._fillStyle), FONT_SIZE = this._fontSize(), ALIGN = this._align(), BASELINE = this._textBaseline, MEASURED = this.glyphAtlas.measureText(String(text), {
         fontSize: FONT_SIZE
@@ -14398,7 +14464,9 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       this._frame();
       this.meshRenderer?.paintBoundary("vectorBoundary");
       if (!this.glyphAtlas) {
-        throw new Error("GlyphAtlas is not configured");
+        throw new Error(
+          "GlyphAtlas is not configured: pass glyphAtlas to new VectorContext(device, { glyphAtlas }) before using text APIs (see the rendering README GlyphAtlas section)"
+        );
       }
       const SCALE = maxWidth && Number.isFinite(maxWidth) ? Math.min(
         1,
@@ -14550,7 +14618,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
         filter: region.filter,
         uvRects: UV,
         localRects: LOCAL,
-        color: this.forceColor === null ? WHITE4 : normalizeColor(this.forceColor),
+        color: this.forceColor === null ? WHITE3 : normalizeColor(this.forceColor),
         forceColor: this.forceColor !== null,
         alpha: this._globalAlpha,
         whiteFlash: this._filter === "brightness(0) invert(1)"
@@ -14610,7 +14678,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
           ...instances,
           morph,
           parts,
-          color: this.forceColor ?? WHITE4,
+          color: this.forceColor ?? WHITE3,
           forceColor: this.forceColor !== null,
           alpha: this._globalAlpha,
           whiteFlash: this._filter === "brightness(0) invert(1)",
@@ -14738,7 +14806,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
       PARAMS.outlineExpression = options.outlineExpression;
       PARAMS.alpha = (options.alpha ?? 1) * this._globalAlpha;
       PARAMS.forceColor = FORCED;
-      PARAMS.color = options.color ?? (this.forceColor && FORCED ? this.forceColor : WHITE4);
+      PARAMS.color = options.color ?? (this.forceColor && FORCED ? this.forceColor : WHITE3);
       PARAMS.whiteFlash = options.whiteFlash ?? this._filter === "brightness(0) invert(1)";
       return PARAMS;
     }
@@ -14950,7 +15018,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   };
   var POSED_UNIFORMS = { ...UNIFORMS2, ...POSE_PROGRAM_UNIFORMS };
   var UNLIT_POSED_UNIFORMS = { ...UNLIT_UNIFORMS, ...POSE_PROGRAM_UNIFORMS };
-  var WHITE5 = Object.freeze([1, 1, 1, 1]);
+  var WHITE4 = Object.freeze([1, 1, 1, 1]);
   var WHITE_RGB = Object.freeze([1, 1, 1]);
   var BLACK2 = Object.freeze([0, 0, 0]);
   var EMPTY_LIGHTS = Object.freeze([]);
@@ -14959,10 +15027,78 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   var QUAD = Float32Array.of(0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1);
   var TONES = Object.freeze({ none: 0, reinhard: 1, filmic: 2 });
 
+  // gamekit:modules/rendering/visual-floor-presets.js
+  var VISUAL_FLOOR_QUALITY_PRESETS = Object.freeze({
+    low: Object.freeze({
+      tier: "low",
+      hdr: false,
+      bloomScale: 0,
+      bloomIntensity: 0,
+      bloomThreshold: 1,
+      bloomKnee: 0.5,
+      exposure: 1,
+      toneMapping: "filmic",
+      vignette: 0.18,
+      chromaticAberration: 0,
+      saturation: 1,
+      contrast: 1,
+      splitTone: 0,
+      grain: 0,
+      paperTexture: 0,
+      maxDpr: 1.5,
+      particleLimit: 500,
+      trailLimit: 8,
+      shadowLimit: 128
+    }),
+    med: Object.freeze({
+      tier: "med",
+      hdr: true,
+      bloomScale: 0.25,
+      bloomIntensity: 0.35,
+      bloomThreshold: 1,
+      bloomKnee: 0.5,
+      exposure: 1,
+      toneMapping: "filmic",
+      vignette: 0.22,
+      chromaticAberration: 0,
+      saturation: 1,
+      contrast: 1,
+      splitTone: 0,
+      grain: 0,
+      paperTexture: 0,
+      maxDpr: 2,
+      particleLimit: 2e3,
+      trailLimit: 24,
+      shadowLimit: 256
+    }),
+    high: Object.freeze({
+      tier: "high",
+      hdr: true,
+      bloomScale: 0.5,
+      bloomIntensity: 0.35,
+      bloomThreshold: 1,
+      bloomKnee: 0.5,
+      exposure: 1,
+      toneMapping: "filmic",
+      vignette: 0.22,
+      chromaticAberration: 0,
+      saturation: 1,
+      contrast: 1,
+      splitTone: 0,
+      grain: 0.015,
+      paperTexture: 0,
+      maxDpr: 2,
+      particleLimit: 6e3,
+      trailLimit: 64,
+      shadowLimit: 512
+    })
+  });
+
   // numori-gamekit-core.js
   globalThis.NumoriGameKit = Object.freeze({
     createLoop,
     FramePacer,
+    angleDelta,
     UniformGrid,
     ByteBuffer,
     createValueCodec,
@@ -14979,7 +15115,7 @@ void main(){shade();if(u_depthWrite>0.5&&gl_FragColor.a<=0.0)discard;}`;
   });
 })();
 
-// Physics adapter generated from GameKit dist 2e01f216b3bfac6ccd545fba0064d79e7280635e.
+// Physics adapter generated from GameKit dist 3f44007cd696ad207b4f31e05f2bb0e53efbe5a3.
 globalThis.NumoriPhysicsSDK = Object.freeze({
   ...(() => {
 // modules/geometry/math.js
