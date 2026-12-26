@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import '../vendor/gamekit-core.js';
 import '../battle.js';
 
-const types = Object.keys(Battle.types);
+import '../math.js';
+import '../formula-modes.js';
+import '../ai-solver.js';
+import '../economy.js';
 const ticksPerSecond = Battle.settings.tickRate;
 
-function clash(left, right, gap = 230) {
-    const field = Battle.create(9);
+function clash(left, right, gap = 230, seed = 9) {
+    const field = Battle.create(seed);
     [left, right].forEach((composition, side) => {
         for (const [type, count] of composition) field.spawn(side, type, count);
         const units = field.units.filter((unit) => unit.side === side);
@@ -24,18 +27,6 @@ function clash(left, right, gap = 230) {
     }
     return field;
 }
-const survivors = (field) => [field.count(0), field.count(1)];
-
-const matchups = [];
-for (let i = 0; i < types.length; i++) {
-    for (const opponent of types.slice(i + 1)) {
-        const host = types[i];
-        const field = clash([[host, 24]], [[opponent, 24]]);
-        const [left, right] = survivors(field);
-        matchups.push({ left: host, right: opponent, leftSurvivors: left, rightSurvivors: right });
-    }
-}
-console.table(matchups);
 
 for (const gap of [160, 230, 300]) {
     const spears = [['spear', 16]];
@@ -46,8 +37,8 @@ for (const gap of [160, 230, 300]) {
     assert.ok(right.count(1) >= 8 && right.count(0) === 0 && right.stats.braces[1] > 0);
     console.log({
         gap,
-        spearsLeft: survivors(left),
-        spearsRight: survivors(right),
+        spearsLeft: left.count(0),
+        spearsRight: right.count(1),
         braces: [left.stats.braces[0], right.stats.braces[1]],
     });
 }
@@ -62,22 +53,36 @@ const guarded = clash(
 assert.equal(guarded.count(1), 0);
 assert.ok(guarded.count(0) >= 16 && guarded.stats.blocks[0] > 0);
 assert.equal(guarded.stats.blocks[1], 0);
-const cavalry = clash([['charger', 24]], ranged);
-assert.ok(cavalry.count(0) > 0 && cavalry.count(1) === 0 && cavalry.stats.charges[0] > 0);
-console.log({
-    guardedArchers: survivors(guarded),
-    blocks: guarded.stats.blocks[0],
-    chargingArchers: survivors(cavalry),
-    charges: cavalry.stats.charges[0],
-});
-
-const clusteredShields = [['shield', 24]];
-const stoneVolley = [['thrower', 24]];
-for (const gap of [160, 230, 300]) {
-    const left = clash(stoneVolley, clusteredShields, gap);
-    const right = clash(clusteredShields, stoneVolley, gap);
-    assert.ok(
-        left.count(0) > left.count(1) && right.count(1) > right.count(0),
-        'Throwers should retain their advantage over massed shields at the faster march speed.',
-    );
+// Equal production opportunities, mirrored formations. A single crit must not decide the contract.
+const counters = {
+    archer: 'spear',
+    spear: 'charger',
+    charger: 'thrower',
+    thrower: 'shield',
+    shield: 'archer',
+};
+const wave = (type) => [[type, Economy.config.baseBatch[type] * Economy.config.troopMultiplier]];
+for (const [type, opponent] of Object.entries(counters)) {
+    const wins = [0, 0];
+    let trials = 0;
+    let charges = 0;
+    for (const gap of [160, 230, 300]) {
+        for (let seed = 1; seed <= 5; seed++) {
+            trials++;
+            for (const side of [0, 1]) {
+                const teams = [wave(type), wave(opponent)];
+                if (side) teams.reverse();
+                const field = clash(...teams, gap, seed);
+                if (field.count(side) > 0 && field.count(1 - side) === 0) wins[side]++;
+                if (type === 'charger') charges += field.stats.charges[side];
+            }
+        }
+    }
+    if (type === 'charger') assert.ok(charges > 0);
+    for (const side of [0, 1])
+        assert.ok(
+            wins[side] > trials / 2,
+            `${type} vs ${opponent}, side ${side}: ${wins[side]}/${trials}`,
+        );
+    console.log(type, opponent, wins);
 }

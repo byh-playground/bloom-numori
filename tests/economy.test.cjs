@@ -5,6 +5,9 @@ require('../vendor/gamekit-core.js');
 require('../battle.js');
 require('../ai-solver.js');
 require('../economy.js');
+require('../kids.js');
+require('../adult.js');
+require('../learning-progress.js');
 
 const { num: n, op: o } = MathCore;
 function game(seed = 100, difficulty = 'easy') {
@@ -58,7 +61,8 @@ for (const side of [0, 1]) {
     s.targets.summon = 30;
     const ast = o('sub', o('mul', n(8), n(4)), n(2)),
         before = { ...s.inventory };
-    const paid = e.produce(0, 'summon', ast);
+    assert.equal(e.preview(0, 'summon', ast).unitType, 'archer');
+    const paid = e.produce(0, 'summon', ast, {}, 'bridge', 'spear');
     assert.deepEqual(
         [paid.value, paid.unitType, paid.raw, paid.actual, paid.waste, paid.matched],
         [30, 'spear', 24, 1, 23, true],
@@ -204,7 +208,7 @@ for (const side of [0, 1]) {
     }
     assert.equal(e.preview(0, 'summon', frac).unitType, null);
     const valid = e.produce(0, 'summon', o('mul', frac, n(2)));
-    assert.deepEqual([valid.ok, valid.value, valid.unitType], [true, 3, 'shield']);
+    assert.deepEqual([valid.ok, valid.value, valid.unitType], [true, 3, 'archer']);
     s.inventory['='] = 0;
     assert.equal(e.produce(0, 'summon', n(8)).ok, false);
 }
@@ -220,7 +224,7 @@ for (const side of [0, 1]) {
         }
     step(e, 20);
     assert.equal(p.stats.deliveries, 0);
-    assert.deepEqual(p.inventory, Economy.config.initial);
+    assert.deepEqual(p.inventory, { ...Economy.config.initial, '=': 4 });
     e.assign(0, 'mineral', 1);
     step(e, 0.5);
     assert.equal(w.phase, 'out');
@@ -289,7 +293,7 @@ for (const side of [0, 1]) {
     assert.deepEqual(station.recruits, [1, 0]);
     assert.deepEqual(
         e.sides.map((side) => side.inventory),
-        stock,
+        stock.map((side) => ({ ...side, '=': Economy.config.equalsCap })),
     );
     assert.equal(e.sides[0].targets.summon, null);
 }
@@ -347,14 +351,16 @@ for (const side of [0, 1]) {
         Object.values(w).reduce((a, b) => a + b),
         100,
     );
-    assert.equal(w['='], 40);
-    assert.deepEqual(w, { '=': 40, add: 15, sub: 15, mul: 15, div: 15 });
+    assert.equal(w['='], 2);
+    assert.deepEqual(w, { '=': 2, add: 24.5, sub: 24.5, mul: 24.5, div: 24.5 });
 }
 // Stale zero-stock settings cannot reintroduce zero, but arithmetic tens still summon spear units.
 {
     const e = new Economy({
         battle: Battle.create(42),
         seed: 42,
+        kidsMode: true,
+        learningStage: 1,
         config: { initial: { 0: 100, 5: 2, add: 1, '=': 1 }, mineralWeights: { 0: 100, 5: 1 } },
     });
     const s = e.sides[0];
@@ -370,7 +376,7 @@ for (const side of [0, 1]) {
     assert.ok(s.stats.gathered[5] > 0);
     assert.equal(Object.hasOwn(s.stats.gathered, '0'), false);
 }
-// Every AI summon is funded by ordinary deliveries and the initial hand.
+// Summons consume delivered cards, starting stock and recharged equals tokens.
 {
     const e = game(9, 'easy');
     step(e, 4);
@@ -395,9 +401,17 @@ for (const side of [0, 1]) {
         expected[key] = (expected[key] || 0) + 1;
     }
     assert.deepEqual(cpu.stats.spent, expected);
-    // This seed previously missed six consecutive affordable waves on easy.
-    step(e, 100);
-    assert.ok(cpu.stats.spent['='] >= 7);
+    // A held order costs cards now and combines with the next dispatch for one equals token.
+    let held = false;
+    for (let i = 0; i < 100 * Battle.settings.tickRate; i++) {
+        e.tick(1 / Battle.settings.tickRate);
+        held ||= cpu.held.length > 0;
+    }
+    assert.ok(held);
+    assert.equal(cpu.held.length, 0);
+    assert.equal(cpu.stats.combinations, 1);
+    assert.equal(cpu.stats.heldWaves, 1);
+    assert.ok(cpu.stats.spent['='] + cpu.stats.heldWaves >= 7);
 }
 {
     const e = new Economy({
@@ -422,7 +436,8 @@ for (const side of [0, 1]) {
     assert.equal(e.aiWork.phase, 'solving');
     step(e, 1.5);
     assert.equal(e.aiWork.value, 25);
-    assert.equal(cpu.stats.produced, 24);
+    assert.equal(cpu.stats.produced, 15);
+    assert.equal(e.battle.counts[1].shield, 15);
     assert.deepEqual(cpu.stats.spent, { 2: 1, 3: 1, 5: 1, add: 1, mul: 1, '=': 1 });
 }
 {
@@ -484,13 +499,26 @@ function auditAI(difficulty) {
     const e = game(712, difficulty),
         s = e.sides[1];
     e.produce(0, 'summon', e.sides[0].summonWitness);
-    step(e, 300);
+    // Strategy recharges before worker delivery and AI spending, with no banking at cap.
+    let balance = s.inventory['='];
+    for (let tick = 0; tick < 300 * Battle.settings.tickRate; tick++) {
+        const due = s.equalsNextMs;
+        const delivered = s.stats.gathered['='] ?? 0;
+        const spent = s.stats.spent['='] ?? 0;
+        e.tick(1 / Battle.settings.tickRate);
+        const charge = Number(due > 0 && due <= Math.round(e.time * 1000));
+        const gained = (s.stats.gathered['='] ?? 0) - delivered;
+        const cost = (s.stats.spent['='] ?? 0) - spent;
+        balance = Math.min(Economy.config.equalsCap, balance + charge + gained) - cost;
+        assert.equal(s.inventory['='], balance);
+    }
     const resourceKeys = [...MathCore.numbers, '=', 'add', 'sub', 'mul', 'div'];
     for (const bag of [s.inventory, s.stats.spent, s.stats.gathered]) {
         assert.ok(Object.keys(bag).every((key) => resourceKeys.includes(key)));
         assert.equal(Object.hasOwn(bag, '0'), false);
     }
     for (const k of new Set([...Object.keys(s.inventory), ...Object.keys(s.stats.spent)])) {
+        if (k === '=') continue;
         assert.equal(
             s.inventory[k] || 0,
             (Economy.config.initial[k] || 0) + (s.stats.gathered[k] || 0) - (s.stats.spent[k] || 0),

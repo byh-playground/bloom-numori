@@ -27,10 +27,17 @@ const blocked = [...b.damageFx.values()][0];
 assert.equal(blocked.style, 'blocked');
 assert.equal(blocked.targetId, shield.id);
 almost(blocked.amount, shieldHp - shield.hp);
-almost(blocked.amount, archer.spec.damage * shield.spec.guard);
+assert.equal(shield.spec.arrowGuard, 0.05);
+assert.equal(blocked.amount, 1);
+assert.equal(target.hp, protectedHp);
+archer.spec = { ...archer.spec, damage: 100, criticalChance: 0 };
+const remaining = shield.hp;
+b.strike(archer, target);
+b.advanceShots(1);
+assert.equal(remaining - shield.hp, 5);
 assert.equal(target.hp, protectedHp);
 
-// All three victims share one projectile impact number, including only the actual remaining health of a dying target.
+// Each victim gets one record capped by its remaining HP.
 const area = Battle.create(7);
 area.spawn(0, 'thrower', 1);
 area.spawn(1, 'spear', 3);
@@ -40,24 +47,32 @@ victims.forEach((victim, i) => {
     Object.assign(victim, { x: 120 + i * 3, y: 500 });
     area.grid.insert(victim, victim.x, victim.y, 1);
 });
-victims[1].hp = 0.4;
+victims[1].hp = 1;
+const hp = victims.map((v) => v.hp);
 const before = victims.reduce((hp, v) => hp + v.hp, 0);
 area.strike(thrower, victims[0]);
 assert.equal(area.damageFx.size, 0);
 area.advanceShots(1);
-const burst = [...area.damageFx.values()][0];
-assert.equal(burst.style, 'blast');
-assert.equal(burst.hits, 3);
-assert.equal(burst.kills, 1);
-almost(burst.amount, before - victims.reduce((hp, v) => hp + v.hp, 0));
-assert.equal(area.damageFx.size, 1);
+const hits = [...area.damageFx.values()];
+assert.equal(hits.length, 3);
+for (const [i, v] of victims.entries()) {
+    const hit = hits.find((h) => h.targetId === v.id);
+    assert.equal(hit.style, 'blast');
+    assert.equal(hit.kills, Number(i === 1));
+    assert.equal(hit.amount, hp[i] - v.hp);
+    assert.ok(Number.isInteger(hit.amount) && hit.amount > 0);
+}
+almost(
+    hits.reduce((sum, h) => sum + h.amount, 0),
+    before - victims.reduce((sum, v) => sum + v.hp, 0),
+);
 const hq = area.bases[1];
-hq.hp = 0.8;
+hq.hp = 2;
 area.damage(hq, thrower, 500, 0, 'blast');
 const siege = [...area.damageFx.values()].find((n) => n.base);
-almost(siege.amount, 0.8);
+almost(siege.amount, 2);
 assert.equal(siege.kills, 1);
-assert.equal(NumoriCombatFx.numberText(0.032), '<0.1');
+assert.equal(NumoriCombatFx.numberText(siege.amount), '2');
 
 // A real charge stopped by a planted spear produces measured counter damage.
 const f = Battle.create(4);
@@ -78,9 +93,9 @@ const stress = Battle.create(17);
 stress.spawn(0, 'spear', 1);
 stress.spawn(1, 'shield', 250);
 for (const victim of stress.units.slice(1)) stress.damage(victim, stress.units[0], 1, 0, 'thrust');
-assert.ok(stress.damageFx.size <= 112);
+assert.equal(stress.damageFx.size, 250);
 for (let i = 0; i < Battle.settings.tickRate; i++) stress.step(1 / Battle.settings.tickRate);
 assert.equal(stress.damageFx.size, 0);
 console.log(
-    'PASS causal projectile timing, blocked/overkill/area/HQ/brace damage numbers, record caps and expiry',
+    'PASS causal projectile timing, blocked/overkill/area/HQ/brace damage numbers, per-target records and expiry',
 );
